@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import glove_fist
 import glove_turn
+import hand_select
 from wrist_stabilize import stabilize
 
 
@@ -289,16 +290,18 @@ def _socket(inputs):
     return np.concatenate([np.array([len(paths)], "<i2"), *paths])
 
 
-def pack(path, arms, frames=None, *, hand_turn=None, hand=None):
+def pack(path, arms, frames=None, *, selection=None, hand=None):
     """Bind the open hand ring to the actual centre of the sleeve opening.
     The sleeve correction fades before the first row of finger joints.
     """
 
-    if hand is None:
+    if hand is None or selection is None:
         with np.load(Path(path).with_name("关节.npz")) as joints:
-            hand = joints["hand"]
-    if hand_turn is None:
-        hand_turn = glove_turn.correction(hand)
+            if hand is None:
+                hand = joints["hand"]
+            if selection is None:
+                selection = hand_select.evaluate(path, hand, joints["elbow"])
+    indexes = list(range(len(hand)) if frames is None else frames)
     hands = []
     with np.load(path) as g:
         verts, wrists = g["verts"], g["wrist"]
@@ -313,8 +316,9 @@ def pack(path, arms, frames=None, *, hand_turn=None, hand=None):
             points = verts[:, s, keep] - wrist
             axis = g["axis"][s, keep]
             stabilize(points, axis)
-            glove_fist.articulate(points, hand[:, s], tri, s)
-            glove_turn.rotate(points, wrists[:, s], hand_turn[:, s])
+            if selection.fists[s]:
+                glove_fist.articulate(points, hand[:, s], tri, s)
+            glove_turn.rotate(points, wrists[:, s], selection.turns[:, s])
             rim = axis < -0.016
             direction = arms[:, s, 2:4] - arms[:, s, :2]
             # Extend the hidden wrist inside the silk, beyond the near lip.
@@ -337,7 +341,6 @@ def pack(path, arms, frames=None, *, hand_turn=None, hand=None):
             ).astype("uint8")
             # Depth is consumed by the offline occlusion test only.
             points[..., 2] *= 960 / wrist[..., 2]
-            indexes = range(len(points)) if frames is None else frames
             inputs = [
                 (project @ points[i], faces, materials, arms[i, s, 4]) for i in indexes
             ]

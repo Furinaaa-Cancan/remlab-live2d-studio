@@ -11,6 +11,7 @@ import arm_parts
 import build
 import glove_pack
 import glove_turn
+import hand_select
 import spoken
 import motion as m
 from transfer import Rig, Pose
@@ -229,7 +230,7 @@ def layers():
     return [build.layer(*item) for item in result]
 
 
-def package():
+def package(*, decisions=None, report=None):
     with np.load(DATA / "关节.npz") as joints:
         ref = dict(joints)
     frame, spine, roll, turn = torso_motion(ref)
@@ -253,8 +254,13 @@ def package():
     }
     # Keep the packed palm bearing aligned with the rotated glove.
     hand = ref["hand"]
-    hand_turn = glove_turn.correction(hand)
-    palms = glove_turn.palm_offsets(hand, hand_turn)
+    path = DATA / "手套.npz"
+    selection = hand_select.evaluate(path, hand, ref["elbow"], decisions)
+    palms = glove_turn.palm_offsets(hand, selection.turns)
+    gloves = glove_pack.pack(path, arms, selection=selection, hand=hand)
+    if report is not None:
+        report.parent.mkdir(exist_ok=True, parents=True)
+        report.write_text(json.dumps(selection.report, indent=2) + "\n", encoding="utf-8")
     return dict(
         palmAngles=np.arctan2(palms[..., 1], palms[..., 0]).round(5).tolist(),
         layers=layers(),
@@ -265,7 +271,7 @@ def package():
         arms=arms.round(4).tolist(),
         anchors=[arm_parts.ANCHORS[k] for k in ("R", "L")],
         reference=expr,
-        gloves=glove_pack.pack(DATA / "手套.npz", arms, hand_turn=hand_turn, hand=hand),
+        gloves=gloves,
         lines=spoken.pack(m.ASSETS / "Voice"),
         sound="data:audio/mp4;base64," + base64.b64encode(SOUND.read_bytes()).decode(),
     )
@@ -302,4 +308,11 @@ def write(model, target=TARGET):
 
 
 if __name__ == "__main__":
-    write(package())
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hand-report", type=Path, help="write offline per-clip diagnostics")
+    parser.add_argument("--hand-decisions", type=Path, help="reviewed signature and choices JSON")
+    args = parser.parse_args()
+    decisions = json.loads(args.hand_decisions.read_text()) if args.hand_decisions else None
+    write(package(decisions=decisions, report=args.hand_report))
