@@ -35,11 +35,15 @@ def instrument(target):
 def check_gaps(page):
     # Hand/frame pairs use the package order and zero-based frame numbers.
     for side, frame in [
+        (0, 151),
+        (0, 152),
         (0, 165),
+        (0, 195),
         (0, 375),
         (1, 221),
         (1, 252),
         (1, 383),
+        (1, 428),
         (1, 429),
         (1, 430),
         (0, 91),
@@ -57,8 +61,8 @@ def check_gaps(page):
         body = (pixels[:, :, 3] >= 128).astype("uint8")
         cv2.floodFill(body, None, (0, 0), 2)
         area = np.count_nonzero(body == 0) / scale**2
-        # The thumb contact in R91 really encloses a hole.
-        assert (area >= 50) == (frame == 91), (side, frame, area)
+        # Preserve projected contacts. The elbow turn opens R151's gap at R152.
+        assert (area >= 50) == ((side, frame) in {(0, 91), (0, 151)}), (side, frame, area)
         print(f"{'RL'[side]}{frame} enclosed area {area:.2f}")
 
 

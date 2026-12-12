@@ -10,6 +10,7 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 import arm_parts
 import build
 import glove_pack
+import glove_turn
 import spoken
 import motion as m
 from transfer import Rig, Pose
@@ -250,7 +251,10 @@ def package():
         for part in m.meta
         if 36 <= int(part["num"]) <= 53 or 58 <= int(part["num"]) <= 62
     }
-    palms = ref["hand"][:, :, 9, :2] - ref["hand"][:, :, 0, :2]
+    # Keep the packed palm bearing aligned with the rotated glove.
+    hand = ref["hand"]
+    hand_turn = glove_turn.correction(hand)
+    palms = glove_turn.palm_offsets(hand, hand_turn)
     return dict(
         palmAngles=np.arctan2(palms[..., 1], palms[..., 0]).round(5).tolist(),
         layers=layers(),
@@ -261,7 +265,7 @@ def package():
         arms=arms.round(4).tolist(),
         anchors=[arm_parts.ANCHORS[k] for k in ("R", "L")],
         reference=expr,
-        gloves=glove_pack.pack(DATA / "手套.npz", arms),
+        gloves=glove_pack.pack(DATA / "手套.npz", arms, hand_turn=hand_turn, hand=hand),
         lines=spoken.pack(m.ASSETS / "Voice"),
         sound="data:audio/mp4;base64," + base64.b64encode(SOUND.read_bytes()).decode(),
     )

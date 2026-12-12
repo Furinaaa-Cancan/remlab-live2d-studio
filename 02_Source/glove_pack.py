@@ -9,8 +9,11 @@ from scipy.sparse import csr_matrix
 
 import base64
 from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
+import glove_fist
+import glove_turn
 from wrist_stabilize import stabilize
 
 
@@ -221,23 +224,43 @@ def _trace(inputs):
         cv2.floodFill(flood, None, (0, 0), 2)
         return flood
 
+    threshold = 50 * sc**2  # Area in local glove units, scaled to pixels.
+
+    def fits_ink(paths, outside):
+        # Simplification and 1/16-unit quantization change narrow web widths.
+        # Test the exported polygons at 2x, not the pre-trace mask.
+        polygons = [
+            np.rint((p[1:].reshape(-1, 2) / 16 - origin) * (2 * sc)).astype(np.int32)
+            for p in paths
+        ]
+        raster = np.zeros((2 * height, 2 * width), np.uint8)
+        cv2.fillPoly(raster, polygons, 1)
+        distance = cv2.distanceTransform(1 - raster, cv2.DIST_L2, 5)
+        # gloves.js stroke half-width, plus a second check with 10% margin.
+        radius = 2 * sc * 1.01 / np.sqrt(screen_scale)
+        for r in (radius, 1.1 * radius):
+            enclosed = background(distance <= r)[::2, ::2] == 0
+            if np.count_nonzero(enclosed & outside) >= threshold:
+                return False
+        return True
+
+    body = None
     full = silhouette(1.8)
     holes = background(full) == 0
     if holes.any():
         outside = background(fill) == 2
-        threshold = 50 * sc**2  # Area in local glove units, scaled to pixels.
         if np.count_nonzero(holes & outside) >= threshold:
             candidate = silhouette(0)
-            # gloves.js ink() draws a stroke with width 2.02 / sqrt(k).
-            stroked = cv2.dilate(candidate, disk(1.01 / np.sqrt(screen_scale)))
-            if np.count_nonzero((background(stroked) == 0) & outside) < threshold:
+            paths = _paths(candidate, origin, sc, 0.4, 8)
+            if paths and fits_ink(paths, outside):
                 full = candidate
+                body = paths
     # Replace hairline gaps inside a fist by a crease, leaving V/open fingers apart.
     occlusion[fill == 0] = 255
     occlusion[cv2.erode(full, disk(1.7)) == 0] = 0
     occlusion[cv2.dilate(trim, kernel) > 0] = 0
     shapes = [
-        _paths(full, origin, sc, 0.4, 8),
+        body if body is not None else _paths(full, origin, sc, 0.4, 8),
         _paths(trim, origin, sc, 0.44, 13),
         _paths(occlusion, origin, sc, 0.92, 11, strokes=True),
     ]
@@ -266,11 +289,16 @@ def _socket(inputs):
     return np.concatenate([np.array([len(paths)], "<i2"), *paths])
 
 
-def pack(path, arms, frames=None):
+def pack(path, arms, frames=None, *, hand_turn=None, hand=None):
     """Bind the open hand ring to the actual centre of the sleeve opening.
-    The correction fades completely before the first row of finger joints.
+    The sleeve correction fades before the first row of finger joints.
     """
 
+    if hand is None:
+        with np.load(Path(path).with_name("关节.npz")) as joints:
+            hand = joints["hand"]
+    if hand_turn is None:
+        hand_turn = glove_turn.correction(hand)
     hands = []
     with np.load(path) as g:
         verts, wrists = g["verts"], g["wrist"]
@@ -285,6 +313,8 @@ def pack(path, arms, frames=None):
             points = verts[:, s, keep] - wrist
             axis = g["axis"][s, keep]
             stabilize(points, axis)
+            glove_fist.articulate(points, hand[:, s], tri, s)
+            glove_turn.rotate(points, wrists[:, s], hand_turn[:, s])
             rim = axis < -0.016
             direction = arms[:, s, 2:4] - arms[:, s, :2]
             # Extend the hidden wrist inside the silk, beyond the near lip.
