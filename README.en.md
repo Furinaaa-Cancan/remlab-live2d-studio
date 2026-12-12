@@ -1,26 +1,30 @@
-<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
+<p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="LICENSE.md">Noncommercial use only</a></p>
 
-<h1 align="center">Sandrone · Interactive Live2D portrait</h1>
+<h1 align="center">Sandrone · Live2D</h1>
 
-<p align="center">One portrait · <strong>103</strong> character parts + 1 background · <strong>9</strong> head poses · <strong>13</strong> live controls · <a href="LICENSE.md"><strong>Noncommercial use only</strong></a></p>
+<p align="center"><strong>103</strong> parts + 1 background · <strong>9</strong> poses · <strong>13</strong> controls</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/">Try it live ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 s feature tour</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">Offline v1.0.0</a>　·　<a href="#making-the-portrait">Methods</a>　·　<a href="#rebuild-and-verify">Build and verify</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>Try it live ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4">60 s tour</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html">Offline HTML</a></p>
 
 <p align="center">
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
 </p>
 
-**Portal**　Click the image to open the player. Drag the face to turn the head or a glove to pose an arm. Enable 松手保留位置 to pose both hands in sequence. The controls sit on the right on desktop and below the portrait on a phone in portrait mode.
+<p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
 
-[Controls](00_Start/Controls.md)　·　[Panel recording](04_Media/Studio.mp4)　·　[Layer viewer](05_Artwork/Layers.html)　·　[Private npm package](01_Player/README.md)
+**Drag the face to turn the head, or a glove to pose an arm.** Enable 松手保留位置 (hold pose) to position both hands. On phones in portrait mode, the controls sit below the character. [Controls](00_Start/Controls.md) · [Panel video](https://furinaaa-cancan.github.io/sandrone-live2d/media/Studio.mp4)
+
+This interactive portrait runs in a browser using WebGL 2. No Cubism installation is required.
 
 ## From one portrait to a 104-layer PSD
 
 [![Six stages from the portrait through 5, 12, 15 and 28 layers to 103 character parts plus the background](00_Start/Figures/Layers.jpg)](00_Start/Figures/Layers.jpg)
 
-**Fig. 1　Layer separation.** Google Flow split the [portrait](05_Artwork/Portrait.png) into five layers. Seven more splits produced [12 layers](05_Artwork/Flow-12.psd). Replacing one eye layer with four gave a 15-layer reference. Separating left and right and filling occluded regions produced the [28-layer working file](05_Artwork/Refined-28.psd). The [final PSD](05_Artwork/Sandrone.psd) contains 104 pixel layers.
+**Fig. 1　From portrait to parts.** Flow split the [portrait](05_Artwork/Portrait.png) into five layers, then [12](05_Artwork/Flow-12.psd). Replacing one eye layer with four gave a 15-layer reference. Separating left and right and filling gaps yielded [28 layers](05_Artwork/Refined-28.psd). The [final PSD](05_Artwork/Sandrone.psd) has 103 character parts and one background.
 
 ### All 103 character parts
+
+[Open the layer viewer ↗](https://furinaaa-cancan.github.io/sandrone-live2d/layers/)　Try 闭眼 (close eyes), 张口 (open mouth) or 查看后发 (back hair). Search for 刘海 (fringe) and select 单看 to isolate a strand.
 
 | Parts | IDs | Total | Initially visible |
 | --- | :---: | ---: | ---: |
@@ -32,7 +36,7 @@
 
 [![All parts numbered 001 to 103, with nine expression replacements underlined in red](00_Start/Figures/Atlas.jpg)](00_Start/Figures/Atlas.jpg)
 
-**Fig. 2　Part atlas.** Click to enlarge and match IDs to the [PNG manifest](03_Assets/Layers/图层与坐标.json). The nine underlined parts start hidden, four for closed eyes (036–039) and five for an open mouth (058–062). The ivory background brings the visible PSD count to 95.
+**Fig. 2　Part atlas.** Red underlines mark four closed-eye parts (036–039) and five open-mouth parts (058–062). The viewer starts at **95 / 104** because the 94 visible character parts share one background. [IDs and coordinates](03_Assets/Layers/图层与坐标.json)
 
 ### Eye separation and chin repair
 
@@ -42,37 +46,37 @@
 
 ## Motion and interaction
 
-The [one-minute rough cut](07_Promo/03_Preview/Feature-tour.mp4) shows head turns at 12–20 s, hand placement at 20–29 s and wind at 29–38 s. The timestamps on the plates refer to their individual source clips.
+Jump to [head turns](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=12), [hand placement](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=20) or [wind comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=35) in the tour. The timestamps on each plate refer to the individual clips.
 
 ### Head turns across nine poses
 
 [![Three yaw samples by three pitch samples](00_Start/Figures/Nine.jpg)](00_Start/Figures/Nine.jpg)
 
-**Fig. 4　From center to corner.** Yaw and pitch each sample −30°, 0° and +30°. Within each quadrant the player interpolates between the center, horizontal, vertical and diagonal poses. Follow the far eye, headdress and jaw around the perimeter. [Watch the 8 s capture](07_Promo/03_Preview/Nine.mp4)
+**Fig. 4　Four-corner interpolation.** Sampling yaw and pitch at −30°, 0° and +30° gives nine poses. Drag up and right to blend the center, right, up and upper-right poses. Watch the far eye narrow and the headdress and jaw turn together. [Watch the 8 s capture](https://furinaaa-cancan.github.io/sandrone-live2d/media/Nine.mp4)
 
 ### Placing both hands
 
 [![Two press, lift and release sequences with the pointer marked in red](00_Start/Figures/VideoHands.jpg)](00_Start/Figures/VideoHands.jpg)
 
-**Fig. 5　Press, lift, release.** The red ring marks a held pointer. Lift the hand on screen right, release it and move the other hand. Both hands keep their poses after the cursor moves away. [Watch the 9 s capture](07_Promo/03_Preview/Hands.mp4)
+**Fig. 5　Press, lift, release.** The red ring marks a held pointer. Lift the hand on screen right, release it and move the other hand. Both hands keep their poses after the cursor moves away. [Watch the 9 s capture](https://furinaaa-cancan.github.io/sandrone-live2d/media/Hands.mp4)
 
 ### Wind at matching frames
 
 [![Matching frames at 0% and 150% wind show hair and ribbon movement](00_Start/Figures/VideoWind.jpg)](00_Start/Figures/VideoWind.jpg)
 
-**Fig. 6　No wind above, 150% below.** Each column shows the same frame. The hair tips and ribbons near the waist sweep left, draw back and swing right. Rebound stays at the same setting in both rows. [Watch the comparison](04_Media/Wind.mp4)
+**Fig. 6　No wind above, 150% below.** Each column shows the same frame. The hair tips and ribbons near the waist sweep left, draw back and swing right. Rebound stays at the same setting in both rows. [Watch the comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
 
 ### The hand dance
 
 [![V signs, hands near the face, fists and open palms](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
-**Fig. 7　Four moments in the dance.** Follow the shoulders, elbows, wrists and belt through V signs, hands by the cheeks, clenched fists and open palms. The motion spans 635 frames at 60 fps, about 10.58 seconds. [Watch the full dance](04_Media/Sandrone.mp4)
+**Fig. 7　Four moments in the dance.** Follow the shoulders, elbows, wrists and belt through V signs, hands by the cheeks, clenched fists and open palms. The motion spans 635 frames at 60 fps, about 10.58 seconds. [Watch the full dance](https://furinaaa-cancan.github.io/sandrone-live2d/media/Sandrone.mp4)
 
 **Voice and lip sync**　Click 听语音 to hear one line and 停止 to interrupt. The player stays silent when idle. The preview uses two recorded lines for the opening and tea invitation. Seventeen new lines are currently subtitled. [Storyboard, script and edit notes](07_Promo/README.md)
 
 ## Making the portrait
 
-Start with the [approved v04 portrait](05_Artwork/Portrait.png) to follow the artwork stages. To rebuild the player, start with the [PNG crops and coordinates](03_Assets/Layers/). The repository includes intermediate PSDs and final parts. The build scripts use prepared assets. A new character needs its own extraction, retouching and rig.
+Follow the eight stages below to adapt the method to another character. The build starts with [prepared parts and coordinates](03_Assets/Layers/). A new portrait needs its own layer separation, paint repairs and mesh registration. This workflow has no Cubism model export (`.moc3`).
 
 <details>
 <summary>1. Open Google Flow through Tabbit</summary>
@@ -122,36 +126,6 @@ The [manifest](03_Assets/Layers/图层与坐标.json) lists 103 cropped PNGs. Ha
 </details>
 
 <details>
-<summary>Check dimensions, layer order and the default transparent composite with Pillow</summary>
-
-After installing the build dependencies below, run this at the repository root. The expected hash covers the original RGBA pixels without the background.
-
-```sh
-python3 - <<'PY'
-import hashlib, json
-from pathlib import Path
-from PIL import Image
-
-root = Path("03_Assets/Layers")
-doc = json.loads((root / "图层与坐标.json").read_text(encoding="utf-8"))
-layers = doc["layers"]
-assert [p["num"] for p in layers] == list(range(1, 104))
-assert sum(p["visible"] for p in layers) == 94
-canvas = Image.new("RGBA", (doc["width"], doc["height"]))
-for p in reversed(layers):
-    with Image.open(root / p["file"]) as part:
-        assert list(part.size) == p["size"]
-        if p["visible"]:
-            canvas.alpha_composite(part.convert("RGBA"), (p["x"], p["y"]))
-digest = hashlib.sha256(canvas.tobytes()).hexdigest()
-assert digest == "fe08fc9f0f156dc8e0eb90e66f852eef267c6475e30c7e731d5052a3ed5a2c46"
-print(canvas.size, digest)
-PY
-```
-
-</details>
-
-<details>
 <summary>5. Build the nine head poses and wind response</summary>
 
 After testing blinks and turns on the front view, we adapted geometric displacements from an earlier Rem rig, revision 34, to Sandrone’s face width and feature centers. The textures come from Sandrone’s layers. [registration.json](03_Assets/Rig/registration.json) and [face.npz](03_Assets/Rig/face.npz) contain the fitted data.
@@ -169,7 +143,7 @@ The [joint and glove data](03_Assets/Motion/) come from the original 《头好�
 
 Raising the arms exposed old outlines and garment edges hidden by the sleeves. At build time [arm_parts.py](02_Source/arm_parts.py) merges skin layers 096, 097 and 098, cleans up the outlines and separates shoulder and torso surfaces with about 28 px of overlap under the bodice. It reconstructs both side seams from the alpha edge of layer 082. [elbow.js](02_Source/elbow.js) joins the sleeves during bends. The PSD retains the original parts.
 
-[wrist_stabilize.py](02_Source/wrist_stabilize.py) corrects isolated wrist flips. [glove_pack.py](02_Source/glove_pack.py) solves visibility offline and traces 2D gloves. [hands_drag.js](02_Source/hands_drag.js) solves the elbow and wrist from the shoulder, reach and drag target, preserving the finger pose for that frame. Fast drags use intermediate steps and rotate the wrist around the point caught on the palm or fingertip, within the arm’s reach. The glove outline keeps open finger gaps separate while sealing tiny holes inside a fist. See the [drag demo](04_Media/Drag.mp4) and [wind comparison](04_Media/Wind.mp4).
+[wrist_stabilize.py](02_Source/wrist_stabilize.py) corrects isolated wrist flips. [glove_pack.py](02_Source/glove_pack.py) solves visibility offline and traces 2D gloves. [hands_drag.js](02_Source/hands_drag.js) solves the elbow and wrist from the shoulder, reach and drag target, preserving the finger pose for that frame. Fast drags use intermediate steps and rotate the wrist around the point caught on the palm or fingertip, within the arm’s reach. The glove outline keeps open finger gaps separate while sealing tiny holes inside a fist. See the [drag demo](https://furinaaa-cancan.github.io/sandrone-live2d/media/Drag.mp4) and [wind comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4).
 
 </details>
 
@@ -197,9 +171,9 @@ The browser receives the runtime layers, geometry, voice and music. Visitors can
 
 ## Rebuild and verify
 
-To use the player, download the [v1.0.0 offline HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) and open it in a browser with WebGL 2. Users with access to the private package can also preview it through [GitHub Packages](01_Player/README.md).
+**Offline use**　[Download the HTML file](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html) (about 17 MB) and open it in a browser with WebGL 2. It includes the model and audio. [Release notes and checksums](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) · [Private npm package](01_Player/README.md)
 
-Use Python 3.13 and make sure **FFmpeg** is on your system path. Packaging uses it for voice analysis. The prebuilt HTML needs only a browser. Run from the repository root.
+**Build from source**　Use Python 3.13 and FFmpeg. Run these commands from the repository root on macOS or Linux.
 
 ```sh
 ffmpeg -version
@@ -211,6 +185,46 @@ python3 02_Source/portal.py
 ```
 
 These scripts replace [Motion.html](01_Player/Motion.html), [index.html](01_Player/index.html) and [Lookbook.html](01_Player/Lookbook.html). For layout edits, change the [templates](01_Player/templates/) and run the last command. New characters require fresh part mappings, head offsets, shoulder anchors and masks.
+
+### Verification results
+
+| Check | Observed result |
+| --- | --- |
+| [Parts and composite](03_Assets/Layers/) | 103 sequential IDs, 94 initially visible. The 960 × 1200 RGBA composite matched the recorded pixel checksum. |
+| [Interaction](02_Source/verify_interaction.py) | All four combinations passed on Studio and Lookbook with a mouse at 1440 px and emulated touch at 390 px. |
+| [Arm continuity](02_Source/verify_dance.py) | 635 frames × two arms gave 1,270 checks with no detected gaps from shoulder to palm. |
+
+The continuity test checks pixel connectivity. Sleeve overlap and doubled outlines still need slow-motion review. Touch emulation covers a limited set of devices. [Run the checks](00_Start/Build.md)
+
+<details>
+<summary>Check dimensions, layer order and the default transparent composite with Pillow</summary>
+
+After installing the build dependencies above, run this at the repository root. The expected hash covers the original RGBA pixels without the background.
+
+```sh
+python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+from PIL import Image
+
+root = Path("03_Assets/Layers")
+doc = json.loads((root / "图层与坐标.json").read_text(encoding="utf-8"))
+layers = doc["layers"]
+assert [p["num"] for p in layers] == list(range(1, 104))
+assert sum(p["visible"] for p in layers) == 94
+canvas = Image.new("RGBA", (doc["width"], doc["height"]))
+for p in reversed(layers):
+    with Image.open(root / p["file"]) as part:
+        assert list(part.size) == p["size"]
+        if p["visible"]:
+            canvas.alpha_composite(part.convert("RGBA"), (p["x"], p["y"]))
+digest = hashlib.sha256(canvas.tobytes()).hexdigest()
+assert digest == "fe08fc9f0f156dc8e0eb90e66f852eef267c6475e30c7e731d5052a3ed5a2c46"
+print(canvas.size, digest)
+PY
+```
+
+</details>
 
 <details>
 <summary>Which files change with new artwork?</summary>

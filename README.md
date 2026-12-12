@@ -1,26 +1,30 @@
-<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="LICENSE.md">仅限非商用</a></p>
 
-<h1 align="center">桑多涅 · Live2D 互动立绘</h1>
+<h1 align="center">桑多涅 · Live2D</h1>
 
-<p align="center">一张原画 · <strong>103</strong> 个角色部件 + 1 层背景 · <strong>9</strong> 个头部朝向 · <strong>13</strong> 项可调参数 · <a href="LICENSE.md"><strong>仅限非商用</strong></a></p>
+<p align="center"><strong>103</strong> 个部件 + 1 层背景 · <strong>9</strong> 个朝向 · <strong>13</strong> 项参数</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/">在线体验 ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 秒预演</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">离线下载 v1.0.0</a>　·　<a href="#制作全流程">制作过程</a>　·　<a href="#从源码重建与验证">重建与验证</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>在线体验 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4">60 秒预演</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html">下载离线版</a></p>
 
 <p align="center">
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
 </p>
 
-**Portal 互动面板**　点击上图，拖脸转头，拖白手套摆姿势。打开「松手保留位置」后可依次摆好双手。桌面端参数在右侧，手机竖屏时在人物下方。
+<p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
 
-[操作指南](00_Start/Controls.md)　·　[面板录屏](04_Media/Studio.mp4)　·　[分层浏览器](05_Artwork/Layers.html)　·　[私有 npm 包](01_Player/README.md)
+**拖脸转头，拖白手套摆姿势。** 打开「松手保留位置」，就能先后摆好两只手。手机竖屏时，控制面板在人物下方。[查看操作指南](00_Start/Controls.md) · [看面板录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Studio.mp4)
+
+这张互动立绘由 WebGL 2 实时渲染。浏览器可直接运行，无需安装 Cubism。
 
 ## 从一张原画到 104 层 PSD
 
 [![六个制作阶段，原画、5 层初拆、12 层细拆、15 层双眼复拆、28 层本地细分、103 个角色部件和背景](00_Start/Figures/Layers.jpg)](00_Start/Figures/Layers.jpg)
 
-**图 1　分层过程。** Google Flow 先把[原画](05_Artwork/Portrait.png)拆成 5 层，经过 7 次二分得到 [12 层](05_Artwork/Flow-12.psd)。把双眼单独复拆，用 4 层替换原来的 1 层，得到 15 层对照稿。再在本地分左右、补遮挡，得到 [28 层工作稿](05_Artwork/Refined-28.psd)，最后按动作细分成 [104 层 PSD](05_Artwork/Sandrone.psd)。
+**图 1　从原画到分件。** [原画](05_Artwork/Portrait.png)在 Flow 中先拆成 5 层，再细分到 [12 层](05_Artwork/Flow-12.psd)。将双眼从 1 层拆成 4 层，得到 15 层对照稿。分开左右、补齐遮挡后得到 [28 层工作稿](05_Artwork/Refined-28.psd)。最终的 [104 层 PSD](05_Artwork/Sandrone.psd) 包含 103 个角色部件和 1 层背景。
 
 ### 103 个角色部件
+
+[打开分层浏览器 ↗](https://furinaaa-cancan.github.io/sandrone-live2d/layers/)　试试「闭眼」「张口」和「查看后发」。搜索「刘海」后点「单看」，可以单独检查一束头发。
 
 | 部件 | 编号 | 总数 | 默认显示 |
 | --- | :---: | ---: | ---: |
@@ -32,7 +36,7 @@
 
 [![角色分件图谱，完整编号 001 至 103，红线标出九个备用表情部件](00_Start/Figures/Atlas.jpg)](00_Start/Figures/Atlas.jpg)
 
-**图 2　分件图谱。** 点图放大，按编号对照[透明 PNG 与坐标](03_Assets/Layers/图层与坐标.json)。红线标出的 9 件默认隐藏，闭眼占 4 件（036–039），张口占 5 件（058–062）。米白背景另计，所以 PSD 默认可见 95 层。
+**图 2　分件图谱。** 对照[图层编号和坐标](03_Assets/Layers/图层与坐标.json)，红线标出 4 件闭眼替换件（036–039）和 5 件张口替换件（058–062）。初始画面显示 94 个角色部件，算上背景，浏览器会显示 **95 / 104**。
 
 ### 眼睛与下颌的局部修复
 
@@ -42,37 +46,37 @@
 
 ## 动作与交互实录
 
-[60 秒宣传预演](07_Promo/03_Preview/Feature-tour.mp4)里，12–20 秒展示九向转头，20–29 秒用鼠标摆好双手，29–38 秒比较风力。以下组图的时间标记对应各自的源视频。
+预演里可以直接跳到[转头](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=12)、[拖手](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=20)和[风力对照](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=35)。下方组图的时间以各自的源视频为准。
 
 ### 四角合成与九向转头
 
 [![横转与俯仰各取三个角度的九向对照](00_Start/Figures/Nine.jpg)](00_Start/Figures/Nine.jpg)
 
-**图 4　从正面拖到四角。** 横转和俯仰各取 −30°、0°、+30°，组合成九个方向。在每个象限里，用正面、水平、竖直和斜角四个姿态连续插值。沿外圈看远侧眼睛的宽度、发箍弧线和下颌。 [看 8 秒拖脸录屏](07_Promo/03_Preview/Nine.mp4)
+**图 4　四角插值。** 左右转头和抬头低头各取 −30°、0°、+30°，一共九个姿态。向右上方拖动时，播放器会混合正面、正右、正上和右上四个姿态。观察远侧眼睛如何变窄，以及发箍和下巴如何跟着转动。 [看 8 秒录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Nine.mp4)
 
 ### 鼠标拖动双手
 
 [![两组按住、抬手、松开的连续画面，红圈标出鼠标按住的位置](00_Start/Figures/VideoHands.jpg)](00_Start/Figures/VideoHands.jpg)
 
-**图 5　按住、抬起、松开。** 红圈表示鼠标按住。上排先抬起画面右侧的手，松开后再拖另一只。最后一格鼠标已经离开，两只手仍停在新位置。 [看 9 秒拖手录屏](07_Promo/03_Preview/Hands.mp4)
+**图 5　按住、抬起、松开。** 红圈表示鼠标按住。上排先抬起画面右侧的手，松开后再拖另一只。最后一格鼠标已经离开，两只手仍停在新位置。 [看 9 秒拖手录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Hands.mp4)
 
 ### 同一动作下的风力对照
 
 [![无风和 150% 风力在相同三个时刻的发梢和缎带对照](00_Start/Figures/VideoWind.jpg)](00_Start/Figures/VideoWind.jpg)
 
-**图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](04_Media/Wind.mp4)
+**图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
 
 ### 《头好痒》手势舞
 
 [![比 V、贴脸、握拳和张手四个瞬间](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
-**图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](04_Media/Sandrone.mp4)
+**图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](https://furinaaa-cancan.github.io/sandrone-live2d/media/Sandrone.mp4)
 
 **语音与口型**　点左上角「听语音」试听一句，再点「停止」可打断。空闲时保持安静。预演的开场和茶会邀请用了两句原声，17 句新增旁白暂用字幕。[分镜、口播与剪辑说明](07_Promo/README.md)
 
 ## 制作全流程
 
-可以从 [v04 主播版定稿](05_Artwork/Portrait.png) 开始对照各阶段，也可以直接从 [PNG 与坐标](03_Assets/Layers/) 重建网页。前半段记录了这张图的实际操作，仓库保留了中间 PSD 和最终分件。打包脚本从现有资产起步，拆图、局部生成和重新绑定新角色都需要另做。
+想复用到新角色，可以按下面八步从原画开始。脚本从[已拆好的分件和坐标](03_Assets/Layers/)开始打包。新角色需要重新拆图、补画和校准网格，当前流程没有导出 Cubism 模型（`.moc3`）的步骤。
 
 <details>
 <summary>1. 经 Tabbit 把定稿送进 Google Flow</summary>
@@ -98,7 +102,7 @@
 </details>
 
 <details>
-<summary>3. 用 NB3 补颈，查清下巴线应该跟谁动</summary>
+<summary>3. 用 NB3 补画颈部，将下颌轮廓移回脸底</summary>
 
 隐藏脸底后，颈肩上沿能看到一个贴着下巴的 V 形缺口。以下是当时给图片编辑器的任务要点，供按自己的图调整。
 
@@ -111,43 +115,13 @@
 </details>
 
 <details>
-<summary>4. 让每块能独立动，也让遮住的地方经得起移动</summary>
+<summary>4. 拆分可动部件，补齐遮挡处的纹理</summary>
 
 - **眼和嘴**　用 NB3 另出闭眼、张口参考，对齐原眼角与嘴角，只截局部。闭眼拆成两侧睫线与眼皮褶影共 4 件，张口拆上唇缘、下唇缘、上齿、舌面、口腔底共 5 件。在 PSD 里分别切换睁眼与闭眼、闭口与张口。
 - **头发和衣服**　沿发流、衣片分缝和遮挡边界细分，把两套重叠红带整理成主带和分叉尾。后脑取自 Flow 第一次生成的内发纹理，沿原发型重排，补到耳后与下颌之间。第二次后视图请求未成功。移开白结、吊坠和腰绳，用相邻衣色补齐底面。
 - **验收**　移开脸组左右各 32 px、向上 20 px 看耳后和颈侧。将头饰和发束向四方移动 2、4、6 px 检查裂缝。制作时共做了 372 次小位移检查。默认合成带背景与 28 层工作稿逐像素一致，大幅动作需另查。
 
 [图层与坐标.json](03_Assets/Layers/图层与坐标.json) 收录 103 张紧裁 PNG，头发与头饰 35、脸与五官 33、肩袖与服装 31、颈部与后发 4。正面默认显示 94 张，隐藏闭眼 036–039 和张口 058–062。背景只在 PSD 中另计。清单第一项在最前，合成时倒序粘贴。
-
-</details>
-
-<details>
-<summary>用 Pillow 复核 103 张图的尺寸、层序与默认透明合成</summary>
-
-安装下方打包依赖后，从仓库根目录运行。末行校验值只适用于仓库原始分件，指向不含背景的 RGBA 像素。
-
-```sh
-python3 - <<'PY'
-import hashlib, json
-from pathlib import Path
-from PIL import Image
-
-root = Path("03_Assets/Layers")
-doc = json.loads((root / "图层与坐标.json").read_text(encoding="utf-8"))
-layers = doc["layers"]
-assert [p["num"] for p in layers] == list(range(1, 104))
-assert sum(p["visible"] for p in layers) == 94
-canvas = Image.new("RGBA", (doc["width"], doc["height"]))
-for p in reversed(layers):
-    with Image.open(root / p["file"]) as part:
-        assert list(part.size) == p["size"]
-        if p["visible"]:
-            canvas.alpha_composite(part.convert("RGBA"), (p["x"], p["y"]))
-digest = hashlib.sha256(canvas.tobytes()).hexdigest()
-assert digest == "fe08fc9f0f156dc8e0eb90e66f852eef267c6475e30c7e731d5052a3ed5a2c46"
-print(canvas.size, digest)
-PY
-```
 
 </details>
 
@@ -163,13 +137,13 @@ PY
 </details>
 
 <details>
-<summary>6. 把手势舞接到身体，修好抬臂时的胸口</summary>
+<summary>6. 绑定手势舞，修复抬臂时的肩胸接缝</summary>
 
 [关节与手套数据](03_Assets/Motion/) 来自原《头好痒》动作，共 635 帧、60 fps，约 10.58 秒。[dance.py](02_Source/dance.py) 保留颈根、双肩、胸、腰和骨盆的投影，先算身体位移与弯曲，再把肩、肘、腕绑到移动后的躯干。这样横扫时腰带也会跟着走。
 
 抬臂后旧袖子遮住的衣缘和静止手臂残线会露出来。[arm_parts.py](02_Source/arm_parts.py) 在打包时先合并 096、097、098 的肩胸肤色，修掉残线，再分给肩和躯干，衣身下保留约 28 px 交叠。沿 082 的透明边界重画两侧衣缘。[elbow.js](02_Source/elbow.js) 处理屈肘时袖子的衔接。这些修复在打包时应用，原 PSD 仍保留分件。
 
-[wrist_stabilize.py](02_Source/wrist_stabilize.py) 修正孤立的翻腕帧，[glove_pack.py](02_Source/glove_pack.py) 离线计算遮挡并描出二维手套。[hands_drag.js](02_Source/hands_drag.js) 按肩点、臂长和拖动目标反求肘腕，保留当前帧的指型。快速拖动按路径分步求解，围绕按下时的指尖或掌心转动手腕，同时限制手臂伸展范围。手套外轮廓保留张开的指缝，握拳内部的小缺口单独闭合。可对照 [拖手演示](04_Media/Drag.mp4) 和 [风力对照](04_Media/Wind.mp4)。
+[wrist_stabilize.py](02_Source/wrist_stabilize.py) 修正孤立的翻腕帧，[glove_pack.py](02_Source/glove_pack.py) 离线计算遮挡并描出二维手套。[hands_drag.js](02_Source/hands_drag.js) 按肩点、臂长和拖动目标反求肘腕，保留当前帧的指型。快速拖动按路径分步求解，围绕按下时的指尖或掌心转动手腕，同时限制手臂伸展范围。手套外轮廓保留张开的指缝，握拳内部的小缺口单独闭合。可对照 [拖手演示](https://furinaaa-cancan.github.io/sandrone-live2d/media/Drag.mp4) 和 [风力对照](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)。
 
 </details>
 
@@ -197,9 +171,9 @@ PY
 
 ## 从源码重建与验证
 
-只想体验时，下载 [v1.0.0 离线 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0)，用支持 WebGL 2 的浏览器打开。有私有包读取权限的用户也可以通过 [GitHub Packages](01_Player/README.md) 在本机预览。
+**离线使用**　[下载单文件 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html)（约 17 MB），用支持 WebGL 2 的浏览器打开。模型和声音已内嵌。[v1.0.0 发布说明与校验文件](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) · [私有 npm 包说明](01_Player/README.md)
 
-在仓库根目录使用 Python 3.13，并确保系统路径能找到 **FFmpeg**。打包阶段就需要它分析语音。直接打开已打包的 HTML 无需安装这些工具。
+**从源码构建**　在仓库根目录使用 Python 3.13 和 FFmpeg。以下命令适用于 macOS 和 Linux。
 
 ```sh
 ffmpeg -version
@@ -211,6 +185,46 @@ python3 02_Source/portal.py
 ```
 
 两条脚本会依次覆盖 [Motion.html](01_Player/Motion.html)、[index.html](01_Player/index.html) 和 [Lookbook.html](01_Player/Lookbook.html)。只改页面布局时，编辑[模板](01_Player/templates/)后单跑最后一条。换角色时，分件编号、头部位移、肩点和遮罩都需要重新校准。
+
+### 实测结果
+
+| 检查 | 本次结果 |
+| --- | --- |
+| [分件与合成](03_Assets/Layers/) | 103 个编号连续，94 件默认可见。960 × 1200 透明合成图的像素校验值与记录一致。 |
+| [页面交互](02_Source/verify_interaction.py) | Studio 和 Lookbook 在 1440 px 鼠标、390 px 模拟触摸下，4 组测试均通过。 |
+| [双臂连通性](02_Source/verify_dance.py) | 635 帧 × 左右两侧，共 1,270 次检查，未检出肩到掌断开。 |
+
+连通性测试只检查图像中各关节能否连到手掌。袖口穿插和肩胸重影仍要慢放检查，模拟触摸也无法覆盖所有真机。[运行验证命令](00_Start/Build.md)
+
+<details>
+<summary>用 Pillow 复核 103 张图的尺寸、层序与默认透明合成</summary>
+
+安装上面的打包依赖后，从仓库根目录运行。末行校验值只适用于仓库原始分件，指向不含背景的 RGBA 像素。
+
+```sh
+python3 - <<'PY'
+import hashlib, json
+from pathlib import Path
+from PIL import Image
+
+root = Path("03_Assets/Layers")
+doc = json.loads((root / "图层与坐标.json").read_text(encoding="utf-8"))
+layers = doc["layers"]
+assert [p["num"] for p in layers] == list(range(1, 104))
+assert sum(p["visible"] for p in layers) == 94
+canvas = Image.new("RGBA", (doc["width"], doc["height"]))
+for p in reversed(layers):
+    with Image.open(root / p["file"]) as part:
+        assert list(part.size) == p["size"]
+        if p["visible"]:
+            canvas.alpha_composite(part.convert("RGBA"), (p["x"], p["y"]))
+digest = hashlib.sha256(canvas.tobytes()).hexdigest()
+assert digest == "fe08fc9f0f156dc8e0eb90e66f852eef267c6475e30c7e731d5052a3ed5a2c46"
+print(canvas.size, digest)
+PY
+```
+
+</details>
 
 <details>
 <summary>换图要改哪些文件</summary>
