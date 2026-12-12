@@ -2,7 +2,7 @@
 <html lang="zh-Hans">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>桑多涅 · 头好痒 · 拖手与风动</title>
+<title>桑多涅 · Trackmaker 手势舞 · 拖手与风动</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#432b2b;--muted:#866c66;--line:#e5d6c9;--red:#9b3f42;--milk:#fffbf5;--gold:#ac8350}
@@ -22,7 +22,8 @@ canvas:active,canvas.holding{cursor:grabbing}
 #amount{text-align:right;color:var(--red);font-variant-numeric:tabular-nums}
 aside{background:var(--milk);border-left:1px solid var(--line);padding:clamp(19px,2vw,32px);overflow:auto}
 .ornament{color:var(--gold);font:12px Georgia,serif;letter-spacing:3px}
-h1{margin:10px 0 4px;font:600 32px/1.35 "Songti SC","STSong",serif;letter-spacing:3px}
+h1{margin:10px 0 4px;font:600 30px/1.35 Georgia,serif;letter-spacing:-.02em}
+h1 span{font:500 14px/1.4 system-ui,sans-serif;letter-spacing:.08em;color:var(--muted)}
 small{color:var(--muted);font-size:13px;letter-spacing:.4px}
 .row,.duo{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .row{margin-bottom:13px}
@@ -48,7 +49,9 @@ input{accent-color:var(--red);width:100%;margin:0 0 14px;cursor:pointer}
 @media(max-width:760px) and (orientation:portrait){
  body{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto}
  aside{border-left:none;border-top:1px solid var(--line);padding:12px 14px max(14px,env(safe-area-inset-bottom));max-height:48dvh}
- header,.row small{display:none}
+ header .ornament,header small,.row small{display:none}
+ h1{font-size:18px;margin:0 0 6px}
+ h1 span{font-size:12px}
  section{margin:0;padding:0;border:0}
  section+section{margin-top:12px}
  button{padding:6px 3px;font-size:12px}
@@ -68,7 +71,7 @@ input{accent-color:var(--red);width:100%;margin:0 0 14px;cursor:pointer}
  <div id="failure">正在装配手势和表情…</div>
 </main>
 <aside>
- <header><div class="ornament">✦ &nbsp; SANDRONE</div><h1>头好痒</h1><small>拖动手套摆姿势，拖动脸部转头</small></header>
+ <header><div class="ornament">✦ &nbsp; SANDRONE</div><h1>Trackmaker <span>手势舞</span></h1><small>拖动手套摆姿势，拖动脸部转头</small></header>
  <section>
   <div class="row"><h2 id="beat">手势舞</h2><span id="time"></span></div>
   <input type="range" id="seek" value="0" min="0" max="634" step="1" aria-label="时间轴">
@@ -283,7 +286,7 @@ if (typeof module!=='undefined' && typeof process!=='undefined' && require.main=
   process.stdout.write(JSON.stringify(Silks.bake(data.timeline,data.breeze??1,data.follow??1,data.samples??1)));
 }
 
-// 60 fps《头好痒》面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
+// 60 fps Trackmaker 手势舞面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
 // 05 原画 36…53 / 58…62 在打包时存入 reference.eyes；眉、腮红、闭口直接读当前网格。
 const Expressions = (() => {
   'use strict';

@@ -66,7 +66,7 @@
 
 **图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
 
-### 《头好痒》手势舞
+### Trackmaker 手势舞
 
 [![比 V、贴脸、握拳和张手四个瞬间](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
@@ -139,7 +139,7 @@
 <details>
 <summary>6. 绑定手势舞，修复抬臂时的肩胸接缝</summary>
 
-[关节与手套数据](03_Assets/Motion/) 来自原《头好痒》动作，共 635 帧、60 fps，约 10.58 秒。[dance.py](02_Source/dance.py) 保留颈根、双肩、胸、腰和骨盆的投影，先算身体位移与弯曲，再把肩、肘、腕绑到移动后的躯干。这样横扫时腰带也会跟着走。
+[关节与手套数据](03_Assets/Motion/) 来自 Trackmaker 手势舞，共 635 帧、60 fps，约 10.58 秒。[dance.py](02_Source/dance.py) 保留颈根、双肩、胸、腰和骨盆的投影，先算身体位移与弯曲，再把肩、肘、腕绑到移动后的躯干。这样横扫时腰带也会跟着走。
 
 抬臂后旧袖子遮住的衣缘和静止手臂残线会露出来。[arm_parts.py](02_Source/arm_parts.py) 在打包时先合并 096、097、098 的肩胸肤色，修掉残线，再分给肩和躯干，衣身下保留约 28 px 交叠。沿 082 的透明边界重画两侧衣缘。[elbow.js](02_Source/elbow.js) 处理屈肘时袖子的衔接。这些修复在打包时应用，原 PSD 仍保留分件。
 

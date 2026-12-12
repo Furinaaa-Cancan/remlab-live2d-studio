@@ -53,14 +53,15 @@ main{height:100vh;height:100dvh;position:relative;display:grid;grid-template-col
 #b-zoom{font-size:14px;gap:.48em;margin-right:8px}
 #b-zoom .ico{width:18px;height:18px}
 #b-zoom b{font-weight:500}
-.player{display:flex;align-items:center;gap:clamp(14px,1.42vw,28px);padding:0 var(--pad);min-height:clamp(74px,9dvh,98px);background:#f8f9fa}
+.player{container:player / inline-size;display:flex;align-items:center;gap:clamp(14px,1.42vw,28px);padding:0 var(--pad);min-height:clamp(74px,9dvh,98px);background:#f8f9fa}
 #b-play{height:45px;aspect-ratio:1;border-radius:50%;flex:none;color:#fff;background:#1b2833}
 #b-play:hover{background:#364754;transform:scale(1.04)}
 #b-play:active{transform:scale(.97)}
 #b-play .ico{width:18px;height:18px;fill:currentColor;stroke-width:1}
 #b-play[aria-pressed=true] .go,#b-play[aria-pressed=false] .stop,#b-audio[aria-pressed=true] .mute,#b-audio[aria-pressed=false] .wave{display:none}
-.tune{display:grid;gap:2px;font-size:15px;white-space:nowrap;letter-spacing:.045em;font-weight:550;margin-right:2vw}
-.tune small{font-size:12px;color:var(--muted);font-weight:400}
+.song{display:flex;align-items:center;min-width:0;flex:1;gap:clamp(16px,2.3vw,42px)}
+.tune{display:grid;gap:3px;white-space:nowrap;font-size:16px;line-height:1.25;font-weight:600;letter-spacing:-.015em}
+.tune small{font-size:12px;color:var(--muted);font-weight:400;letter-spacing:.1em}
 #b-speed,#b-audio{min-width:35px;height:38px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
 .seekline{display:flex;align-items:center;gap:1em;min-width:0;flex:1;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
 .seekline output{min-width:2.1em;color:var(--ink)}
@@ -162,13 +163,12 @@ main.clean #b-clean:hover{opacity:1}
 @media(max-width:1190px){
  :root{--panel:330px;--pad:22px}
  .player{gap:13px}
- .tune{margin-right:0}
 }
 @media(min-aspect-ratio:113/100) and (max-width:940px){
  :root{--panel:calc(clamp(290px,38vw,310px) + env(safe-area-inset-right));--pad:16px;--safe:16px}
  .player{min-height:60px;gap:9px}
  #b-play{height:37px}
- .tune{font-size:13px}
+ .tune{font-size:14px}
  .tune small{font-size:11px}
  .seekline{gap:7px;font-size:11px}
  .utility button{min-width:32px;height:33px}
@@ -176,9 +176,6 @@ main.clean #b-clean:hover{opacity:1}
  .utility .ico{width:17px;height:17px}
  .identity h1{font-size:18px}
  .logo{font-size:9px}
-}
-@media(min-aspect-ratio:113/100) and (max-width:710px){
- .tune{display:none}
 }
 @media(max-aspect-ratio:113/100), (max-width:555px){
  :root{--safe:max(13px,env(safe-area-inset-top));--pad:max(17px,4.7vw)}
@@ -195,8 +192,8 @@ main.clean #b-clean:hover{opacity:1}
  .player{min-height:56px;gap:11px}
  #b-play{height:35px}
  #b-play .ico{width:14px;height:14px}
- .tune{font-size:12px}
- .tune small{display:none}
+ .tune{font-size:14px}
+ .tune small{font-size:11px}
  #b-audio,#b-speed{font-size:13px;min-width:27px}
  .seekline{font-size:11px;gap:7px}
  aside.compact{--gutter:max(var(--pad),(100vw - 580px)/2);border-left:none}
@@ -219,10 +216,23 @@ main.clean #b-clean:hover{opacity:1}
 }
 @media(max-width:370px){
  .player{gap:7px}
- .tune{display:none}
  .utility button{width:30px;min-width:30px}
  .compact .panel-head{gap:6px}
  .compact #b-calm{min-width:78px}
+}
+@container player (max-width:435px){
+ .song{display:grid;grid-template-columns:1fr auto auto;grid-template-rows:19px 22px;gap:0;align-items:center}
+ .tune{display:flex;align-items:baseline;gap:6px;font-size:13px}
+ .tune small{font-size:11px;letter-spacing:.03em}
+ .seekline{display:contents}
+ .seekline span::before{content:"/";padding-inline:4px;color:#85919b}
+ .seekline output{min-width:0}
+ #b-timeline{grid-row:2;grid-column:1/-1;height:26px}
+}
+@container player (max-width:300px){
+ #b-speed,#b-audio{min-width:24px}
+ .tune{font-size:12px;gap:4px}
+ .seekline span{display:none}
 }
 </style>
 </head>
@@ -258,11 +268,13 @@ main.clean #b-clean:hover{opacity:1}
    <button id="b-play" aria-pressed="false" aria-label="播放舞蹈" title="播放舞蹈" disabled>
     <svg class="ico" viewBox="0 0 20 20"><path class="go" d="M4 2L18 10 4 18Z"/><path class="stop" d="M4 3H7V17H4ZM13 3H16V17H13Z"/></svg>
    </button>
-   <div class="tune">头好痒<small>手势舞</small></div>
-   <div class="seekline">
-    <output id="b-at">2.20</output>
-    <input id="b-timeline" type="range" min="0" max="634" step="1" value="132" aria-label="舞蹈进度" style="--pct:20.8%">
-    <span>10.58</span>
+   <div class="song">
+    <div class="tune">Trackmaker <small>手势舞</small></div>
+    <div class="seekline">
+     <output id="b-at">2.20</output>
+     <input id="b-timeline" type="range" min="0" max="634" step="1" value="132" aria-label="Trackmaker 手势舞进度" style="--pct:20.8%">
+     <span>10.58</span>
+    </div>
    </div>
    <button id="b-speed" title="切换播放速度" aria-label="播放速度 1 倍">1×</button>
    <button id="b-audio" aria-label="开启音乐" aria-pressed="false" title="开启音乐">
@@ -500,7 +512,7 @@ if (typeof module!=='undefined' && typeof process!=='undefined' && require.main=
   process.stdout.write(JSON.stringify(Silks.bake(data.timeline,data.breeze??1,data.follow??1,data.samples??1)));
 }
 
-// 60 fps《头好痒》面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
+// 60 fps Trackmaker 手势舞面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
 // 05 原画 36…53 / 58…62 在打包时存入 reference.eyes；眉、腮红、闭口直接读当前网格。
 const Expressions = (() => {
   'use strict';

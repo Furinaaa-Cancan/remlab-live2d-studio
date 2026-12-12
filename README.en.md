@@ -66,7 +66,7 @@ Jump to [head turns](https://furinaaa-cancan.github.io/sandrone-live2d/media/Fea
 
 **Fig. 6　No wind above, 150% below.** Each column shows the same frame. The hair tips and ribbons near the waist sweep left, draw back and swing right. Rebound stays at the same setting in both rows. [Watch the comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
 
-### The hand dance
+### Trackmaker hand dance
 
 [![V signs, hands near the face, fists and open palms](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
@@ -139,7 +139,7 @@ After testing blinks and turns on the front view, we adapted geometric displacem
 <details>
 <summary>6. Retarget the dance and repair the chest edges</summary>
 
-The [joint and glove data](03_Assets/Motion/) come from the original 《头好痒》 performance, 635 frames at 60 fps, about 10.58 seconds. [dance.py](02_Source/dance.py) uses projected neck, shoulder, chest, waist and hip tracks to calculate movement and bending before attaching the arms to the moving torso. Watch the belt follow a sweeping gesture.
+The [joint and glove data](03_Assets/Motion/) come from the Trackmaker hand dance, 635 frames at 60 fps, about 10.58 seconds. [dance.py](02_Source/dance.py) uses projected neck, shoulder, chest, waist and hip tracks to calculate movement and bending before attaching the arms to the moving torso. Watch the belt follow a sweeping gesture.
 
 Raising the arms exposed old outlines and garment edges hidden by the sleeves. At build time [arm_parts.py](02_Source/arm_parts.py) merges skin layers 096, 097 and 098, cleans up the outlines and separates shoulder and torso surfaces with about 28 px of overlap under the bodice. It reconstructs both side seams from the alpha edge of layer 082. [elbow.js](02_Source/elbow.js) joins the sleeves during bends. The PSD retains the original parts.
 
