@@ -62,9 +62,9 @@ The [builder](../02_Source/site_build.py) embeds a poster in the page and packs 
 
 [打开互动页](https://furinaaa-cancan.github.io/sandrone-live2d/)　·　[查看发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
 
-确认 `01_Player/index.html` 已更新并推送到 `main`。在 Actions 选择 **Publish the interactive demo**，点击 **Run workflow**，选择 `main`。工作流从离线版构建网页，只部署 `dist/` 里的首页、模型和四段音频。重新打开公开网址，检查拖手、参数、声音和许可链接。
+确认 `01_Player/index.html` 已更新并推送到 `main`。在 Actions 选择 **Publish the interactive demo**，点击 **Run workflow**，选择 `main`。工作流先从离线版构建首页、模型和四段音频，再把分层浏览器放到 `layers/`，把 README 使用的七段录屏放到 `media/`。这些资源按链接单独打开。发布后检查拖手、参数、声音、图层切换和视频播放。
 
-Commit the updated offline player to `main` and push. Under Actions, select **Publish the interactive demo** and choose **Run workflow** on `main`. Only the page, model and four audio files from `dist/` are deployed. Verify hand dragging, controls, audio and the license link at the public URL.
+Commit the updated offline player to `main` and push. Under Actions, select **Publish the interactive demo** and choose **Run workflow** on `main`. The workflow builds the player, model and four audio clips. It adds the standalone layer viewer under `layers/` and seven README videos under `media/`. They load on separate visits. Check dragging, controls, audio, layer toggles and video playback after deployment.
 
 ## 导出 · Record
 
