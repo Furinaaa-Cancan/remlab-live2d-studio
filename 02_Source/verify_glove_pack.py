@@ -3,51 +3,21 @@
 from pathlib import Path
 
 import numpy as np
-from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 
 import glove_fist
 import glove_turn
+from hand_quality import acceleration, crossings
 from wrist_stabilize import stabilize
 
 
 DATA = Path(__file__).resolve().parents[1] / "03_Assets" / "Motion"
 
 
-def acceleration(points):
-    second = np.diff(points[..., :2], n=2, axis=0)
-    return np.sqrt(np.mean(np.sum(second**2, axis=-1), axis=1))
-
-
 def bone_lengths(joints):
     parents = [0, 1, 2, 3, 0, 5, 6, 7, 0, 9, 10, 11, 0, 13, 14, 15, 0, 17, 18, 19]
     xyz = glove_turn._camera(joints)
     return np.linalg.norm(xyz[:, 1:] - xyz[:, parents], axis=-1)
-
-
-def crossings(xyz, faces):
-    """Count non-adjacent triangle pairs with a transverse edge/face crossing."""
-    triangles = xyz[faces]
-    centres = triangles.mean(axis=1)
-    radius = np.linalg.norm(triangles - centres[:, None], axis=-1).max()
-    i, j = cKDTree(centres).query_pairs(2 * radius, output_type="ndarray").T
-    separate = ~(faces[i, :, None] == faces[j, None, :]).any(axis=(1, 2))
-    a, b = triangles[i[separate]], triangles[j[separate]]
-
-    def pierces(edges, target):
-        # Signed tetrahedron volumes. The ends must straddle the face, and
-        # the three edges of that face must wind the same way around the ray.
-        start = edges[:, :, None]
-        end = np.roll(start, 1, axis=1)
-        normal = np.cross(target[:, 1] - target[:, 0], target[:, 2] - target[:, 0])
-        heights = ((edges - target[:, :1]) * normal[:, None]).sum(-1)
-        straddle = heights * np.roll(heights, 1, axis=1) < 0
-        vectors = target[:, None] - start
-        signs = (np.cross(vectors, np.roll(vectors, 1, axis=2)) * (end - start)).sum(-1)
-        inside = (signs > 0).all(axis=2) | (signs < 0).all(axis=2)
-        return (straddle & inside).any(axis=1)
-
-    return np.count_nonzero(pierces(a, b) | pierces(b, a))
 
 
 def check_fist(side, joints, points, weld, faces, kind, axis):

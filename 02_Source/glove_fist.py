@@ -4,21 +4,11 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 import glove_turn
+from hand_pose_library import FIST, FIST_DIRECTIONS
 
 
-START, KEY, END = 409, 419, 427
-SPAN = slice(START + 1, END)
-
-# Direction guides at the contact key, not positions or bone lengths.
-# Thumb through little finger, proximal to distal. Palm X points toward
-# the index, Y up the palm, negative Z curls in toward the palm.
-GUIDES = np.array([
-    [(3, 18, -22), (-10, 10, -18), (-23, 4, 0)],
-    [(1, 12, -25), (0, -21, -8), (-2, -10, 17)],
-    [(1, 8, -30), (2, -23, -10), (2, -14, 17)],
-    [(1, 6, -30), (3, -22, -8), (1, -10, 19)],
-    [(0, 5, -24), (3, -16, -4), (5, -10, 14)],
-], float)
+START, KEY, END = FIST.first - 1, FIST.key, FIST.last + 1
+SPAN = FIST.span
 
 
 def _unit(v):
@@ -60,7 +50,7 @@ def _pose(hand):
     fingers = hand[:, 1:].reshape(-1, 5, 4, 3)
     bones = np.diff(fingers, axis=2)
     source = _unit(bones[KEY - SPAN.start])
-    target = _unit(GUIDES)
+    target = _unit(FIST_DIRECTIONS)
     cross = np.cross(source, target)
     angle = np.arctan2(np.linalg.norm(cross, axis=-1), (source * target).sum(-1))
     axis = cross / np.maximum(np.linalg.norm(cross, axis=-1, keepdims=True), 1e-12)
