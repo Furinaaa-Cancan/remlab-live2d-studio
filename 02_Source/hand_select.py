@@ -2,13 +2,13 @@
 
 from dataclasses import dataclass, field
 from hashlib import sha256
-from io import BytesIO
 from pathlib import Path
 
 import numpy as np
 
 import glove_fist
 import glove_turn
+import hand_model
 import hand_pose_library as poses
 from hand_quality import acceleration, crossings, wrist_angle
 from wrist_stabilize import stabilize
@@ -19,17 +19,18 @@ class Selection:
     turns: np.ndarray
     fists: list[bool]
     report: dict
-    rendered: dict = field(default_factory=dict)
+    models: dict = field(default_factory=dict)  # (side, frame) -> (cel, cuff) from the 3D library
 
 
-def fingerprint(path, hand, elbow, arms):
+def fingerprint(path, hand, elbow, arms, library=None):
     """Invalidate manual decisions when the input or producing code changes."""
     digest = sha256(Path(path).read_bytes())
     for arr in (hand, elbow, arms):
         digest.update(np.ascontiguousarray(arr).tobytes())
-    for name in ("hand_pose_library", "hand_quality", "hand_select", "glove_turn",
-                 "glove_fist", "glove_pack", "wrist_stabilize", "glove_render"):
+    for name in ("hand_pose_library", "hand_quality", "hand_select", "hand_model", "glove_turn",
+                 "glove_fist", "glove_pack", "wrist_stabilize"):
         digest.update(Path(__file__).with_name(name + ".py").read_bytes())
+    digest.update((library.token if library else "").encode())
     return digest.hexdigest()
 
 
@@ -62,37 +63,30 @@ def recommend(clip, shape, before, after):
     return "original", "unresolved"
 
 
-def cache_token(signature, key, data):
-    return "blender:" + sha256(signature.encode() + key.encode() + data).hexdigest()
+def judge_run(clean, peak, ok, residual, scale):
+    """Use the 3D library only for a defective 2D fist the library follows closely."""
+    reasons = []
+    if clean:
+        reasons.append("2d-clean")
+    if peak > 20:
+        reasons.append("motion-outlier")
+    if not ok.all():
+        reasons.append("no-valid-view")
+    elif np.median(residual) > hand_model.MAX_RESIDUAL or np.percentile(residual, 90) > hand_model.MAX_P90:
+        reasons.append("poor-fit")
+    return ("2d", reasons[0]) if reasons else ("model", "3d-fits-2d-defective")
 
 
-def read_cache(folder, signature, key, token, clip):
-    from hand_quality import paths
-
-    if folder is None:
-        raise ValueError("Blender choice requires a review folder")
-    data = (folder / f"{key.replace(':', '-')}.npz").read_bytes()
-    if token != cache_token(signature, key, data):
-        raise ValueError(f"Unreviewed or stale Blender data for {key}")
-    with np.load(BytesIO(data), allow_pickle=False) as cache:
-        frames = {}
-        for n in range(clip.first, clip.last + 1):
-            cel = cache[str(n)]
-            if cel.dtype != "<i2" or cel.ndim != 1 or not list(paths(cel))[0]:
-                raise ValueError(f"Invalid Blender paths for {key}")
-            frames[n] = cel
-        return frames
-
-
-def evaluate(path, hand, elbow, arms, decisions=None, folder=None):
+def evaluate(path, hand, elbow, arms, decisions=None, library=None):
     take = poses.take_id(hand)
     if not np.isfinite(hand).all() or not np.isfinite(elbow).all() or np.any(hand[..., 2] <= 0):
         raise ValueError("Invalid hand motion or depth")
-    signature = fingerprint(path, hand, elbow, arms)
+    signature = fingerprint(path, hand, elbow, arms, library)
     if decisions is not None and decisions["signature"] != signature:
         raise ValueError("Stale hand review: rebuild candidates before approving")
     choices = {} if decisions is None else dict(decisions["choices"])
-    report = dict(signature=signature, take=take, frames=len(hand), clips={})
+    report = dict(signature=signature, take=take, frames=len(hand), clips={},
+                  credit=library.credit if library else None)
     identity = np.tile(np.eye(3), (len(hand), 2, 1, 1))
     known = take == poses.TRACKMAKER and hand.shape == (635, 2, 21, 3)
     candidate = glove_turn.correction(hand) if known else identity
@@ -125,6 +119,7 @@ def evaluate(path, hand, elbow, arms, decisions=None, folder=None):
             for clip in clips:
                 covered[clip.span] = True
             clips.extend(motion_flags(*signals[0], covered))
+            using = np.zeros(len(hand), bool)  # frames whose 2D mesh is the mapped one
             for clip in clips:
                 key = f"{side}:{clip.first}-{clip.last}"
                 n = clip.key
@@ -141,31 +136,59 @@ def evaluate(path, hand, elbow, arms, decisions=None, folder=None):
                 automatic, reason = recommend(clip, shape, *scores)
                 if clip.name == "review":
                     reason = "motion-outlier"
-                choice = choices.pop(key, automatic)
-                # Only mapped contacts with unresolved crossings are sent to
-                # Cycles. A different rasterizer cannot repair motion outliers.
-                eligible = automatic == "mapped" and scores[1].get("crossings", 0) > 0
-                mode = choice
-                if eligible and choice.startswith("blender:"):
-                    frames = read_cache(folder, signature, key, choice, clip)
-                    result.rendered.update({(s, i): cel for i, cel in frames.items()})
-                    mode = "mapped"
+                mode = choices.pop(key, automatic)
                 if mode not in ("mapped", "original") or (mode == "mapped" and clip.name == "review"):
                     raise ValueError(f"No {mode} candidate for {key}")
                 if mode == "mapped":
                     result.turns[clip.span, s] = candidate[clip.span, s]
+                    using[clip.span] = True
                     if clip == poses.FIST:
                         result.fists[s] = True
                 score = scores[mode == "mapped"]
-                # Rendering cannot recover missing observations. Keep the pinned
-                # turn intact and report the unresolved motion for human review.
+                # A better renderer cannot recover missing observations. Keep the
+                # pinned turn intact and report the unresolved motion for review.
                 review = (automatic == "original" or score.get("crossings", 0) > 0
                           or score["peak"] > 20 or score["bend"] > 100)
                 report["clips"][key] = dict(
                     first=clip.first, last=clip.last, key=n, name=clip.name, shape=shape,
                     original=scores[0], mapped=scores[1] if clip.name != "review" else None,
-                    automatic=automatic, reason=reason, selected=choice, review=review,
-                    render_candidate=eligible,
+                    automatic=automatic, reason=reason, selected=mode, review=review,
+                )
+            if library is None:
+                continue
+            # Library pass: follow the final wrist turn, so the 3D hand lines up
+            # with the same joints the 2D cels were built from.
+            target = (joints - joints[:, :1]).astype(float)
+            glove_turn.rotate(target, joints[:, 0], result.turns[:, s])
+            target = target[:, 1:, :2]
+            peak = np.where(using, signals[1][0], signals[0][0])
+            for first, last in hand_model.closure_runs(ratios):
+                key = f"3d:{side}:{first}-{last}"
+                span = slice(first, last + 1)
+                samples = np.unique(np.linspace(first, last, 5).astype(int))
+                counts = [crossings(glove_turn._camera(
+                    (mapped if using[i] else raw)[i] + joints[i, 0]), body) for i in samples]
+                view, a, residual, ok = hand_model.fit(library, s, target[span])
+                clean = np.median(counts) < hand_model.MIN_CROSSINGS
+                automatic, reason = judge_run(clean, float(peak[span].max()), ok, residual, np.abs(a))
+                mode = choices.pop(key, automatic)
+                if mode not in ("model", "2d"):
+                    raise ValueError(f"No {mode} candidate for {key}")
+                if mode == "model":
+                    if not ok.all():
+                        raise ValueError(f"{key} has frames the library cannot follow")
+                    for i, n in enumerate(range(first, last + 1)):
+                        result.models[s, n] = hand_model.place(library, s, view[i], a[i])
+                report["clips"][key] = dict(
+                    first=first, last=last, name="model-run", shape="fist",
+                    crossings=float(np.median(counts)), peak=round(float(peak[span].max()), 3),
+                    residual=dict(median=round(float(np.median(residual)), 4),
+                                  p90=round(float(np.percentile(residual, 90)), 4),
+                                  max=round(float(residual.max()), 4)),
+                    scale=dict(min=round(float(np.abs(a).min()), 3), max=round(float(np.abs(a).max()), 3)),
+                    views=sorted({library.keys[v] for v in view}),
+                    automatic=automatic, reason=reason, selected=mode,
+                    review=mode == "2d" and reason in ("poor-fit", "no-valid-view"),
                 )
     if choices:
         raise ValueError(f"Unknown hand clips: {sorted(choices)}")

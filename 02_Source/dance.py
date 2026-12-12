@@ -230,7 +230,7 @@ def layers():
     return [build.layer(*item) for item in result]
 
 
-def package(*, decisions=None, report=None, base=None):
+def package(*, decisions=None, report=None, base=None, library=None):
     with np.load(DATA / "关节.npz") as joints:
         ref = dict(joints)
     frame, spine, roll, turn = torso_motion(ref)
@@ -248,7 +248,7 @@ def package(*, decisions=None, report=None, base=None):
     selection = hand_select.evaluate(
         path, hand, ref["elbow"], arms,
         json.loads(decisions.read_text(encoding="utf-8")) if decisions else None,
-        decisions.parent if decisions else None,
+        library,
     )
     palms = glove_turn.palm_offsets(hand, selection.turns)
     gloves = glove_pack.pack(path, arms, selection=selection, hand=hand)
@@ -326,10 +326,21 @@ if __name__ == "__main__":
     parser.add_argument("--hands-only", action="store_true", help="reuse the current non-hand tracks")
     parser.add_argument("--hand-report", type=Path, help="write offline per-clip diagnostics")
     parser.add_argument("--hand-decisions", type=Path, help="reviewed signature and choices JSON")
+    parser.add_argument("--hand-model", type=Path, help="rigged hand .blend for the 3D library (needs --blender-python)")
+    parser.add_argument("--blender-python", type=Path, help="Python with bpy 4.5, used once to render the library")
     args = parser.parse_args()
     base = None
     if args.hands_only:
         from compare_hands import model
 
         base = model(TARGET.read_text(encoding="utf-8"))
-    write(package(decisions=args.hand_decisions, report=args.hand_report, base=base))
+    library = None
+    if args.hand_model:
+        import hand_model
+
+        with np.load(DATA / "关节.npz") as joints:
+            ref = dict(joints)
+        arms = retarget(ref, torso_motion(ref)[0])[1]
+        library = hand_model.build(args.hand_model, args.blender_python, float(np.median(arms[..., 4])),
+                                   here.parent / ".hand-cache")
+    write(package(decisions=args.hand_decisions, report=args.hand_report, base=base, library=library))
