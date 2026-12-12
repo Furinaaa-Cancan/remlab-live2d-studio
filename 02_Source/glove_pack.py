@@ -181,27 +181,26 @@ def _paths(mask, origin, scale, epsilon, minimum, strokes=False):
     return result
 
 
-def _raster(inputs, sampling=1):
+def _raster(inputs):
     pts, tri, mat, screen_scale = inputs
     pts = pts.copy()
     # Keep the silhouette operation fully inside the raster.
-    sc = 3.25 * screen_scale * sampling
+    sc = 3.25 * screen_scale
     origin = np.floor(pts[:, :2].min(axis=0)) - 8
     pts[:, :2] = (pts[:, :2] - origin) * sc
     width, height = np.ceil(pts[:, :2].max(axis=0) + 8 * sc).astype(int)
     return pts, tri, mat, height, width, origin, sc
 
 
-def _trace(inputs, rendered=None, sampling=1):
-    pts, tri, mat, height, width, origin, sc = _raster(inputs, sampling)
-    screen_scale = inputs[3]
-    if rendered is None:
-        fill, occlusion = _visible(pts, tri, mat, height, width)
-    else:
-        fill, depth = rendered
-        if fill.shape != (height, width) or depth.shape != fill.shape:
-            raise ValueError("Blender raster and sleeve projection disagree")
-        occlusion = _creases(fill, depth)
+def _trace(inputs):
+    pts, tri, mat, height, width, origin, sc = _raster(inputs)
+    fill, occlusion = _visible(pts, tri, mat, height, width)
+    return _outline(fill, occlusion, origin, sc, inputs[3], 1)
+
+
+def _outline(fill, occlusion, origin, sc, screen_scale, sampling):
+    """Vector body, trim and ink strokes from a visibility raster. fill: 1 body, 2 trim."""
+    height, width = fill.shape
 
     def disk(r):
         return cv2.getStructuringElement(
@@ -374,13 +373,8 @@ def pack(path, arms, frames=None, *, selection=None, hand=None):
                 pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
             )
         for i, n in enumerate(indexes):
-            if (s, n) in selection.rendered:
-                from hand_quality import silhouette_delta
-
-                candidate = selection.rendered[s, n]
-                if not silhouette_delta(cels[i], candidate)["safe"]:
-                    raise ValueError(f"Unsafe Blender silhouette at {'RL'[s]}{n}")
-                cels[i] = candidate
+            if (s, n) in selection.models:
+                cels[i], masks[i] = selection.models[s, n]
         seams = np.cumsum([0] + [len(c) for c in masks])
         offsets = np.cumsum([0] + [len(c) for c in cels])
         hands.append(dict(

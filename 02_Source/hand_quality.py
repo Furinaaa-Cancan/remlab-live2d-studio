@@ -63,27 +63,3 @@ def paths(cel):
         yield group
     if i != len(cel):
         raise ValueError("Trailing hand data")
-
-
-def silhouette_delta(reference, candidate):
-    """Compare projected body, holes and trim at twice local resolution."""
-    import cv2
-
-    a, b = [list(paths(c)) for c in (reference, candidate)]
-    points = np.concatenate(a[0] + b[0])
-    origin = points.min(0)
-    size = tuple(np.ceil(np.ptp(points, axis=0)[::-1] * 2).astype(int) + 2)
-
-    def mask(polygons):
-        im = np.zeros(size, np.uint8)
-        if polygons:
-            cv2.fillPoly(im, [np.rint(2 * (p - origin)).astype(np.int32) for p in polygons], 1)
-        return im
-
-    left, right = mask(a[0]), mask(b[0])
-    area = max(1, int(left.sum()))
-    delta = np.count_nonzero(left ^ right) / area
-    trim = np.count_nonzero((mask(a[1]) & left) ^ (mask(b[1]) & right)) / area
-    safe = (len(a[0]) == len(b[0]) and delta < .025 and trim < .015
-            and bool(a[2]) == bool(b[2]))
-    return dict(body=round(delta, 6), trim=round(trim, 6), safe=safe)

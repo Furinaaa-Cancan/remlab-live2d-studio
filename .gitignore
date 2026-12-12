@@ -10,3 +10,4 @@ __pycache__/
 *.log
 /01_Player/HandCompare.html
 /.hand-review/
+/.hand-cache/
