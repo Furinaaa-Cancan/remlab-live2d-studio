@@ -6,6 +6,12 @@
 
 Download and open `01_Player/index.html`. The first pose is the V sign at 2.20 seconds with sound off. Use the panel on the right, or the five groups below the portrait on a phone in portrait mode. The interface is in Chinese.
 
+## 听语音 · Dialogue
+
+点左上角「听语音」试听一句并查看字幕。再点「停止」会立即停下。每次手动播放一条，三句轮换。空闲时不会自动说话。播放舞蹈、拖动人物或切到后台也会中断台词。下方喇叭单独控制舞曲。
+
+Click 听语音 in the upper left to hear one line and see its caption. Press 停止 to stop. The three lines cycle on successive clicks. Idle time never starts another line. Starting the dance, dragging or hiding the page interrupts playback. The speaker below the stage controls the music independently.
+
 ## 对比风动 · Compare wind
 
 把进度拉到开头并播放，设「风力」为 150%。看脸旁的刘海、两侧长发和红缎带。按住「按住无风」时，转头和手臂仍会带动头发。松开后，风力恢复到选定值。选「横扫」定格也能看风动。增大「回弹」可以观察急停后的摆动。

@@ -2,9 +2,9 @@
 
 [中文首页](../README.md)　·　[English home](../README.en.md)　·　[操作指南 / Controls](Controls.md)
 
-下列命令从仓库根目录执行。交互页面可以单独离线打开。修改代码或模板后才需要重新打包。以 Python 3.13 为例，录制视频还需系统能运行 FFmpeg。
+下列命令从仓库根目录执行。交互页面可以单独离线打开。修改代码或模板后才需要重新打包。以 Python 3.13 为例，分析角色语音和录制视频都需要系统能运行 FFmpeg。
 
-Run these commands from the repository root. Each player is a standalone offline file. Rebuild after editing code or templates. These examples use Python 3.13. Recording also requires FFmpeg on the system path.
+Run these commands from the repository root. Each player is a standalone offline file. Rebuild after editing code or templates. These examples use Python 3.13. Dialogue analysis during packaging and video capture both require FFmpeg on the system path.
 
 ## 打包 · Build
 

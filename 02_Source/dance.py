@@ -10,6 +10,7 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 import arm_parts
 import build
 import glove_pack
+import spoken
 import motion as m
 from transfer import Rig, Pose
 
@@ -261,6 +262,7 @@ def package():
         anchors=[arm_parts.ANCHORS[k] for k in ("R", "L")],
         reference=expr,
         gloves=glove_pack.pack(DATA / "手套.npz", arms),
+        lines=spoken.pack(m.ASSETS / "Voice"),
         sound="data:audio/mp4;base64," + base64.b64encode(SOUND.read_bytes()).decode(),
     )
 
@@ -271,6 +273,7 @@ def write(model, target=TARGET):
         for f in (
             "springs.js",
             "expressions.js",
+            "speech.js",
             "gloves.js",
             "elbow.js",
             "hands_drag.js",

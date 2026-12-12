@@ -34,15 +34,57 @@ def _rgba(px, opacity=1):
     return Image.fromarray(np.clip(px + 0.5, 0, 255).astype("uint8"))
 
 
-def _body(art, make_texture):
+def _skin(parts):
+    # Layer 98 contains the old bodice seam and a few outlines from the
+    # original resting arm. Reconstruct a continuous skin tone on both sides
+    # before splitting the shoulder and torso, so neither keeps a second rim.
+    skin = np.array(_merge(parts, (96, 97, 98)), dtype=np.float32)
+    y, x = np.indices(skin.shape[:2], dtype=np.float32)
+    y += 510
+    q = np.minimum(x, 962 - x)
+    patch = (
+        _step(q, 299, 318)
+        * _step(q, 393, 367)
+        * _step(y, 663, 701)
+        * _step(y, 803, 773)
+    )
+    # A soft crease under each arm stays behind the moving edge of the dress.
+    fold = np.exp(-(((q - 329 - 0.27 * (y - 722)) / 10) ** 2 + ((y - 743) / 41) ** 2))
+    blush = _step(y, 681, 781) * _step(q, 382, 320)
+    color = [255, 235, 226] - (fold + 0.46 * blush)[..., None] * [4, 22, 21]
+    skin[:, :, :3] = _mix(skin[:, :, :3], color, patch)
+    return skin
+
+
+def _bodice(parts):
+    # The old sleeve hid the side seams. Recover a subpixel fabric edge from
+    # the painted silhouette and taper it into the original ink at both ends.
+    panel, x, y = parts[82]
+    raw = np.array(panel, dtype=np.float32)
+    rows, cols = np.indices(raw.shape[:2])
+    side = np.minimum(cols + x, 962 - cols - x)
+    rim = np.min(np.where(raw[:, :, 3] > 127, side, 480), axis=1)
+    edge = gaussian_filter(rim.astype(float), 2.0)
+    d = (side - edge[:, None] + 0.5) / np.hypot(1, np.gradient(edge))[:, None]
+    h = y + rows
+    band = _step(h, 740, 752) * _step(h, 870, 856) * _step(d, 4.5, 2.6)
+    ink = _mix(np.array([146, 86, 78]), np.array([59, 41, 53]), _step(h, 765, 836))
+    lining = _mix(np.array([254, 249, 248]), np.array([68, 53, 65]), _step(h, 820, 841))
+    paint = _mix(ink, lining, _step(d, 1.0, 2.45))
+    raw[:, :, :3] = _mix(raw[:, :, :3], paint, band)
+    raw[:, :, 3] += (255 * _step(d, -0.55, 0.65) - raw[:, :, 3]) * band
+    return _rgba(raw), x, y
+
+
+def _body(art, make_texture, skin):
     # Preserve the centre of the original chest. Its sides overlap the
     # continuous shoulder surface underneath the bodice by 28 pixels.
-    skin = np.array(_merge(art.parts, (96, 97, 98)), dtype=np.float32)
     y, x = np.indices(skin.shape[:2], dtype=np.float32)
     center = _step(np.minimum(x, 963 - x), 344, 354)
     base = _merge(art.parts, (99, 100))
-    base.alpha_composite(_rgba(skin, center))
-    base.alpha_composite(_merge(art.parts, set(range(69, 94)) - {70, 83, 84, 87, 88}))
+    base.alpha_composite(_rgba(skin.copy(), center))
+    parts = {**art.parts, 82: _bodice(art.parts)}
+    base.alpha_composite(_merge(parts, set(range(69, 94)) - {70, 83, 84, 87, 88}))
     x0, y0, x1, y1 = base.getbbox()
     buf, vec = make_texture(base.crop((x0, y0, x1, y1)), x0, y0 + 510, 7)
     # Preserve the neck retouch exactly, including its premultiplied edges.
@@ -52,10 +94,10 @@ def _body(art, make_texture):
     return buf, vec
 
 
-def _shoulder(art, make_texture):
+def _shoulder(skin, make_texture):
     """An unclipped shoulder field. The shader joins its contour with the
     moving upper arm before inking, so there is no rotating cut edge."""
-    src = np.array(_merge(art.parts, (96, 97, 98), box=(106, 502, 858, 875)))
+    src = np.pad(skin[:365, 106:858].astype(np.uint8), ((8, 0), (0, 0), (0, 0)))
     y, x = np.indices(src.shape[:2], dtype="float32")
     y += 502
     q = np.minimum(x + 106, 963 - x - 106)
@@ -245,7 +287,11 @@ def _finish_cuff(raw, t, s, y, side):
 
 def split(art, make_texture):
     """Return motion.make_texture pairs in working-canvas XY, with overlapping elbows."""
-    result = {"上身": _body(art, make_texture), "肩部": _shoulder(art, make_texture)}
+    skin = _skin(art.parts)
+    result = {
+        "上身": _body(art, make_texture, skin),
+        "肩部": _shoulder(skin, make_texture),
+    }
     y, x = np.indices((690, 384), dtype=np.float32)
     y += 610
     for i, side in enumerate(("L", "R")):

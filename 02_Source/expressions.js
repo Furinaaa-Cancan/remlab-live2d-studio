@@ -249,27 +249,34 @@ const Expressions = (() => {
     });
     return p => {
       const pulse=.5+.5*Math.sin(.18*p.t);
-      const e=clamp((p.open+.18*p.wow)*(1-p.pout));
-      const a=lift(.107,.167,e), k=lift(.01,.88,p.pout);
-      const oval=lift(.23,.68,p.wow)*lift(.12,.32,e);
+      // 只接管嘴形。停顿时连惊讶的附加开口和嘟嘴也淡出，保留眼眉表情。
+      const speech=p.speech, weight=speech ? clamp(speech.weight) : 0;
+      const base=clamp((p.open+.18*p.wow)*(1-p.pout));
+      const e=weight ? mix(base,clamp(speech.open),weight) : base;
+      const smile=weight ? mix(p.smile,clamp(.11+.37*p.smile+.62*speech.wide),weight) : p.smile;
+      const round=lift(.23,.68,p.wow);
+      const oval=(weight ? mix(round,clamp(speech.round),weight) : round)*lift(.12,.32,e);
+      // 同为圆唇，开口较小的「乌」比「哦」更收拢。
+      const narrow=weight*(1-lift(.24,.56,e));
+      const a=lift(.107-.055*weight,.167+.085*weight,e), k=lift(.01,.88,p.pout*(1-weight));
       ctx.clearRect(0,0,w,h);
       ctx.save();
       ctx.translate(w*.5,h*.5+p.cheek*.87+p.recoil*.55);
-      ctx.scale(mix(.74+.26*p.smile,.365+.022*pulse,oval),1);
+      ctx.scale(mix(.74+.26*smile,mix(.365+.022*pulse,.54,weight)-.18*narrow,oval),1);
       if(a<1 && k<.15) {
         ctx.globalAlpha=(1-a)*(1-lift(0,.15,k));
-        const scaleY=.48+.52*p.smile;
+        const scaleY=.48+.52*smile;
         ctx.drawImage(closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
       }
       if(a>0) {
         // 逐列弯曲上下唇，开到一半仍保留上扬的嘴角。窄口惊讶保留牙齿和舌尖。
-        const sy=.15+.79*e;
+        const sy=.15+.79*e-.09*weight*(1-e);
         const d=frame.data; d.fill(0);
         for (let x=0;x<w;x++) {
-          const u=(x-39)/30, bend=(1-e)*(.56+.44*p.smile)*(4.2-10.8*u*u);
+          const u=(x-39)/30, bend=(1-e)*(.56+.44*smile)*(4.2-10.8*u*u);
           const {mid,half}=lip[x];
           const center=mix(25+bend+1.45*e+(mid-31)*sy,26,oval);
-          const stretch=mix(sy,(6.6+7.4*e)*Math.sqrt(clamp(1-u*u))/half,oval);
+          const stretch=mix(sy,(6.6+7.4*e-2*narrow)*Math.sqrt(clamp(1-u*u))/half,oval);
           if(stretch<.01)continue;
           for (let y=0;y<h;y++) {
             rgba[0]=rgba[1]=rgba[2]=rgba[3]=0;
@@ -286,7 +293,7 @@ const Expressions = (() => {
         // 收口至小猫嘴的过程中，嘴角、唇峰和下唇影沿同一条曲线运动。
         ctx.save(); ctx.translate(w*.5,h*.5+.88*pulse*k);
         ctx.globalAlpha=lift(0,.15,k)*(1-a);
-        const width=mix(20+7*p.smile,14*(.93+.09*pulse),k);
+        const width=mix(20+7*smile,14*(.93+.09*pulse),k);
         const mid=mix(3,-1.7,k), corner=mix(-3.3,-2.2,k);
         ctx.lineWidth=1.82+.38*k; ctx.lineCap='round'; ctx.lineJoin='round';
         ctx.strokeStyle='#9f534b';
@@ -332,6 +339,7 @@ const Expressions = (() => {
       '眉R':(ctx,img)=>browPainter(ctx,img,-1), '眉L':(ctx,img)=>browPainter(ctx,img,1),
       '微笑':(ctx,img)=>mouthPainter(ctx,parts,img), '腮红':cheekPainter
     };
+    let paintMouth;
     for(const [name,init] of Object.entries(specs)) {
       const layer=layers.find(l=>l.name===name);
       const image=await decode(layer.image);
@@ -343,18 +351,23 @@ const Expressions = (() => {
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       textures.set(name,tex);
-      paints.push(p=>{
+      const redraw=p=>{
         paint(p);
         gl.bindTexture(target,tex);
         gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas);
-      });
+      };
+      if(name==='微笑')paintMouth=redraw;
+      else paints.push(redraw);
     }
     let last;
     return {
       get: name=>textures.get(name),
-      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null) {
-        if(last && frame===last.frame && mode===last.mode && x===last.x && y===last.y && attention===last.attention && tuning===last.tuning) return;
+      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null,speech=null) {
+        const same=last && frame===last.frame && mode===last.mode && x===last.x
+          && y===last.y && attention===last.attention && tuning===last.tuning;
+        if(same&&!speech&&!last.spoke)return;
         const p=pose(reference,frame,mode,x,y);
+        p.speech=speech;
         if(attention){
           p.dx+=attention.dx;p.dy+=attention.dy;
           p.close=Math.max(p.close,attention.blink);
@@ -368,8 +381,10 @@ const Expressions = (() => {
           p.open=clamp(p.open+tuning.mouth/100);
           p.jelly=clamp(p.jelly*tuning.jelly/100);
         }
-        for(const paint of paints) paint(p);
-        last={frame,mode,x,y,attention,tuning};
+        // Between eye updates only the small mouth texture changes.
+        if(!same)for(const paint of paints)paint(p);
+        paintMouth(p);
+        last={frame,mode,x,y,attention,tuning,spoke:!!speech};
       }
     };
   }

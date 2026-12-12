@@ -46,6 +46,9 @@ function faceAngles(x,y){
 
 let crop,armDrag,headPointer=null,wrists=[];
 let breeze=1,calm=false,world,substeps=0,previousDrive,interacting=false;
+const speech=stage&&document.querySelector('#b-voice')
+ ? voicePlayer(model.lines)
+ : null;
 const vertex=`#version 300 es
 in vec2 p00,p10,p01,p11,uv,offset;
 uniform vec4 crop,head;
@@ -274,7 +277,10 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  gl.uniform1f(loc.turn,model.turn[n]);
  gl.uniform2f(loc.factor,u-col,v-row);
  gl.uniform4f(loc.head,Math.cos(roll),Math.sin(roll),tx,ty);
- if(stage&&!thumbnail)face.update(n,expr,x,y,attention.sample,current);
+ if(stage&&!thumbnail){
+   const talking=speech?.sample();
+   face.update(n,talking&&expr==='auto'?'neutral':expr,x,y,attention.sample,current,talking);
+ }
  else face.update(n,expr,x,y);
  function paint(name,matrix=identity,front=0){
    Elbow.bind(gl,program,name,air,current.cloth/100);
@@ -362,6 +368,7 @@ function show(n,adjust){
  render(n,mode,zoom,adjust);
 }
 function setPlaying(on){
+ if(on)speech?.stop();
  if(on)armDrag.unpin();
  playing=on; lastTime=performance.now();
  if(!stage)play.textContent=on?'暂停':'播放';
@@ -540,6 +547,7 @@ function sizeStage(){
 const listeners=new Set();
 function state(){
  return {params,playing,calm,sound:audible,pin:pinned,frame:index,face:mode,wind:Math.round(breeze*100),
+         voice:!!speech?.text,subtitle:speech?.text??'',
          close:zoom,rate:speed,held:!!armDrag?.held,fixed:!!armDrag?.fixed};
 }
 let prev=null;
@@ -579,6 +587,11 @@ if(stage){
    pose(n){jump(Math.min(frames-1,Math.max(0,Math.round(n))))},
    face(id){if(Expressions.modes.some(x=>x.id===id)){mode=id;show(index)}},
    wind(value){setParam('wind',value)},
+   voice(on){
+     if(on&&speech){setPlaying(false);speech.playOne()}
+     else speech?.stop();
+     notifyState();
+   },
    calm(on){calm=!!on;notifyState()},
    close(on){zoom=on;show(index)},
    rate(value){speed=value;audio.playbackRate=speed},

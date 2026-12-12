@@ -27,6 +27,7 @@ main{height:100vh;height:100dvh;position:relative;display:grid;grid-template-col
 .preview{min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .portrait{position:relative;min-height:0;overflow:hidden;container-type:size}
 #stage{position:absolute;bottom:0;left:51%;width:102%;height:min(100%,98cqw);transform:translateX(-50%);display:grid;align-items:center;text-align:center}
+#b-loading{color:var(--muted);font-size:13px;letter-spacing:.05em}
 #stage canvas{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
 #stage canvas:active,#stage canvas.holding{cursor:grabbing}
 #stage canvas.target{cursor:pointer}
@@ -35,6 +36,16 @@ main{height:100vh;height:100dvh;position:relative;display:grid;grid-template-col
 .identity h1{font-size:clamp(22px,1.94vw,36px);font-weight:600;letter-spacing:.08em;margin:0 0 .36em -.02em;line-height:1.2}
 .logo{font-size:clamp(10px,.84vw,14px);font-weight:650;letter-spacing:.13em;line-height:1}
 .logo::after{content:"";display:inline-block;width:.36em;height:.36em;border-radius:50%;background:var(--accent);margin-left:.18em}
+#b-voice{gap:6px;min-height:32px;margin-top:11px;padding:0 11px 0 9px;border:1px solid #23334426;border-radius:17px;background:#f8fbfdcb;font-weight:550;font-size:12px}
+#b-voice[aria-pressed=true]{background:var(--ink);color:white;border-color:transparent}
+#b-voice .ico{width:16px;height:16px;stroke-width:2.1}
+#b-voice.speaking .ico{color:#ffa6a7}
+#b-subtitle{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:94%;text-align:center;background:#151b25dc;color:#fff;font-size:clamp(13px,1.1vw,18px);font-weight:500;line-height:1.65;letter-spacing:.035em;border-radius:10px;padding:7px 16px;pointer-events:none;text-wrap:balance}
+#b-subtitle:empty{display:none}
+@container (max-width:480px){
+ #b-voice{font-size:11px;margin-top:6px;min-height:28px;gap:3px;padding-inline:7px}
+ #b-subtitle{bottom:7px;padding:4px 9px;border-radius:6px}
+}
 .utility{display:flex;align-items:center;gap:clamp(3px,.52vw,10px);color:#34404c}
 .utility button{height:38px;min-width:38px;position:relative}
 .utility button:hover,.utility button[aria-pressed=true]{color:var(--accent)}
@@ -219,11 +230,14 @@ main.clean #b-clean:hover{opacity:1}
 <main>
  <section class="preview" aria-label="互动立绘">
   <div class="portrait">
-   <div id="stage"><canvas></canvas></div>
+   <div id="stage"><canvas></canvas><span id="b-loading" role="status">正在载入模型…</span></div>
    <header class="top">
     <div class="identity quiet">
      <h1>桑多涅</h1>
      <div class="logo">SANDRONE</div>
+     <button id="b-voice" type="button" aria-pressed="false" title="点击试听一句，播放时再点停止" disabled>
+      <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M2 10v4M7 6v12M12 3v18M17 7v10M22 10v4"/></svg><span>听语音</span>
+     </button>
     </div>
     <div class="utility">
      <button id="b-zoom" class="quiet" aria-pressed="false" title="切换脸部特写">
@@ -238,6 +252,7 @@ main.clean #b-clean:hover{opacity:1}
      </button>
     </div>
    </header>
+   <div class="quiet" role="status" aria-live="polite" id="b-subtitle"></div>
   </div>
   <div class="player quiet">
    <button id="b-play" aria-pressed="false" aria-label="播放舞蹈" title="播放舞蹈" disabled>
@@ -292,6 +307,7 @@ main.clean #b-clean:hover{opacity:1}
 'use strict';
 const el=q=>document.querySelector(q),s=window.Sand;
 const main=el('main'),film=el('#b-timeline'),go=el('#b-play'),rate=el('#b-speed');
+const voice=el('#b-voice'),subtitle=el('#b-subtitle');
 const reset=el('#b-return'),pin=el('#b-pin'),zoom=el('#b-zoom'),audio=el('#b-audio'),clean=el('#b-clean'),full=el('#b-full');
 const stills=[[61,'横扫'],[90,'抬臂'],[132,'比 V'],[153,'屈肘'],[239,'点指'],[317,'贴脸'],[419,'双拳'],[495,'张手'],[598,'收拳']];
 const faces=[['auto','随舞蹈'],['neutral','自然'],['smile','甜笑'],['laugh','眯眼笑'],['pout','嘟嘴'],['wow','惊讶'],['wink','眨单眼'],['jelly','果冻眼']];
@@ -474,6 +490,13 @@ function updateParams(v){
 }
 let last={};
 function update(v){
+ if(last.voice!==v.voice||last.subtitle!==v.subtitle||last.playing!==v.playing){
+   pressed(voice,v.voice);
+   voice.classList.toggle('speaking',!!v.subtitle);
+   voice.querySelector('span').textContent=v.voice?'停止':'听语音';
+   title(voice,v.voice?'停止试听':'点击试听一句，播放时再点停止');
+   subtitle.textContent=v.subtitle;
+ }
  if(last.calm!==v.calm)showCalm(v.calm);
  if(last.fixed!==v.fixed)reset.classList.toggle('fixed',v.fixed);
  if(last.frame!==v.frame){
@@ -496,7 +519,9 @@ function update(v){
  last=v;
 }
 s.ready.then(()=>{
- go.disabled=false;
+ el('#b-loading').remove();
+ go.disabled=false;voice.disabled=false;
+ voice.onclick=()=>s.voice(!s.state().voice);
  el('#stage canvas').setAttribute('aria-label','桑多涅，拖动手套可摆姿势，拖动脸部可转头');
  go.onclick=()=>s.play(!s.state().playing);
  audio.onclick=()=>s.sound(!s.state().sound);

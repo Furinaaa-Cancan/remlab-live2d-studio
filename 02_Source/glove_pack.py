@@ -200,13 +200,15 @@ def _trace(inputs):
                 and cv2.arcLength(island, True) < 40 * sc
             ):
                 cv2.drawContours(trim, [island], -1, 0, cv2.FILLED)
-    # Seal enclosed gaps between folded fingers more than the open finger webs.
-    exterior = cv2.morphologyEx((fill > 0).astype("uint8"), cv2.MORPH_CLOSE, disk(2.8))
+    # Keep the two edges of open finger webs near the projected contour.
+    # A larger closing radius only applies inside the fist, where tiny
+    # enclosed gaps pop in and out as fingers cross in depth.
+    exterior = cv2.morphologyEx((fill > 0).astype("uint8"), cv2.MORPH_CLOSE, disk(1.8))
     full = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(5.6))
     cv2.floodFill(exterior, None, (0, 0), 2)
     full[exterior == 2] = 0
-    full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(2.3))
-    full = (cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.45) > 0.5).astype(
+    full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(1.8))
+    full = (cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.05) > 0.5).astype(
         "uint8"
     )
     # Replace hairline gaps inside a fist by a crease, leaving V/open fingers apart.
@@ -214,8 +216,8 @@ def _trace(inputs):
     occlusion[cv2.erode(full, disk(1.7)) == 0] = 0
     occlusion[cv2.dilate(trim, kernel) > 0] = 0
     shapes = [
-        _paths(full, origin, sc, 0.54, 8),
-        _paths(trim, origin, sc, 0.55, 13),
+        _paths(full, origin, sc, 0.4, 8),
+        _paths(trim, origin, sc, 0.44, 13),
         _paths(occlusion, origin, sc, 0.92, 11, strokes=True),
     ]
     if not shapes[0]:

@@ -108,7 +108,8 @@ const HandDrag=(()=>{
         if(holding(h))continue;
         const [,,wx,wy,k]=h?h.pose:arms[s];
         const dx=x-wx,dy=y-wy,a=h?h.turn:0,c=cos(a),b=sin(a);
-        if(hypot(dx,dy)<20*k+extra||hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
+        if(hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
+        if(extra&&hypot(dx,dy)<20*k+extra)return s;
       }
       return -1;
     }
@@ -134,24 +135,50 @@ const HandDrag=(()=>{
     function move(e){
       const h=owner(e);
       if(!h)return false;
-      const [x,y]=point(e),[,,wx,wy]=h.base;
+      const [x,y]=point(e),{px,py}=h;
+      // Integrate fast pointer events in drawing space. Taking a single large
+      // step can switch the elbow branch when crossing the shoulder.
+      const count=Math.min(32,Math.ceil(hypot(x-px,y-py)/5));
+      for(let i=1;i<count;i++)advance(h,px+(x-px)*i/count,py+(y-py)*i/count);
+      if(count)advance(h,x,y);
+      return true;
+    }
+    function advance(h,x,y){
+      const [,,wx,wy]=h.base;
       // Retain the exact caught pose, easing the original projected bend
       // into a small flexion as the hand is pulled away.
-      const t=Math.min(1,hypot(x-wx-h.gx,y-wy-h.gy)/230),k=t*t*(3-2*t);
+      const travel=hypot(x-wx-h.gx,y-wy-h.gy);
+      const t=Math.min(1,travel/230),k=t*t*(3-2*t);
       const bend=h.bend*(1-k)+.22*sin(h.bend)*k;
 
       // Turning about a fingertip moves the wrist, which changes the IK
       // direction again. Iterate from the last accepted pose, never feeding
       // speculative elbows back into the branch selection.
       const distance=hypot(x-h.px,y-h.py);
-      let limit=distance/48,step=0,chosen;
+      const grip=hypot(h.gx,h.gy),d=hypot(x-h.ax,y-h.ay);
+      // Limit both per-step rotation and net rotation away from the caught
+      // pose. Long fingertip grips amplify even a small wrist rotation.
+      let limit=distance/Math.max(42,.38*grip);
+      const maxTurn=travel/Math.max(64,.4*grip);
+      const origin=wrap(h.startTurn-h.turn);
+      // Intersect the circle about the caught point with the shoulder's
+      // workspace. The valid rotations of the grip form a single arc.
+      const center=wrap(atan2(y-h.ay,x-h.ax)-atan2(h.gy,h.gx)+origin);
+      const width=grip<1e-6||d+grip<=h.reach ? PI :
+        Math.acos(clamp((d*d+grip*grip-h.reach*h.reach)/(2*d*grip),-1,1));
+      function bound(step){
+        if(maxTurn<PI)step=clamp(step,origin-maxTurn,origin+maxTurn);
+        if(width<PI)step=clamp(step,center-width,center+width);
+        return clamp(step,-limit,limit);
+      }
+      let step=bound(0),chosen;
       for(let j=0;j<8;j++){
         const turn=h.turn+step;
         const c=cos(turn-h.startTurn),b=sin(turn-h.startTurn);
         const u=c*h.gx-b*h.gy,v=b*h.gx+c*h.gy;
         const [angle,pose]=solve(h,x-u,y-v);
         // A long grip can lever a folded elbow through a large arc.
-        if(j&&Math.abs(wrap(angle-h.angle))*h.upper>6*distance){
+        if(step&&j<7&&Math.abs(wrap(angle-h.angle))*h.upper>6*distance){
           step*=.5;limit=Math.abs(step);
           continue;
         }
@@ -159,12 +186,11 @@ const HandDrag=(()=>{
         const dx=pose[2]-pose[0],dy=pose[3]-pose[1],q2=dx*dx+dy*dy;
         const error=wrap(atan2(dy,dx)+bend-h.palm-turn);
         // Scale by the ratio of elbow→wrist to projected elbow→grip.
-        const next=clamp(step+error*q2/(q2+Math.max(0,dx*u+dy*v)),-limit,limit);
+        const next=bound(step+error*q2/(q2+Math.max(0,dx*u+dy*v)));
         if(Math.abs(next-step)<1e-4)break;
         step=next;
       }
       Object.assign(h,chosen,{px:x,py:y});
-      return true;
     }
     function release(h){
       h.fixed=false;
