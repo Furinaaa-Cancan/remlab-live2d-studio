@@ -1,6 +1,6 @@
 # 这也算自我介绍？
 
-[60 秒宣传预演](03_Preview/Feature-tour.mp4)　·　[分镜与机位](01_Storyboard/Storyboard.md)　·　[口播稿](02_Voice/Narration.md)　·　[字幕](02_Voice/Narration.srt)　·　[在线操作](https://sandrone-live2d.beefyyarrow64.chatgpt.site/)
+[60 秒宣传预演](03_Preview/Feature-tour.mp4)　·　[小红书视频封面 · 横版 4∶3](05_Cover/桑多涅_小红书视频封面_横版4x3.png)　·　[分镜与机位](01_Storyboard/Storyboard.md)　·　[口播稿](02_Voice/Narration.md)　·　[字幕](02_Voice/Narration.srt)　·　[在线操作](https://sandrone-live2d.beefyyarrow64.chatgpt.site/)
 
 桑多涅刚说完「我讨厌做自我介绍啊」，鼠标就开始拆解这张立绘。先看眼睛如何合上，再跟着鼠标转头、摆好双手。茶会邀请之后，留十秒给《头好痒》。
 
