@@ -1,0 +1,52 @@
+name: Publish private player
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.repository == 'Furinaaa-Cancan/sandrone-live2d' && github.event.repository.private && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: 01_Player
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /01_Player/index.html
+            /01_Player/package.json
+            /01_Player/player.cjs
+            /01_Player/README.md
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+          registry-url: https://npm.pkg.github.com
+          scope: '@furinaaa-cancan'
+      - name: Check tag and package contents
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          node --check player.cjs
+          npm pack --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          node <<'JS'
+          const assert = require('node:assert/strict')
+          const [pkg] = require(process.env.RUNNER_TEMP + '/pack.json')
+          assert.equal(pkg.name, '@furinaaa-cancan/sandrone-live2d')
+          assert.deepEqual(pkg.files.map(f => f.path).sort(),
+            ['README.md', 'index.html', 'package.json', 'player.cjs'])
+          JS
+          sha256sum index.html
+      - name: Publish only the verified tarball to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm publish ./*.tgz --ignore-scripts --access=restricted --registry=https://npm.pkg.github.com

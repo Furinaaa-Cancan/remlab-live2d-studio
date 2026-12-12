@@ -1,0 +1,19 @@
+{
+  "name": "@furinaaa-cancan/sandrone-live2d",
+  "version": "1.0.0",
+  "description": "桑多涅互动立绘播放器，内置模型参数、动作、单句语音和同步字幕。",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Furinaaa-Cancan/sandrone-live2d.git",
+    "directory": "01_Player"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "bin": {
+    "sandrone-live2d": "player.cjs"
+  },
+  "files": ["index.html", "player.cjs"]
+}
