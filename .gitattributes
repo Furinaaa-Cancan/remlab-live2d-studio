@@ -1,0 +1,12 @@
+* text=auto
+*.js text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+01_Player/*.html -diff
+*.png binary
+*.jpg binary
+*.psd binary
+*.npz binary
+*.m4a binary
+*.mp4 binary
