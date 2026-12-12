@@ -2,7 +2,7 @@
 
 <h1 align="center">桑多涅 · Live2D 互动立绘</h1>
 
-<p align="center">一张原画 · <strong>103</strong> 个角色部件 + 1 层背景 · <strong>9</strong> 个头部朝向 · <strong>13</strong> 项可调参数</p>
+<p align="center">一张原画 · <strong>103</strong> 个角色部件 + 1 层背景 · <strong>9</strong> 个头部朝向 · <strong>13</strong> 项可调参数 · <a href="LICENSE.md"><strong>仅限非商用</strong></a></p>
 
 <p align="center"><a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/">在线体验 ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 秒预演</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">离线下载 v1.0.0</a>　·　<a href="#制作全流程">制作过程</a>　·　<a href="#从源码重建与验证">重建与验证</a></p>
 
@@ -189,7 +189,7 @@ PY
 
 [Studio 模板](01_Player/templates/Studio.html)与动作页合成离线版。把 [index.html](01_Player/index.html) 保存到本机，用支持 WebGL 2 的浏览器打开即可。模型、动作和声音已内嵌，无需安装 Cubism。[画册版](01_Player/Lookbook.html)可收起面板，[动作预览](01_Player/Motion.html)适合逐段慢放。
 
-在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后发布，推送私有仓库不会自动更新在线版。
+在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后发布，推送 GitHub 仓库不会自动更新在线版。
 
 网页会把运行时的图层、几何、录音和音乐发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
 
@@ -197,7 +197,7 @@ PY
 
 ## 从源码重建与验证
 
-只想体验时，下载 [v1.0.0 离线 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0)，用支持 WebGL 2 的浏览器打开。仓库成员也可以通过 [GitHub Packages](01_Player/README.md) 在本机预览。
+只想体验时，下载 [v1.0.0 离线 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0)，用支持 WebGL 2 的浏览器打开。有私有包读取权限的用户也可以通过 [GitHub Packages](01_Player/README.md) 在本机预览。
 
 在仓库根目录使用 Python 3.13，并确保系统路径能找到 **FFmpeg**。打包阶段就需要它分析语音。直接打开已打包的 HTML 无需安装这些工具。
 
@@ -251,6 +251,6 @@ python3 02_Source/portal.py
 
 [完整验证命令、在线版构建与录屏](00_Start/Build.md)　·　[操作说明](00_Start/Controls.md)　·　[宣传片素材](07_Promo/README.md)
 
-## 素材范围
+## 使用许可
 
-角色形象、原画、音乐和角色录音各有对应权利人。仓库访问权限不代表素材再发布许可。
+**禁止商用。** 原创代码采用 [PolyForm Noncommercial 1.0.0](LICENSES/PolyForm-Noncommercial-1.0.0.txt)。角色、原画、分件、动作数据、录音、音乐及含素材的成品不在代码许可范围内。公开下载不授予素材或成品再分发权。详见[许可范围与署名要求](LICENSE.md)。

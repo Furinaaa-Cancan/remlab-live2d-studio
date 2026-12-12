@@ -2,6 +2,8 @@
 
 用支持 WebGL 2 的浏览器打开 `index.html` 即可离线使用。拖脸转头，拖动手套调整手势，点击「听语音」播放一句台词，再点「停止」可打断。语音播放时同步显示字幕和口型。
 
+**仅限非商业体验。** 播放器内含角色素材、录音和音乐，整包不适用源码许可。请查看[使用范围](https://github.com/Furinaaa-Cancan/sandrone-live2d/blob/main/LICENSE.md)。
+
 ## 用 npm 在本机预览
 
 需要有该私有包的读取权限。首次使用时登录 GitHub Packages，密码处输入具有 `read:packages` 权限的 GitHub 个人访问令牌（classic）。

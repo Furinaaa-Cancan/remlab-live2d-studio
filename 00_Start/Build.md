@@ -54,9 +54,9 @@ python3 02_Source/site_build.py "$out"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 ```
 
-[构建脚本](../02_Source/site_build.py)在首页内嵌首帧预览，将无损纹理、网格和手套压进带哈希的模型文件。舞曲和三句语音各自按需加载。首次打开时，检查右侧面板在加载完成后出现，试拖手、播放、按住无风、点播一句再停止。发布使用输出目录里的 `dist/` 和 `.openai/hosting.json`。公开链接与私有仓库分别更新。
+[构建脚本](../02_Source/site_build.py)在首页内嵌首帧预览，将无损纹理、网格和手套压进带哈希的模型文件。舞曲和三句语音各自按需加载。首次打开时，检查右侧面板在加载完成后出现，试拖手、播放、按住无风、点播一句再停止。发布使用输出目录里的 `dist/` 和 `.openai/hosting.json`。在线演示与 GitHub 仓库分别更新。
 
-The [builder](../02_Source/site_build.py) embeds a poster in the page and packs lossless textures, meshes and gloves into a hashed model file. Music and three voice clips load on demand. Check that the controls appear when the poster clears. Test dragging, dance playback, wind suspension and a single spoken line. The site uses only `dist/` and `.openai/hosting.json` from the output directory. The site and private repository update separately.
+The [builder](../02_Source/site_build.py) embeds a poster in the page and packs lossless textures, meshes and gloves into a hashed model file. Music and three voice clips load on demand. Check that the controls appear when the poster clears. Test dragging, dance playback, wind suspension and a single spoken line. The site uses only `dist/` and `.openai/hosting.json` from the output directory. The site and GitHub repository update separately.
 
 ## 导出 · Record
 

@@ -143,6 +143,9 @@ main[data-loading] aside{background:#fff}
 .loading-info{display:none}
 main[data-loading] .loading-info{display:block;padding:16px var(--gutter,22px);text-align:left;color:#4e5e6b;line-height:1.65;font-size:13px}
 .loading-info b{color:#1b2833}
+.usage-link{display:block;width:max-content;pointer-events:auto;color:#536573;font-size:12px;line-height:2.3;text-decoration:none}
+.usage-link:is(:hover,:focus-visible){color:var(--accent);text-decoration:underline}
+@container (max-width:480px){.usage-link{font-size:11px}}
 </style>"""
     head = head.replace(
         "</head>",
@@ -158,6 +161,15 @@ main[data-loading] .loading-info{display:block;padding:16px var(--gutter,22px);t
         '<div class="loading-info"><b>拖动白手套</b> 调整手势<br><b>拖动脸部</b> 改变朝向<br><b>按住无风</b> 对照发丝与衣摆</div><div class="scroll">',
         1,
     )
+    # Keep the cover and the controls intact when the site links to the terms.
+    voice = head.index('<button id="b-voice"')
+    at = head.index("</button>", voice) + len("</button>")
+    terms = (
+        '<a class="usage-link" target="_blank" rel="noopener noreferrer" '
+        'href="https://github.com/Furinaaa-Cancan/sandrone-live2d/blob/main/LICENSE.md" '
+        'aria-label="查看 GitHub 源码和非商业使用许可">仅限非商用 ↗</a>'
+    )
+    head = head[:at] + terms + head[at:]
     html = head + '<script type="module">\n' + boot + "\n</script>" + tail
     (dest / "index.html").write_text(html, encoding="utf-8")
     config = folder / ".openai"

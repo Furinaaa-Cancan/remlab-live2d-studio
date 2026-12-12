@@ -2,7 +2,7 @@
 
 <h1 align="center">Sandrone · Interactive Live2D portrait</h1>
 
-<p align="center">One portrait · <strong>103</strong> character parts + 1 background · <strong>9</strong> head poses · <strong>13</strong> live controls</p>
+<p align="center">One portrait · <strong>103</strong> character parts + 1 background · <strong>9</strong> head poses · <strong>13</strong> live controls · <a href="LICENSE.md"><strong>Noncommercial use only</strong></a></p>
 
 <p align="center"><a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/">Try it live ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 s feature tour</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">Offline v1.0.0</a>　·　<a href="#making-the-portrait">Methods</a>　·　<a href="#rebuild-and-verify">Build and verify</a></p>
 
@@ -189,7 +189,7 @@ The [dialogue manifest](03_Assets/Voice/lines.json) lists three Mandarin charact
 
 The [Studio template](01_Player/templates/Studio.html) wraps the motion player. Save [index.html](01_Player/index.html) and open it in a browser with WebGL 2. It includes the model, motion and audio and runs without Cubism. [Lookbook](01_Player/Lookbook.html) has a collapsible panel. [Motion](01_Player/Motion.html) supports slow playback.
 
-For the web build, [site_build.py](02_Source/site_build.py) packs the compressed model separately. The page displays the initial pose while the [loader](02_Source/site_boot.js) restores the meshes and gloves. The controls appear when the model is ready. The music and three voice clips load on demand. Follow the [build notes](00_Start/Build.md) to test locally. The site and private repository update separately.
+For the web build, [site_build.py](02_Source/site_build.py) packs the compressed model separately. The page displays the initial pose while the [loader](02_Source/site_boot.js) restores the meshes and gloves. The controls appear when the model is ready. The music and three voice clips load on demand. Follow the [build notes](00_Start/Build.md) to test locally. The site and GitHub repository update separately.
 
 The browser receives the runtime layers, geometry, voice and music. Visitors can save those assets. The original PSDs, build scripts and earlier drafts stay out of the public deployment. Check permissions for replacement assets before publishing.
 
@@ -197,7 +197,7 @@ The browser receives the runtime layers, geometry, voice and music. Visitors can
 
 ## Rebuild and verify
 
-To use the player, download the [v1.0.0 offline HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) and open it in a browser with WebGL 2. Repository members can also preview it through [GitHub Packages](01_Player/README.md).
+To use the player, download the [v1.0.0 offline HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) and open it in a browser with WebGL 2. Users with access to the private package can also preview it through [GitHub Packages](01_Player/README.md).
 
 Use Python 3.13 and make sure **FFmpeg** is on your system path. Packaging uses it for voice analysis. The prebuilt HTML needs only a browser. Run from the repository root.
 
@@ -251,6 +251,6 @@ After editing a PSD in [05_Artwork](05_Artwork/), update the parts and coordinat
 
 [Tests, web build and recording](00_Start/Build.md)　·　[Controls](00_Start/Controls.md)　·　[Feature tour assets](07_Promo/README.md)
 
-## Asset use
+## License
 
-The character, artwork, music and voice recordings have their respective rights holders. Access to this repository does not grant redistribution rights.
+**Noncommercial use only.** Original code is available under [PolyForm Noncommercial 1.0.0](LICENSES/PolyForm-Noncommercial-1.0.0.txt). Characters, artwork, layers, motion data, recordings, music and bundles containing these assets are excluded. Public downloads grant no right to redistribute the assets or bundles. See the [scope and required notice](LICENSE.md).
