@@ -92,14 +92,15 @@ h1{margin:0;font-weight:normal}
 .fan span:last-child img{background:#edd9d8}
 .browse b{display:flex;align-items:center;gap:1em;padding-bottom:.65em;border-bottom:1px solid var(--ink);font-weight:500}
 .browse .ico{height:1.28em;width:1.28em;transition:transform .3s}
-.player{left:var(--edge);bottom:var(--foot);width:min(20.2vw,36vh,375px);display:flex;align-items:center;gap:clamp(14px,1.45vw,32px);font-size:clamp(13px,1.94vh,20px)}
+.player{left:var(--edge);bottom:var(--foot);width:clamp(215px,min(22vw,39vh),375px);display:flex;align-items:center;gap:clamp(14px,1.45vw,32px);font-size:clamp(13px,1.94vh,20px)}
 .play{
   flex:none;position:relative;width:clamp(52px,min(5.4vw,8.6vh),100px);aspect-ratio:1;border-radius:50%;color:var(--paper);
   background:var(--claret)
 }
 .play .ico{fill:currentColor;stroke:none;width:1.45em;height:1.45em}
 .track{display:grid;grid-template-columns:auto auto;align-items:center;flex:1;min-width:0}
-.track strong{font:600 1.07em var(--sans);letter-spacing:.13em;white-space:nowrap}
+.track strong{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:.55em;font:600 1em/1.25 var(--sans);white-space:nowrap}
+.track small{font-size:max(10px,.72em);letter-spacing:.08em;font-weight:400;color:var(--quiet)}
 #tempo{position:relative;min-width:2em;justify-self:end;font:normal .9em Georgia,serif}
 #tempo:before{position:absolute;content:"";inset:-.6em -.3em}
 #position{grid-column:1/-1}
@@ -223,7 +224,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;background:var(--claret
   #openPanel{padding:0 .89em;font-size:clamp(12px,2vw,16px);height:clamp(34px,5dvh,44px)}
   .tool .ico{width:21px;height:21px}
   .tool[data-tip]:after{display:none}
-  .player{width:45vw;font-size:clamp(13px,2.24vw,18px)}
+  .player{width:max(47vw,165px);font-size:clamp(13px,2.24vw,18px)}
   .play{width:min(13vw,8.4vh)}
   .browse{font-size:clamp(12px,2.5vw,16px);letter-spacing:.11em;gap:1.1em}
   .fan{height:min(11.5vh,17.5vw)}
@@ -261,7 +262,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;background:var(--claret
   .tip{font-size:11px}
   .tip .ico{display:none}
   .wing.large{--l:69%}
-  .player{font-size:11px;gap:.9em;width:22vw}
+  .player{font-size:11px;gap:.9em;width:max(22vw,145px)}
   .play{width:11vh}
   #position{height:25px}
   .browse{font-size:11px;gap:.6em}
@@ -393,7 +394,7 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;background:var(--claret
       </svg>
     </button>
     <div class="track">
-      <strong>头好痒</strong>
+      <strong>Trackmaker <small>手势舞</small></strong>
       <button id="tempo" aria-label="切换播放速度" title="切换播放速度">1×</button>
       <input id="position" type="range" min="0" max="634" value="132" aria-label="舞蹈进度" style="--pct:20.8%">
       <div class="time"><span id="elapsed">00:02</span><span>00:10</span></div>
