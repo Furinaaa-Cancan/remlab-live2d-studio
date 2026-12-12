@@ -1,33 +1,81 @@
-# 桑多涅 · Live2D 互动立绘
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
-**[在线互动](https://sandrone-live2d.beefyyarrow64.chatgpt.site/)**　·　**[下载独立播放器](01_Player/index.html?raw=1)**　·　[English](README.en.md)　·　[操作指南](00_Start/Controls.md)　·　[面板演示](04_Media/Studio.mp4)　·　[制作全流程](#制作全流程)
+<h1 align="center">桑多涅 · Live2D 互动立绘</h1>
 
-只需保存 [01_Player/index.html](01_Player/index.html) 一个文件。若打开的是 GitHub 文件页，点右上角 **Download raw file**。用支持 WebGL 2 的浏览器打开下载的 HTML，即可离线拖动人物、调参数、播放舞蹈和听台词。模型和音频都已内嵌，无需启动服务器或安装 Cubism。
+<p align="center">一张原画 · <strong>103</strong> 个角色部件 + 1 层背景 · <strong>9</strong> 个头部朝向 · <strong>13</strong> 项可调参数</p>
 
-[![左侧是可拖动的桑多涅，右侧是常驻模型参数面板](00_Start/Studio.jpg)](01_Player/index.html)
+<p align="center"><a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/">在线体验 ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 秒预演</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">离线下载 v1.0.0</a>　·　<a href="#制作全流程">制作过程</a>　·　<a href="#从源码重建与验证">重建与验证</a></p>
 
-## 先试这几步
+<p align="center">
+  <a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
+</p>
 
-1. 点左上角「听语音」，每次只播放一句，显示字幕和同步口型。点「停止」可打断，空闲时保持安静。舞曲由底部扬声器控制。
-2. 选「比 V」，拖白手套。打开「松手保留位置」可依次摆好两只手，点「双手复位」回到原动作。拖脸可转头。
-3. 播放 [《头好痒》](04_Media/Sandrone.mp4)，把风力调到 150%，按住「按住无风」观察同一动作的发梢和衣摆。窄屏时面板在人物下方。
+**Portal 互动面板**　点击上图，拖脸转头，拖白手套摆姿势。打开「松手保留位置」后可依次摆好双手。桌面端参数在右侧，手机竖屏时在人物下方。
 
-主页面板的 **13 项参数** 分三组。风动与衣料有风力、回弹、发丝摆幅、缎带摆幅、衣料摆幅。头部姿态有左右转头、抬头低头、歪头。面部细节有视线左右、视线上下、闭眼、嘴巴开合、果冻眼。
+[操作指南](00_Start/Controls.md)　·　[面板录屏](04_Media/Studio.mp4)　·　[分层浏览器](05_Artwork/Layers.html)　·　[私有 npm 包](01_Player/README.md)
 
-[画册版](01_Player/Lookbook.html) 从右上角展开面板，[动作预览](01_Player/Motion.html) 适合定格慢放，[分层浏览器](05_Artwork/Layers.html) 可以单看部件。三页均可单独下载。单句试听按钮位于主播放器。
+## 从一张原画到 104 层 PSD
+
+[![六个制作阶段，原画、5 层初拆、12 层细拆、15 层双眼复拆、28 层本地细分、103 个角色部件和背景](00_Start/Figures/Layers.jpg)](00_Start/Figures/Layers.jpg)
+
+**图 1　分层过程。** Google Flow 先把[原画](05_Artwork/Portrait.png)拆成 5 层，经过 7 次二分得到 [12 层](05_Artwork/Flow-12.psd)。把双眼单独复拆，用 4 层替换原来的 1 层，得到 15 层对照稿。再在本地分左右、补遮挡，得到 [28 层工作稿](05_Artwork/Refined-28.psd)，最后按动作细分成 [104 层 PSD](05_Artwork/Sandrone.psd)。
+
+### 103 个角色部件
+
+| 部件 | 编号 | 总数 | 默认显示 |
+| --- | :---: | ---: | ---: |
+| 头发与头饰 | 001–035 | 35 | 35 |
+| 脸与五官 | 036–068 | 33 | 24 |
+| 肩袖与服装 | 069–099 | 31 | 31 |
+| 颈部与后发 | 100–103 | 4 | 4 |
+| **角色合计** | **001–103** | **103** | **94** |
+
+[![角色分件图谱，完整编号 001 至 103，红线标出九个备用表情部件](00_Start/Figures/Atlas.jpg)](00_Start/Figures/Atlas.jpg)
+
+**图 2　分件图谱。** 点图放大，按编号对照[透明 PNG 与坐标](03_Assets/Layers/图层与坐标.json)。红线标出的 9 件默认隐藏，闭眼占 4 件（036–039），张口占 5 件（058–062）。米白背景另计，所以 PSD 默认可见 95 层。
+
+### 眼睛与下颌的局部修复
+
+[![双眼分为四层再合成，下颌上移 20 像素检查补颈前后的缺口和旧线](00_Start/Figures/Repair.jpg)](00_Start/Figures/Repair.jpg)
+
+**图 3　把头抬高 20 px，检查原先遮住的区域。** 上排把眼线、高光、虹膜和眼白分开再叠回。下排固定颈肩和衣身，依次显示露底、补颈后残留的旧下巴线，以及把轮廓移回脸底后的结果。补片边缘仍有轻微明暗过渡。
+
+## 动作与交互实录
+
+[60 秒宣传预演](07_Promo/03_Preview/Feature-tour.mp4)里，12–20 秒展示九向转头，20–29 秒用鼠标摆好双手，29–38 秒比较风力。以下组图的时间标记对应各自的源视频。
+
+### 四角合成与九向转头
+
+[![横转与俯仰各取三个角度的九向对照](00_Start/Figures/Nine.jpg)](00_Start/Figures/Nine.jpg)
+
+**图 4　从正面拖到四角。** 横转和俯仰各取 −30°、0°、+30°，组合成九个方向。在每个象限里，用正面、水平、竖直和斜角四个姿态连续插值。沿外圈看远侧眼睛的宽度、发箍弧线和下颌。 [看 8 秒拖脸录屏](07_Promo/03_Preview/Nine.mp4)
+
+### 鼠标拖动双手
+
+[![两组按住、抬手、松开的连续画面，红圈标出鼠标按住的位置](00_Start/Figures/VideoHands.jpg)](00_Start/Figures/VideoHands.jpg)
+
+**图 5　按住、抬起、松开。** 红圈表示鼠标按住。上排先抬起画面右侧的手，松开后再拖另一只。最后一格鼠标已经离开，两只手仍停在新位置。 [看 9 秒拖手录屏](07_Promo/03_Preview/Hands.mp4)
+
+### 同一动作下的风力对照
+
+[![无风和 150% 风力在相同三个时刻的发梢和缎带对照](00_Start/Figures/VideoWind.jpg)](00_Start/Figures/VideoWind.jpg)
+
+**图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](04_Media/Wind.mp4)
+
+### 《头好痒》手势舞
+
+[![比 V、贴脸、握拳和张手四个瞬间](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
+
+**图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](04_Media/Sandrone.mp4)
+
+**语音与口型**　点左上角「听语音」试听一句，再点「停止」可打断。空闲时保持安静。预演的开场和茶会邀请用了两句原声，17 句新增旁白暂用字幕。[分镜、口播与剪辑说明](07_Promo/README.md)
 
 ## 制作全流程
 
 可以从 [v04 主播版定稿](05_Artwork/Portrait.png) 开始对照各阶段，也可以直接从 [PNG 与坐标](03_Assets/Layers/) 重建网页。前半段记录了这张图的实际操作，仓库保留了中间 PSD 和最终分件。打包脚本从现有资产起步，拆图、局部生成和重新绑定新角色都需要另做。
 
-| 阶段 | 得到了什么 | 用什么核对 |
-| --- | --- | --- |
-| 定稿 → Flow | 1122 × 1402 原图，进入 960 × 1200 工作画布，5 层细分到 12 层 | [Flow-12.psd](05_Artwork/Flow-12.psd) |
-| 双眼复拆 → 局部修复 | 15 层参照，本地拆成 28 层，均含背景 | [Refined-28.psd](05_Artwork/Refined-28.psd) |
-| 按动作拆件 | 103 个角色部件加米白背景，PSD 共 104 个像素层 | [Sandrone.psd](05_Artwork/Sandrone.psd) · [总览](05_Artwork/Layer-Overview.jpg) · [表情与后发](05_Artwork/Expressions.jpg) |
-| 绑定 → 播放 | 九向网格、635 帧动作、二维手套、风动和语音 | [资产](03_Assets/) · [源码](02_Source/) · [播放器](01_Player/) |
-
-### 1. 经 Tabbit 把定稿送进 Google Flow
+<details>
+<summary>1. 经 Tabbit 把定稿送进 Google Flow</summary>
 
 这次用 Tabbit 操作浏览器，在 Google Flow 的 **Image Extract** 上传定稿，另在图片编辑器用 **Nano Banana 3（NB3）** 生成局部参考。所有位置都按工作画布左上角计，左右按观看者方向。换图时先记下实际画布尺寸。
 
@@ -36,7 +84,10 @@
 3. 拆头发，再选仍含主体头发的一层继续拆，得到短发含刘海、两侧长发、红带与碎发。头饰再拆一次，分出白金头饰和两根红带。每步看缩略图选下一层。此次七次二分后页面提示「Maximum of 12 layers reached」。
 4. 按原位叠回，检查发丝高光、两套红带、黑颈饰与金坠。将身体服装向前移一层，放在脸底与颈肩之间，颈饰才完整。12 层 PSD 保存的是调整后的顺序。
 
-### 2. 把双眼单独送回 Flow，再在本地分左右
+</details>
+
+<details>
+<summary>2. 把双眼单独送回 Flow，再在本地分左右</summary>
 
 在同一项目选「更多选项 → 改编工具」建立独立的 Image Extract 副本。此次直接另开原工具标签页仍会恢复那 12 层。上传原第 06 层的透明双眼 PNG，保留它在主画布的原框 **(333, 378)，299 × 72 px**。
 
@@ -44,7 +95,10 @@
 
 本地沿透明间隙拆左右眼、上下眼线、眉、腮红、长发和飘带，再把鼻尖和闭口线分开。半透明碎点随最近的部件保留。检查时先单独合回每个来源层，比较全图 alpha 和非透明像素的 RGBA，避免漏掉睫毛边缘。
 
-### 3. 用 NB3 补颈，查清下巴线应该跟谁动
+</details>
+
+<details>
+<summary>3. 用 NB3 补颈，查清下巴线应该跟谁动</summary>
 
 隐藏脸底后，颈肩上沿能看到一个贴着下巴的 V 形缺口。以下是当时给图片编辑器的任务要点，供按自己的图调整。
 
@@ -54,13 +108,18 @@
 
 重开 28 层 PSD，按原顺序以 8 位 RGBA 合成。制作时记录的中性位与替换双眼后的 15 层参照相比，1,152,000 个像素中差异为 0。此处基准是 Flow 工作画布，原始定稿的尺寸和部分笔触已有变化。
 
-### 4. 让每块能独立动，也让遮住的地方经得起移动
+</details>
 
-- **眼和嘴**。用 NB3 另出闭眼、张口参考，对齐原眼角与嘴角，只截局部。闭眼拆成两侧睫线与眼皮褶影共 4 件，张口拆上唇缘、下唇缘、上齿、舌面、口腔底共 5 件。在 PSD 里分别切换睁眼与闭眼、闭口与张口。
-- **头发和衣服**。沿发流、衣片分缝和遮挡边界细分，把两套重叠红带整理成主带和分叉尾。后脑取自 Flow 第一次生成的内发纹理，沿原发型重排，补到耳后与下颌之间。第二次后视图请求未成功。移开白结、吊坠和腰绳，用相邻衣色补齐底面。
-- **验收**。移开脸组左右各 32 px、向上 20 px 看耳后和颈侧。将头饰和发束向四方移动 2、4、6 px 检查裂缝。制作时共做了 372 次小位移检查。默认合成带背景与 28 层工作稿逐像素一致，大幅动作需另查。
+<details>
+<summary>4. 让每块能独立动，也让遮住的地方经得起移动</summary>
+
+- **眼和嘴**　用 NB3 另出闭眼、张口参考，对齐原眼角与嘴角，只截局部。闭眼拆成两侧睫线与眼皮褶影共 4 件，张口拆上唇缘、下唇缘、上齿、舌面、口腔底共 5 件。在 PSD 里分别切换睁眼与闭眼、闭口与张口。
+- **头发和衣服**　沿发流、衣片分缝和遮挡边界细分，把两套重叠红带整理成主带和分叉尾。后脑取自 Flow 第一次生成的内发纹理，沿原发型重排，补到耳后与下颌之间。第二次后视图请求未成功。移开白结、吊坠和腰绳，用相邻衣色补齐底面。
+- **验收**　移开脸组左右各 32 px、向上 20 px 看耳后和颈侧。将头饰和发束向四方移动 2、4、6 px 检查裂缝。制作时共做了 372 次小位移检查。默认合成带背景与 28 层工作稿逐像素一致，大幅动作需另查。
 
 [图层与坐标.json](03_Assets/Layers/图层与坐标.json) 收录 103 张紧裁 PNG，头发与头饰 35、脸与五官 33、肩袖与服装 31、颈部与后发 4。正面默认显示 94 张，隐藏闭眼 036–039 和张口 058–062。背景只在 PSD 中另计。清单第一项在最前，合成时倒序粘贴。
+
+</details>
 
 <details>
 <summary>用 Pillow 复核 103 张图的尺寸、层序与默认透明合成</summary>
@@ -92,7 +151,8 @@ PY
 
 </details>
 
-### 5. 从眨眼转头做到九方向和风动
+<details>
+<summary>5. 从眨眼转头做到九方向和风动</summary>
 
 先用正面分件试眨眼与转头，再把早期蕾姆 34 版的九向几何位移按桑多涅的脸宽、五官中心重新对齐。桑多涅的纹理来自上面的分件。[registration.json](03_Assets/Rig/registration.json) 与 [face.npz](03_Assets/Rig/face.npz) 保存当前角色的配准和位移数据。
 
@@ -100,7 +160,10 @@ PY
 - [jaw.py](02_Source/jaw.py) 从脸部透明边缘取轮廓，修正俯仰时的下颌弧线。[headband.py](02_Source/headband.py) 按发箍弧面投影，让发缝、鬓发和红带根部跟住头饰。抬头时再看颈影和后发是否接上。
 - [wind.py](02_Source/wind.py) 分配顶点权重，[springs.js](02_Source/springs.js) 按 120 Hz 计算回弹，[airflow.js](02_Source/airflow.js) 把偏移施加到发丝、带子和衣料。先将风力置零看松手后的惯性，再恢复风力。领口红宝石应随躯干走。
 
-### 6. 把手势舞接到身体，修好抬臂时的胸口
+</details>
+
+<details>
+<summary>6. 把手势舞接到身体，修好抬臂时的胸口</summary>
 
 [关节与手套数据](03_Assets/Motion/) 来自原《头好痒》动作，共 635 帧、60 fps，约 10.58 秒。[dance.py](02_Source/dance.py) 保留颈根、双肩、胸、腰和骨盆的投影，先算身体位移与弯曲，再把肩、肘、腕绑到移动后的躯干。这样横扫时腰带也会跟着走。
 
@@ -108,7 +171,10 @@ PY
 
 [wrist_stabilize.py](02_Source/wrist_stabilize.py) 修正孤立的翻腕帧，[glove_pack.py](02_Source/glove_pack.py) 离线计算遮挡并描出二维手套。[hands_drag.js](02_Source/hands_drag.js) 按肩点、臂长和拖动目标反求肘腕，保留当前帧的指型。快速拖动按路径分步求解，围绕按下时的指尖或掌心转动手腕，同时限制手臂伸展范围。手套外轮廓保留张开的指缝，握拳内部的小缺口单独闭合。可对照 [拖手演示](04_Media/Drag.mp4) 和 [风力对照](04_Media/Wind.mp4)。
 
-### 7. 让手动试听的台词跟上口型
+</details>
+
+<details>
+<summary>7. 让手动试听的台词跟上口型</summary>
 
 [台词清单](03_Assets/Voice/lines.json) 按顺序引用三段本地中文角色原声，剪自本地保存的 [B 站合集 BV1nJTB6bEhs](https://www.bilibili.com/video/BV1nJTB6bEhs/)。每项的 `file` 指向同目录 M4A，`text` 是字幕。替换时同步修改音频与清单，再重新打包。
 
@@ -116,13 +182,22 @@ PY
 
 [查看语音与字幕画面](00_Start/Voice.jpg)。口型由声学特征估算，逐字对齐仍需试听确认。
 
-### 8. 发布可直接打开的互动页
+</details>
 
-从 [Studio 模板](01_Player/templates/Studio.html) 和动作页生成独立的 `01_Player/index.html`。先用本地 HTTP 服务检查播放、拖手、语音和 WebGL，再把这一个 HTML 放到独立站点的 `dist/index.html`。站点的 `.openai/hosting.json` 采用 `{"static":{"directory":"dist","not_found_handling":"none"}}`。首次发布时先私有部署，再把访问范围改为有链接可访问。每次更新都重新打包并在未登录的浏览器里检查。推送这个私有 GitHub 仓库不会自动更新站点。
+<details>
+<summary>8. 发布可直接打开的互动页</summary>
+
+[Studio 模板](01_Player/templates/Studio.html)与动作页合成离线版。把 [index.html](01_Player/index.html) 保存到本机，用支持 WebGL 2 的浏览器打开即可。模型、动作和声音已内嵌，无需安装 Cubism。[画册版](01_Player/Lookbook.html)可收起面板，[动作预览](01_Player/Motion.html)适合逐段慢放。
+
+在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后发布，推送私有仓库不会自动更新在线版。
 
 网页会把运行时的图层、几何、录音和音乐发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
 
+</details>
+
 ## 从源码重建与验证
+
+只想体验时，下载 [v1.0.0 离线 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0)，用支持 WebGL 2 的浏览器打开。仓库成员也可以通过 [GitHub Packages](01_Player/README.md) 在本机预览。
 
 在仓库根目录使用 Python 3.13，并确保系统路径能找到 **FFmpeg**。打包阶段就需要它分析语音。直接打开已打包的 HTML 无需安装这些工具。
 
@@ -135,13 +210,46 @@ python3 02_Source/dance.py
 python3 02_Source/portal.py
 ```
 
-`dance.py` 读取 [03_Assets](03_Assets/)，把模型、动作、手套、舞曲、台词和口型打进 `Motion.html`。`portal.py` 将同一运行时代码放入 [两份模板](01_Player/templates/)，输出 `index.html` 和 `Lookbook.html`。三份生成文件会被覆盖。只改外层页面时编辑模板，再运行最后一条命令。
+两条脚本会依次覆盖 [Motion.html](01_Player/Motion.html)、[index.html](01_Player/index.html) 和 [Lookbook.html](01_Player/Lookbook.html)。只改页面布局时，编辑[模板](01_Player/templates/)后单跑最后一条。换角色时，分件编号、头部位移、肩点和遮罩都需要重新校准。
 
-换角色时先按新图重做分件清单与编号映射，再校准脸部位移、头箍、下颌、肩点和衣缘遮罩。当前坐标和绑定数据专用于桑多涅。只替换定稿 PNG 不会更新模型。
+<details>
+<summary>换图要改哪些文件</summary>
 
-- 断网后单独打开新生成的主页，检查拖脸、双手定位和复位、13 项参数、三句字幕与停顿时收口。播放舞蹈应中断台词。
-- 慢放 0.85–1.50 秒看横扫和肩胸接缝，5.28 秒看贴脸时的手肘，9.35 秒看张掌时的指尖。切换风力看吊坠是否仍贴在领口。
-- [验证与视频导出](00_Start/Build.md) 列出额外依赖和命令。`verify_interaction.py` 检查鼠标与模拟触摸，`verify_dance.py` 逐帧检查双臂连通性。音画同步和接缝外观仍需观看确认。
+修改 [05_Artwork](05_Artwork/) 中的 PSD 后，先将分件和坐标更新到 [03_Assets](03_Assets/)。[dance.py](02_Source/dance.py) 把下表前四行的结果写入 `Motion.html`。
+
+| 项目文件 | 生成物 | 换图时要改什么 |
+| --- | --- | --- |
+| [分件 PNG 和坐标清单](03_Assets/Layers/) | 纹理与分组 | 画布为 960 × 1200。裁边后更新 `x`、`y` 和 `size`。重新编号时，同步改 [Assets](02_Source/motion.py)、`dance.py` 的 `package()` 及表情、衣袖中的编号。 |
+| [九向配准与后脑补画](03_Assets/Rig/) | 九向网格、动态后发 | 换脸后重新校准[配准与位移](02_Source/transfer.py)、[眼口位置](02_Source/expressions.js)、[下颌](02_Source/jaw.py)和[头饰](02_Source/headband.py)。动画跳过分件 101–103，后发用 `Rig/后脑补画.png`。 |
+| [关节与手套](03_Assets/Motion/) | 635 帧动作和手型 | 身形变动时，重定 [arm_parts.py](02_Source/arm_parts.py) 的 `ANCHORS` 和衣缘遮罩，校准 `dance.py` 的 `retarget()`。关节与手套要逐帧对应。 |
+| [台词清单与录音](03_Assets/Voice/) · [舞曲](03_Assets/Audio/) | 字幕、口型轨与音频 | 只换图可保留。换台词时配对 `file` 和 `text`，重跑打包以重新分析录音。 |
+| `Motion.html` 和[两份模板](01_Player/templates/) | `index.html`、`Lookbook.html` | 只改布局，编辑模板后单跑 [portal.py](02_Source/portal.py)。改素材或运行时代码则按顺序跑两条脚本。 |
+
+</details>
+
+<details>
+<summary>怎样判断重建成功</summary>
+
+1. **检查输出。** 两个脚本依次打印三个 HTML 的文件名和字节数，并覆盖 [01_Player](01_Player/) 下对应文件。把新生成的 `index.html` 单独复制到空目录，断网打开，应停在 2.20 秒的「比 V」。
+2. **跑[验证命令](00_Start/Build.md)。** [交互测试](02_Source/verify_interaction.py) 应输出一条面板 `OK` 和四条页面 `OK`，覆盖两页的鼠标与模拟触摸。[双臂测试](02_Source/verify_dance.py) 应报告 `iteration = 1270`、`misses = 0`，即左右臂各 635 帧从肩到掌都连通。
+3. **看接缝，听停顿。** 慢放 0.85–1.50 秒看肩胸，5.28 秒看屈肘，9.35 秒看指尖。调风时吊坠应贴住领口。试拖脸、固定和复位双手、调节并重置 13 项参数。逐句点播三次，确认字幕、停顿收口和结束后静音，再试播放舞蹈打断台词。
+
+</details>
+
+<details>
+<summary>常见问题</summary>
+
+| 现象 | 先查这里 |
+| --- | --- |
+| 页面一直在加载 | 在浏览器控制台运行 `!!document.createElement('canvas').getContext('webgl2')`。若为 `false`，检查浏览器图形加速设置或换支持 WebGL 2 的浏览器。若为 `true`，查控制台首条报错并对照 [init()](02_Source/dance.js)。 |
+| 换台词后口型没变 | 用主页「听语音」点播，底部扬声器只管舞曲。核对 `lines.json` 指向的 M4A，检查 FFmpeg 是否可用，再依次运行两个脚本。[sample()](02_Source/speech.js) 读取录音播放时间，改字幕不会改变口型。 |
+| 抬头后颈上有两条下巴线 | 暂时隐藏脸底，检查颈肩和衣身是否还留着旧 V 线。保留随脸移动的轮廓，按新图调整 [Assets](02_Source/motion.py) 的颈部补色范围。 |
+| 抬臂后肩胸出现第二道肤色边线 | 单看 096–098 合层中的旧臂线，再对照 082 衣缘。按新图调整 [`_skin()` 和 `_bodice()`](02_Source/arm_parts.py) 的修补范围。 |
+| 拖手变成转头，或一松手就回位 | 选「比 V」，从白手套掌心起拖。要定格，先开「松手保留位置」。换图后仍抓偏，检查 [pick()](02_Source/hands_drag.js) 使用的腕点和[手套命中区域](02_Source/gloves.js)。 |
+
+</details>
+
+[完整验证命令、在线版构建与录屏](00_Start/Build.md)　·　[操作说明](00_Start/Controls.md)　·　[宣传片素材](07_Promo/README.md)
 
 ## 素材范围
 
