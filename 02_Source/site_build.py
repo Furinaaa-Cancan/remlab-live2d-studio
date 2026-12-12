@@ -121,6 +121,12 @@ def publish_build(folder):
     blocks = runtime.strip().split("</script>")
     assert len(blocks) == 2 and all(s.strip().startswith("<script>") for s in blocks)
     body = "\n".join(s.strip()[len("<script>") :] for s in blocks)
+    # Switch the panel and poster with one explicit state. Chromium can leave
+    # a sibling hidden after the loading element is removed across a container.
+    ready = "el('#b-loading').remove();"
+    assert body.count(ready) == 1 and head.count("<main>") == 1
+    head = head.replace("<main>", "<main data-loading>")
+    body = body.replace(ready, ready + "main.removeAttribute('data-loading');")
     boot = (here / "site_boot.js").read_text(encoding="utf-8")
     boot += (
         f"\nloadScene('{url}',{len(packed)}).then(model=>{{\n"
@@ -131,16 +137,16 @@ def publish_build(folder):
 #poster{height:100%;width:auto;position:absolute;left:50%;transform:translateX(-50%);pointer-events:none}
 #b-loading{position:absolute;bottom:10px;justify-self:center;background:#172431dc;color:white;border-radius:18px;padding:6px 14px;white-space:nowrap;font:500 12px system-ui}
 #b-loading button{color:white;text-decoration:underline;pointer-events:auto}
-#stage:not(:has(#b-loading)) #poster{display:none}
-main:has(#b-loading) aside .scroll{visibility:hidden}
-main:has(#b-loading) aside{background:#fff}
+main:not([data-loading]) #poster{display:none}
+main[data-loading] aside .scroll{visibility:hidden}
+main[data-loading] aside{background:#fff}
 .loading-info{display:none}
-main:has(#b-loading) .loading-info{display:block;padding:16px var(--gutter,22px);text-align:left;color:#4e5e6b;line-height:1.65;font-size:13px}
+main[data-loading] .loading-info{display:block;padding:16px var(--gutter,22px);text-align:left;color:#4e5e6b;line-height:1.65;font-size:13px}
 .loading-info b{color:#1b2833}
 </style>"""
     head = head.replace(
         "</head>",
-        f'<link rel="preload" as="fetch" href="{url}" crossorigin>\n' + css + "</head>",
+        f'<link rel="icon" href="data:,"><link rel="preload" as="fetch" href="{url}" crossorigin>\n' + css + "</head>",
     )
     head = head.replace(
         "<canvas></canvas>",
