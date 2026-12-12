@@ -4,10 +4,10 @@
 
 <p align="center">One portrait · <strong>103</strong> character parts + 1 background · <strong>9</strong> head poses · <strong>13</strong> live controls · <a href="LICENSE.md"><strong>Noncommercial use only</strong></a></p>
 
-<p align="center"><a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/">Try it live ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 s feature tour</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">Offline v1.0.0</a>　·　<a href="#making-the-portrait">Methods</a>　·　<a href="#rebuild-and-verify">Build and verify</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/">Try it live ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 s feature tour</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">Offline v1.0.0</a>　·　<a href="#making-the-portrait">Methods</a>　·　<a href="#rebuild-and-verify">Build and verify</a></p>
 
 <p align="center">
-  <a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
+  <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
 </p>
 
 **Portal**　Click the image to open the player. Drag the face to turn the head or a glove to pose an arm. Enable 松手保留位置 to pose both hands in sequence. The controls sit on the right on desktop and below the portrait on a phone in portrait mode.
@@ -189,7 +189,7 @@ The [dialogue manifest](03_Assets/Voice/lines.json) lists three Mandarin charact
 
 The [Studio template](01_Player/templates/Studio.html) wraps the motion player. Save [index.html](01_Player/index.html) and open it in a browser with WebGL 2. It includes the model, motion and audio and runs without Cubism. [Lookbook](01_Player/Lookbook.html) has a collapsible panel. [Motion](01_Player/Motion.html) supports slow playback.
 
-For the web build, [site_build.py](02_Source/site_build.py) packs the compressed model separately. The page displays the initial pose while the [loader](02_Source/site_boot.js) restores the meshes and gloves. The controls appear when the model is ready. The music and three voice clips load on demand. Follow the [build notes](00_Start/Build.md) to test locally. The site and GitHub repository update separately.
+For the web build, [site_build.py](02_Source/site_build.py) packs the compressed model separately. The page displays the initial pose while the [loader](02_Source/site_boot.js) restores the meshes and gloves. The controls appear when the model is ready. The music and three voice clips load on demand. Follow the [build notes](00_Start/Build.md) to test locally. Run the [Pages workflow](.github/workflows/pages.yml) manually to publish from the main branch.
 
 The browser receives the runtime layers, geometry, voice and music. Visitors can save those assets. The original PSDs, build scripts and earlier drafts stay out of the public deployment. Check permissions for replacement assets before publishing.
 

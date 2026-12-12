@@ -54,9 +54,17 @@ python3 02_Source/site_build.py "$out"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 ```
 
-[构建脚本](../02_Source/site_build.py)在首页内嵌首帧预览，将无损纹理、网格和手套压进带哈希的模型文件。舞曲和三句语音各自按需加载。首次打开时，检查右侧面板在加载完成后出现，试拖手、播放、按住无风、点播一句再停止。发布使用输出目录里的 `dist/` 和 `.openai/hosting.json`。在线演示与 GitHub 仓库分别更新。
+[构建脚本](../02_Source/site_build.py)在首页内嵌首帧预览，将无损纹理、网格和手套压进带哈希的模型文件。舞曲和三句语音各自按需加载。首次打开时，检查右侧面板在加载完成后出现，试拖手、播放、按住无风、点播一句再停止。
 
-The [builder](../02_Source/site_build.py) embeds a poster in the page and packs lossless textures, meshes and gloves into a hashed model file. Music and three voice clips load on demand. Check that the controls appear when the poster clears. Test dragging, dance playback, wind suspension and a single spoken line. The site uses only `dist/` and `.openai/hosting.json` from the output directory. The site and GitHub repository update separately.
+The [builder](../02_Source/site_build.py) embeds a poster in the page and packs lossless textures, meshes and gloves into a hashed model file. Music and three voice clips load on demand. Check that the controls appear when the poster clears. Test dragging, dance playback, wind suspension and a single spoken line.
+
+### GitHub Pages
+
+[打开互动页](https://furinaaa-cancan.github.io/sandrone-live2d/)　·　[查看发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
+
+确认 `01_Player/index.html` 已更新并推送到 `main`。在 Actions 选择 **Publish the interactive demo**，点击 **Run workflow**，选择 `main`。工作流从离线版构建网页，只部署 `dist/` 里的首页、模型和四段音频。重新打开公开网址，检查拖手、参数、声音和许可链接。
+
+Commit the updated offline player to `main` and push. Under Actions, select **Publish the interactive demo** and choose **Run workflow** on `main`. Only the page, model and four audio files from `dist/` are deployed. Verify hand dragging, controls, audio and the license link at the public URL.
 
 ## 导出 · Record
 

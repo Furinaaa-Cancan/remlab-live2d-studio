@@ -4,10 +4,10 @@
 
 <p align="center">一张原画 · <strong>103</strong> 个角色部件 + 1 层背景 · <strong>9</strong> 个头部朝向 · <strong>13</strong> 项可调参数 · <a href="LICENSE.md"><strong>仅限非商用</strong></a></p>
 
-<p align="center"><a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/">在线体验 ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 秒预演</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">离线下载 v1.0.0</a>　·　<a href="#制作全流程">制作过程</a>　·　<a href="#从源码重建与验证">重建与验证</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/">在线体验 ↗</a>　·　<a href="07_Promo/03_Preview/Feature-tour.mp4">60 秒预演</a>　·　<a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0">离线下载 v1.0.0</a>　·　<a href="#制作全流程">制作过程</a>　·　<a href="#从源码重建与验证">重建与验证</a></p>
 
 <p align="center">
-  <a href="https://sandrone-live2d.beefyyarrow64.chatgpt.site/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
+  <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
 </p>
 
 **Portal 互动面板**　点击上图，拖脸转头，拖白手套摆姿势。打开「松手保留位置」后可依次摆好双手。桌面端参数在右侧，手机竖屏时在人物下方。
@@ -189,7 +189,7 @@ PY
 
 [Studio 模板](01_Player/templates/Studio.html)与动作页合成离线版。把 [index.html](01_Player/index.html) 保存到本机，用支持 WebGL 2 的浏览器打开即可。模型、动作和声音已内嵌，无需安装 Cubism。[画册版](01_Player/Lookbook.html)可收起面板，[动作预览](01_Player/Motion.html)适合逐段慢放。
 
-在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后发布，推送 GitHub 仓库不会自动更新在线版。
+在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后，手动运行 [Pages 发布工作流](.github/workflows/pages.yml)。推送代码不会自动发布。
 
 网页会把运行时的图层、几何、录音和音乐发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
 
