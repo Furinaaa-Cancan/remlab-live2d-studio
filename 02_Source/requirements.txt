@@ -1,0 +1,5 @@
+numpy==2.3.5
+scipy==1.16.3
+Pillow==12.1.0
+opencv-python-headless==4.13.0.92
+numba==0.63.1

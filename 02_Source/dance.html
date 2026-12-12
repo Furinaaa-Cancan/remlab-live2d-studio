@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>桑多涅 · 头好痒 · 拖手与风动</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#432b2b;--muted:#866c66;--line:#e5d6c9;--red:#9b3f42;--milk:#fffbf5;--gold:#ac8350}
+html,body{margin:0;color:var(--ink);background:#f4ede4;font:14px/1.45 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) clamp(288px,25vw,365px)}
+main{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f6ebe0}
+canvas{display:block;max-width:100%;max-height:100%;touch-action:none;cursor:default;aspect-ratio:1.25}
+canvas.target{cursor:grab}
+canvas:active,canvas.holding{cursor:grabbing}
+.wind{display:grid;grid-template-columns:auto minmax(56px,1fr) 42px;align-items:center;gap:10px;margin-top:16px;color:var(--muted);font-size:13px}
+#wind{margin:0}
+.placing{display:flex;align-items:center;justify-content:space-between;margin-top:14px;gap:6px;font-size:13px}
+.placing label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.placing input{width:15px;height:15px;margin:0}
+#reset{color:var(--red);border:0;padding:3px 0}
+
+#amount{text-align:right;color:var(--red);font-variant-numeric:tabular-nums}
+aside{background:var(--milk);border-left:1px solid var(--line);padding:clamp(19px,2vw,32px);overflow:auto}
+.ornament{color:var(--gold);font:12px Georgia,serif;letter-spacing:3px}
+h1{margin:10px 0 4px;font:600 32px/1.35 "Songti SC","STSong",serif;letter-spacing:3px}
+small{color:var(--muted);font-size:13px;letter-spacing:.4px}
+.row,.duo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.row{margin-bottom:13px}
+section{border-top:1px solid var(--line);margin-top:21px;padding-top:18px}
+button{font:inherit;font-size:13px;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line);border-radius:9px;padding:8px 5px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+button:hover{border-color:var(--red)}
+button[aria-pressed=true]{color:var(--red);border-color:#d19891;background:#fbebe5;font-weight:600}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#play{background:var(--red);color:#fffaf6;border-color:var(--red);font-weight:600}
+.duo button{flex:1}
+.duo #start{flex:1.42}
+h2{margin:0;font-weight:600;font-size:15px}
+#time,#rate{font:12px ui-monospace,Menlo,monospace}
+#time{color:var(--muted);font-variant-numeric:tabular-nums}
+input{accent-color:var(--red);width:100%;margin:0 0 14px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#faces{grid-template-columns:repeat(2,1fr)}
+#faces button:last-child:before{content:"✦ ";color:#b78a57}
+#close{color:var(--red);border:none;padding:0}
+#cue{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#72514b;background:#fff9efe8;border:1px solid #fff;padding:6px 16px;border-radius:20px;white-space:nowrap;pointer-events:none;transition:opacity .3s}
+#cue.away{opacity:0}
+#failure{position:absolute;background:var(--milk);color:var(--red);padding:9px 14px;border-radius:10px}
+@media(max-width:760px) and (orientation:portrait){
+ body{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto}
+ aside{border-left:none;border-top:1px solid var(--line);padding:12px 14px max(14px,env(safe-area-inset-bottom));max-height:48dvh}
+ header,.row small{display:none}
+ section{margin:0;padding:0;border:0}
+ section+section{margin-top:12px}
+ button{padding:6px 3px;font-size:12px}
+ .row{margin-bottom:6px}
+ h2{font-size:14px}
+ input{margin:0 0 6px}
+ #beats{grid-template-columns:repeat(5,1fr);gap:4px}
+ #faces{grid-template-columns:repeat(4,1fr);gap:5px}
+ .wind,.placing{margin-top:9px}
+ #cue{bottom:7px}
+}
+@media(max-height:720px) and (min-width:761px){aside{padding:15px 22px}section{margin-top:14px;padding-top:12px}.row{margin-bottom:8px}h1{font-size:27px}button{padding-block:6px}}
+</style>
+<main>
+ <canvas width="1500" height="1200" aria-label="桑多涅手势舞，可拖动双手或转头"></canvas>
+ <span id="cue">拖手套摆动作 · 拖脸转头 · 松开回位</span>
+ <div id="failure">正在装配手势和表情…</div>
+</main>
+<aside>
+ <header><div class="ornament">✦ &nbsp; SANDRONE</div><h1>头好痒</h1><small>拖动手套摆姿势，拖动脸部转头</small></header>
+ <section>
+  <div class="row"><h2 id="beat">手势舞</h2><span id="time"></span></div>
+  <input type="range" id="seek" value="0" min="0" max="634" step="1" aria-label="时间轴">
+  <div class="duo"><button id="play">播放</button><button id="start">从头播放</button><button id="rate" aria-label="播放速度">1×</button><button id="sound" aria-pressed="false">开声音</button></div>
+  <label class="wind" for="wind">风力<input type="range" min="0" max="150" value="100" id="wind" step="5"><output id="amount" for="wind">100%</output></label>
+ </section>
+ <section>
+  <div class="row"><h2>动作定格</h2><small>点击切换手势</small></div>
+  <div id="beats" class="grid"></div>
+  <div class="placing"><label><input type="checkbox" id="pin">松手保留位置</label><button id="reset">双手复位</button></div>
+ </section>
+ <section>
+  <div class="row"><h2>表情</h2><button id="close">看脸部特写</button></div>
+  <div id="faces" class="grid"></div>
+ </section>
+</aside>
+<script id="model" type="application/json">__MODEL__</script>
+<script>
+'use strict';
+/*SCRIPTS*/
+</script>
+</html>
