@@ -203,14 +203,35 @@ def _trace(inputs):
     # Keep the two edges of open finger webs near the projected contour.
     # A larger closing radius only applies inside the fist, where tiny
     # enclosed gaps pop in and out as fingers cross in depth.
-    exterior = cv2.morphologyEx((fill > 0).astype("uint8"), cv2.MORPH_CLOSE, disk(1.8))
-    full = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(5.6))
-    cv2.floodFill(exterior, None, (0, 0), 2)
-    full[exterior == 2] = 0
-    full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(1.8))
-    full = (cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.05) > 0.5).astype(
-        "uint8"
-    )
+    def silhouette(radius):
+        exterior = (fill > 0).astype("uint8")
+        if radius:
+            exterior = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(radius))
+        full = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(5.6))
+        cv2.floodFill(exterior, None, (0, 0), 2)
+        full[exterior == 2] = 0
+        full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(1.8))
+        blurred = cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.05)
+        return (blurred > 0.5).astype("uint8")
+
+    # Compare enclosed gaps with the outside of the original depth mask.
+    # Keep genuine finger contacts and reject gaps too narrow for the ink.
+    def background(mask):
+        flood = (mask > 0).astype("uint8")
+        cv2.floodFill(flood, None, (0, 0), 2)
+        return flood
+
+    full = silhouette(1.8)
+    holes = background(full) == 0
+    if holes.any():
+        outside = background(fill) == 2
+        threshold = 50 * sc**2  # Area in local glove units, scaled to pixels.
+        if np.count_nonzero(holes & outside) >= threshold:
+            candidate = silhouette(0)
+            # gloves.js ink() draws a stroke with width 2.02 / sqrt(k).
+            stroked = cv2.dilate(candidate, disk(1.01 / np.sqrt(screen_scale)))
+            if np.count_nonzero((background(stroked) == 0) & outside) < threshold:
+                full = candidate
     # Replace hairline gaps inside a fist by a crease, leaving V/open fingers apart.
     occlusion[fill == 0] = 255
     occlusion[cv2.erode(full, disk(1.7)) == 0] = 0
