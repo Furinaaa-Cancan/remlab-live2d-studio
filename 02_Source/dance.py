@@ -255,7 +255,11 @@ def package(*, decisions=None, report=None):
     # Keep the packed palm bearing aligned with the rotated glove.
     hand = ref["hand"]
     path = DATA / "手套.npz"
-    selection = hand_select.evaluate(path, hand, ref["elbow"], decisions)
+    selection = hand_select.evaluate(
+        path, hand, ref["elbow"], arms,
+        json.loads(decisions.read_text(encoding="utf-8")) if decisions else None,
+        decisions.parent if decisions else None,
+    )
     palms = glove_turn.palm_offsets(hand, selection.turns)
     gloves = glove_pack.pack(path, arms, selection=selection, hand=hand)
     if report is not None:
@@ -314,5 +318,4 @@ if __name__ == "__main__":
     parser.add_argument("--hand-report", type=Path, help="write offline per-clip diagnostics")
     parser.add_argument("--hand-decisions", type=Path, help="reviewed signature and choices JSON")
     args = parser.parse_args()
-    decisions = json.loads(args.hand_decisions.read_text()) if args.hand_decisions else None
-    write(package(decisions=decisions, report=args.hand_report))
+    write(package(decisions=args.hand_decisions, report=args.hand_report))

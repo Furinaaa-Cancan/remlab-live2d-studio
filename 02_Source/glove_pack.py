@@ -363,16 +363,24 @@ def pack(path, arms, frames=None, *, selection=None, hand=None):
             if hand is None:
                 hand = joints["hand"]
             if selection is None:
-                selection = hand_select.evaluate(path, hand, joints["elbow"])
+                selection = hand_select.evaluate(path, hand, joints["elbow"], arms)
     indexes = list(range(len(hand)) if frames is None else frames)
     hands = []
-    for inputs, region in surfaces(path, arms, indexes, selection, hand):
+    for s, (inputs, region) in enumerate(surfaces(path, arms, indexes, selection, hand)):
         first = _trace(inputs[0])
         with ThreadPoolExecutor(max_workers=5) as pool:
             cels = [first, *pool.map(_trace, inputs[1:])]
             masks = list(
                 pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
             )
+        for i, n in enumerate(indexes):
+            if (s, n) in selection.rendered:
+                from hand_quality import silhouette_delta
+
+                candidate = selection.rendered[s, n]
+                if not silhouette_delta(cels[i], candidate)["safe"]:
+                    raise ValueError(f"Unsafe Blender silhouette at {'RL'[s]}{n}")
+                cels[i] = candidate
         seams = np.cumsum([0] + [len(c) for c in masks])
         offsets = np.cumsum([0] + [len(c) for c in cels])
         hands.append(dict(

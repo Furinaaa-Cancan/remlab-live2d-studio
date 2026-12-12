@@ -44,15 +44,46 @@ def crossings(xyz, faces):
     return int(np.count_nonzero(pierces(a, b) | pierces(b, a)))
 
 
-def outline(cel):
-    """Measure the exported 1/16-unit paths, not the pre-smoothing depth mask."""
+def paths(cel):
+    """Decode the same three 1/16-unit path groups as gloves.js."""
+    i = 0
+    for minimum in (3, 3, 2):
+        count = int(cel[i])
+        i += 1
+        group = []
+        for _ in range(count):
+            n = int(cel[i])
+            if n < minimum:
+                raise ValueError("Invalid hand path length")
+            end = i + 1 + 2 * n
+            group.append(cel[i + 1:end].reshape(n, 2).astype(np.float32) / 16)
+            i = end
+        if count < 0:
+            raise ValueError("Invalid hand path count")
+        yield group
+    if i != len(cel):
+        raise ValueError("Trailing hand data")
+
+
+def silhouette_delta(reference, candidate):
+    """Compare projected body, holes and trim at twice local resolution."""
     import cv2
 
-    i = 1
-    polygons = []
-    for _ in range(cel[0]):
-        end = i + 1 + 2 * int(cel[i])
-        polygons.append(cel[i + 1:end].reshape(-1, 2).astype(np.float32) / 16)
-        i = end
-    areas = [cv2.contourArea(p) for p in polygons]
-    return {"area": round(max(areas), 2), "loops": len(areas) - 1}
+    a, b = [list(paths(c)) for c in (reference, candidate)]
+    points = np.concatenate(a[0] + b[0])
+    origin = points.min(0)
+    size = tuple(np.ceil(np.ptp(points, axis=0)[::-1] * 2).astype(int) + 2)
+
+    def mask(polygons):
+        im = np.zeros(size, np.uint8)
+        if polygons:
+            cv2.fillPoly(im, [np.rint(2 * (p - origin)).astype(np.int32) for p in polygons], 1)
+        return im
+
+    left, right = mask(a[0]), mask(b[0])
+    area = max(1, int(left.sum()))
+    delta = np.count_nonzero(left ^ right) / area
+    trim = np.count_nonzero((mask(a[1]) & left) ^ (mask(b[1]) & right)) / area
+    safe = (len(a[0]) == len(b[0]) and delta < .025 and trim < .015
+            and bool(a[2]) == bool(b[2]))
+    return dict(body=round(delta, 6), trim=round(trim, 6), safe=safe)

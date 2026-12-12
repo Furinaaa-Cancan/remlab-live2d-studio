@@ -1,7 +1,8 @@
 """Make one offline decision per hand and continuous clip, never per frame."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -18,15 +19,16 @@ class Selection:
     turns: np.ndarray
     fists: list[bool]
     report: dict
+    rendered: dict = field(default_factory=dict)
 
 
-def fingerprint(path, hand, elbow):
+def fingerprint(path, hand, elbow, arms):
     """Invalidate manual decisions when the input or producing code changes."""
     digest = sha256(Path(path).read_bytes())
-    for arr in (hand, elbow):
+    for arr in (hand, elbow, arms):
         digest.update(np.ascontiguousarray(arr).tobytes())
     for name in ("hand_pose_library", "hand_quality", "hand_select", "glove_turn",
-                 "glove_fist", "glove_pack", "wrist_stabilize"):
+                 "glove_fist", "glove_pack", "wrist_stabilize", "glove_render"):
         digest.update(Path(__file__).with_name(name + ".py").read_bytes())
     return digest.hexdigest()
 
@@ -60,11 +62,33 @@ def recommend(clip, shape, before, after):
     return "original", "unresolved"
 
 
-def evaluate(path, hand, elbow, decisions=None):
+def cache_token(signature, key, data):
+    return "blender:" + sha256(signature.encode() + key.encode() + data).hexdigest()
+
+
+def read_cache(folder, signature, key, token, clip):
+    from hand_quality import paths
+
+    if folder is None:
+        raise ValueError("Blender choice requires a review folder")
+    data = (folder / f"{key.replace(':', '-')}.npz").read_bytes()
+    if token != cache_token(signature, key, data):
+        raise ValueError(f"Unreviewed or stale Blender data for {key}")
+    with np.load(BytesIO(data), allow_pickle=False) as cache:
+        frames = {}
+        for n in range(clip.first, clip.last + 1):
+            cel = cache[str(n)]
+            if cel.dtype != "<i2" or cel.ndim != 1 or not list(paths(cel))[0]:
+                raise ValueError(f"Invalid Blender paths for {key}")
+            frames[n] = cel
+        return frames
+
+
+def evaluate(path, hand, elbow, arms, decisions=None, folder=None):
     take = poses.take_id(hand)
     if not np.isfinite(hand).all() or not np.isfinite(elbow).all() or np.any(hand[..., 2] <= 0):
         raise ValueError("Invalid hand motion or depth")
-    signature = fingerprint(path, hand, elbow)
+    signature = fingerprint(path, hand, elbow, arms)
     if decisions is not None and decisions["signature"] != signature:
         raise ValueError("Stale hand review: rebuild candidates before approving")
     choices = {} if decisions is None else dict(decisions["choices"])
@@ -117,7 +141,15 @@ def evaluate(path, hand, elbow, decisions=None):
                 automatic, reason = recommend(clip, shape, *scores)
                 if clip.name == "review":
                     reason = "motion-outlier"
-                mode = choices.pop(key, automatic)
+                choice = choices.pop(key, automatic)
+                # Only mapped contacts with unresolved crossings are sent to
+                # Cycles. A different rasterizer cannot repair motion outliers.
+                eligible = automatic == "mapped" and scores[1].get("crossings", 0) > 0
+                mode = choice
+                if eligible and choice.startswith("blender:"):
+                    frames = read_cache(folder, signature, key, choice, clip)
+                    result.rendered.update({(s, i): cel for i, cel in frames.items()})
+                    mode = "mapped"
                 if mode not in ("mapped", "original") or (mode == "mapped" and clip.name == "review"):
                     raise ValueError(f"No {mode} candidate for {key}")
                 if mode == "mapped":
@@ -132,7 +164,8 @@ def evaluate(path, hand, elbow, decisions=None):
                 report["clips"][key] = dict(
                     first=clip.first, last=clip.last, key=n, name=clip.name, shape=shape,
                     original=scores[0], mapped=scores[1] if clip.name != "review" else None,
-                    automatic=automatic, reason=reason, selected=mode, review=review,
+                    automatic=automatic, reason=reason, selected=choice, review=review,
+                    render_candidate=eligible,
                 )
     if choices:
         raise ValueError(f"Unknown hand clips: {sorted(choices)}")
