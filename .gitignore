@@ -8,3 +8,10 @@ __pycache__/
 .env
 .env.*
 *.log
+
+/08_Batch/Workshop
+/08_Batch/.flow-journal/
+/08_Batch/jobs.json
+/08_Batch/pairs.json
+/08_Batch/新图拆层/
+/08_Batch/已拆层/

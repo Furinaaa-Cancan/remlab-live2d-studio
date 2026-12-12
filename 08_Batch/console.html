@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>动态立绘工作台</title>
+<style>
+:root {
+  --ink:#1c3030; --text:#475957; --muted:#667776; --line:#dfe6e4;
+  --accent:#116657; --deep:#0b5147; --mint:#e5f3ee; --mist:#f4f7f6;
+  --danger:#a64130; --danger-bg:#fff1ec; --radius:12px;
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--mist); font-variant-numeric:tabular-nums;
+}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,ul{margin:0}
+button,a,input{color:inherit;font:inherit;-webkit-tap-highlight-color:transparent}
+button,a,summary{cursor:pointer}
+button{padding:0;border:none;background:none}
+button:disabled{cursor:default}
+a{text-decoration:none}
+a:hover,summary:hover,button:hover:not(:disabled){color:var(--accent)}
+:focus-visible{outline:3px solid #28967c;outline-offset:3px}
+[hidden]{display:none!important}
+svg{display:block;flex:none}
+.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:18px;letter-spacing:.035em}
+h2{font-size:17px}
+h3{font-size:14px;font-weight:600}
+.bar,.row,.button,.link,.pill,.clock,.metric,.notice,.tabs,.tab{display:flex;align-items:center;gap:8px}
+.bar{justify-content:space-between;gap:14px}
+.sub{font-size:13px;line-height:1.7;color:var(--muted)}
+.button{justify-content:center;height:39px;border-radius:8px;background:white;font-weight:550;padding:0 18px;
+  border:1px solid #cedad7;white-space:nowrap;box-shadow:0 1px 2px #1e443b09}
+.button:hover:not(:disabled){background:#f6fcf9;border-color:#94bdb3}
+.button.primary{background:var(--accent);border-color:transparent;color:#fff;height:42px;padding:0 21px}
+.button.primary:hover:not(:disabled){background:var(--deep);color:white}
+.button.primary:disabled{background:#d9e4e1;color:#627671;box-shadow:none}
+.link{font-size:13px;gap:6px;color:var(--text);min-height:34px;white-space:nowrap}
+.link .i,.clock .i{width:16px;height:16px}
+.icon-button{display:grid;place-items:center;color:var(--muted);width:32px;height:32px;border-radius:6px;flex:none}
+.icon-button:hover:not(:disabled){background:#e2ece9}
+.masthead{background:white;border-bottom:1px solid var(--line)}
+.masthead .bar{height:70px;max-width:1660px;margin:auto;padding:0 34px}
+.brand{gap:12px}
+#connection{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
+#connection::before{content:"";width:7px;height:7px;border-radius:50%;background:#b1bebb;box-shadow:0 0 0 4px #f3f6f5}
+#connection.online::before{background:#249676;box-shadow:0 0 0 4px #e8f6ef}
+#connection.offline::before{background:#bb5c46;box-shadow:0 0 0 4px var(--danger-bg)}
+#refresh{padding-left:21px;margin-left:13px;border-left:1px solid var(--line);min-height:22px;gap:7px}
+.workspace{max-width:1660px;margin:auto;display:grid;grid-template-columns:clamp(306px,25vw,364px) minmax(0,1fr)}
+aside{background:white;border-right:1px solid var(--line);min-height:calc(100dvh - 71px);padding:32px 27px}
+#drop{width:100%;padding:29px 12px 23px;margin:17px 0 24px;display:flex;flex-direction:column;gap:4px;
+  align-items:center;border:1.5px dashed #a9c6be;border-radius:var(--radius);color:var(--ink);
+  background-color:#f6faf8;background-image:radial-gradient(#dceae6 .8px,transparent .8px);background-size:11px 11px}
+#drop:hover:not(:disabled),body.dragging #drop:enabled{border-color:#529984;background-color:#edf8f3}
+#drop:disabled{background:#f5f7f6;border-color:#d1dcd9;color:var(--muted)}
+#drop:disabled .button{box-shadow:none;color:var(--muted);background:var(--mist)}
+#drop .button{margin-top:13px}
+#drop .sub{font-size:12px}
+.picture{margin-bottom:8px}
+#tabbit{width:100%;margin:-12px 0 17px;color:var(--accent);border-color:#bfd8cf}
+#tabbit:disabled{color:var(--muted);background:var(--mist)}
+#transfer{margin:0 0 16px;overflow-wrap:anywhere}
+#transfer p{margin-top:5px}
+#path{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;user-select:all;
+  color:var(--text);margin:6px 0 10px;padding:9px 12px;border-radius:7px;background:var(--mist)}
+#copy{gap:4px;color:var(--accent)}
+#copy .i{width:15px;height:15px}
+#formats{margin:12px 0 20px;font-size:13px;color:var(--text)}
+summary{color:var(--accent);font-size:13px}
+details p{margin:8px 0;overflow-wrap:anywhere}
+code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+.watch{padding-top:20px;border-top:1px solid var(--line)}
+.watch .sub{margin-top:7px}
+#auto{width:37px;height:22px;border-radius:12px;background:#c6d1cf;padding:3px}
+#auto::after{display:block;content:"";width:16px;height:16px;background:white;box-shadow:0 1px 3px #0002;
+  border-radius:50%;transition:transform .15s}
+#auto[aria-checked=true]{background:var(--accent)}
+#auto[aria-checked=true]::after{transform:translateX(15px)}
+#auto:disabled{opacity:.58}
+main{min-width:0;padding:31px clamp(25px,3vw,52px) 48px}
+main h2{font-size:23px;line-height:1.4;letter-spacing:.03em}
+#hint{margin-top:5px}
+.notice{align-items:flex-start;background:var(--danger-bg);color:var(--danger);margin:0 0 18px;
+  padding:12px 15px;border-radius:9px;font-size:13px;overflow-wrap:anywhere;white-space:pre-line}
+.notice span{flex:1}
+.notice .icon-button{color:inherit;height:22px;width:22px}
+.tabs{gap:clamp(18px,2.3vw,36px);margin:15px 0 20px;border-bottom:1px solid #d7e2de}
+.tab{font-size:14px;color:var(--muted);position:relative;height:48px;gap:6px;white-space:nowrap}
+.tab span{font-size:12px;line-height:1.6;padding:0 6px;border-radius:6px;background:#e7ecea;color:var(--text)}
+.tab[aria-pressed=true]{color:var(--accent);font-weight:600}
+.tab[aria-pressed=true] span{background:#daece5;color:var(--accent)}
+.tab[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -1px;height:2px;background:currentColor}
+.tab[data-state=failed] span:not(.zero){background:#f7e3dc;color:var(--danger)}
+.metric,.clock{color:var(--text);font-size:13px}
+.clock{gap:6px}
+#progress{margin:0 0 20px}
+progress{display:block;width:100%;height:5px;margin:10px 0 0;appearance:none;border:0;border-radius:5px;overflow:hidden;background:#dfe8e5}
+progress::-webkit-progress-bar{background:#dfe8e5}
+progress::-webkit-progress-value{background:var(--accent);transition:width .35s}
+progress::-moz-progress-bar{background:var(--accent)}
+#tasks{border:1px solid var(--line);border-radius:var(--radius);background:white;max-height:450px;overflow-y:auto}
+#tasks:empty{display:none}
+.task{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:15px;align-items:center;padding:16px 20px}
+.task+.task{border-top:1px solid #edf0ef}
+.task h3,.result h3{overflow-wrap:anywhere;word-break:break-word}
+.task p{margin-top:3px;overflow-wrap:anywhere;white-space:pre-line}
+.task-icon{width:42px;height:46px;border-radius:8px;display:grid;place-items:center;background:var(--mist);color:#6d8682}
+.task-icon .i{width:21px;height:21px}
+.pill{justify-content:center;gap:5px;border-radius:6px;font-size:12px;font-weight:500;
+  padding:3px 8px;color:var(--muted);background:var(--mist);white-space:nowrap}
+.pill .i{width:14px;height:14px}
+.done .pill,.running .pill,.running .task-icon{color:var(--accent);background:var(--mint)}
+.failed .pill,.failed .task-icon{color:var(--danger);background:var(--danger-bg)}
+.failed p{color:var(--danger)}
+.running .task-icon svg,.spin{animation:rotate 1.3s linear infinite}
+@keyframes rotate{to{transform:rotate(360deg)}}
+#result-title{font-size:16px;margin:26px 0 13px}
+#results{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))}
+.result{border-radius:var(--radius);overflow:hidden;background:white;border:1px solid var(--line);
+  display:flex;flex-direction:column;box-shadow:0 2px 4px #1c303006}
+.preview{display:grid;place-items:center;overflow:hidden;position:relative;color:var(--muted);
+  background-color:#edf1f0;background-image:repeating-conic-gradient(#f6f8f7 0 25%,transparent 0 50%);background-size:24px 24px;
+  aspect-ratio:1.18;max-height:380px}
+.preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:transform .28s}
+a.preview:hover img{transform:scale(1.03)}
+.info{padding:15px 16px 14px;flex:1}
+.info .bar{align-items:flex-start}
+.info h3{font-size:15px}
+.info .sub{font-size:12px;margin-top:4px;overflow-wrap:anywhere;white-space:pre-line}
+.info details{margin-top:8px;font-size:12px}
+.info summary{font-size:12px;color:#896122}
+.info ul{margin-top:6px;padding-left:18px;color:var(--text);overflow-wrap:anywhere}
+.links{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+  margin:0 16px;border-top:1px solid #edf0ef;padding:8px 0 9px}
+.links .link{font-size:12px;gap:4px}
+.links .link:first-child{color:var(--accent);font-weight:600;font-size:13px}
+.links a:hover{text-decoration:underline;text-underline-offset:3px}
+.links .i{width:14px;height:14px}
+.links:has(.sheet){display:grid;grid-template-columns:repeat(3,1fr);gap:0;text-align:center}
+.links:has(.sheet) a{justify-content:center}
+.links:has(.sheet) .link:first-child{grid-column:1/-1;border-radius:7px;background:#eaf5f0;margin-bottom:4px}
+body:has(dialog[open]){overflow:hidden}
+#flow{width:min(825px,96vw);max-width:none;max-height:92dvh;overflow:hidden;padding:0;border:0;
+  color:var(--ink);border-radius:16px;box-shadow:0 20px 96px #0b352e26}
+#flow::backdrop{background:#142d2966}
+#flow form{display:flex;flex-direction:column;max-height:92dvh}
+#flow header,#flow footer{padding:19px 24px;flex:none}
+#flow header{border-bottom:1px solid var(--line)}
+#flow h2{font-size:19px}
+#flow footer{border-top:1px solid var(--line)}
+#flow .scroll{overflow:auto;overscroll-behavior:contain;min-height:0;padding:14px 24px 21px}
+#flow fieldset{min-width:0;margin:0;padding:0;border:none}
+#flow-tabs,#flow-add{color:var(--accent)}
+#flow button:disabled{color:var(--muted)}
+#flow-hint{margin-right:auto}
+#flow-error{margin:8px 0}
+.flow-row{display:grid;align-items:end;grid-template-columns:1fr 1.22fr 1.22fr 32px;gap:10px;
+  padding:14px 0;border-top:1px solid #eaf0ed}
+.flow-row:first-child{border:0;padding-top:8px}
+.flow-row label{font-size:13px;color:var(--text);min-width:0}
+.flow-row .icon-button{margin-bottom:3px}
+.flow-row input,.flow-row select{display:block;width:100%;height:39px;border:1px solid #cddbd7;
+  font:inherit;color:var(--ink);background:white;border-radius:7px;margin-top:6px;padding:0 9px;text-overflow:ellipsis}
+.flow-row select{cursor:pointer}
+#flow-results:empty{display:none}
+#flow-results{margin:9px 0 13px;border-radius:9px;background:var(--mist);padding:5px 13px}
+.flow-result{padding:9px 0;overflow-wrap:anywhere}
+.flow-result+.flow-result{border-top:1px solid var(--line)}
+.flow-result p{margin-top:4px}
+.flow-result .pill{color:var(--accent);background:#dfefe8}
+.flow-result.issue .pill{background:#fae7e0;color:var(--danger)}
+#empty{text-align:center;padding:clamp(54px,11vh,120px) 14px}
+#empty svg{margin:auto auto 22px;max-width:100%}
+#empty h3{font-size:17px;margin-bottom:6px}
+@media(min-width:1661px){
+ .workspace{border-left:1px solid var(--line)}
+}
+@media(max-width:1040px){
+ aside{padding:25px 20px}
+ .tabs{gap:15px}
+ #results{gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(268px,100%),1fr))}
+ .links{margin:0 12px}
+}
+@media(max-width:840px){
+ .masthead .bar{padding:0 20px;height:62px}
+ .workspace{display:block}
+ aside{min-height:0;border:0;border-bottom:1px solid var(--line);padding:18px 20px;
+   display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
+ .import{grid-row:span 2}
+ #drop{margin:11px 0 0;padding:15px 8px}
+ #tabbit{margin:10px 0 12px}
+ #transfer{margin:10px 0}
+ #formats{margin:9px 0 13px}
+ .watch{padding-top:12px}
+ main{padding:22px 20px 40px}
+ main h2{font-size:20px}
+ #empty{padding:46px 10px}
+ .tabs{gap:24px}
+}
+@media(max-width:600px){
+ #flow{width:calc(100vw - 22px);border-radius:12px}
+ #flow header,#flow footer,#flow .scroll{padding:14px 16px}
+ #flow h2{font-size:17px}
+ #flow footer{gap:8px;flex-wrap:wrap;justify-content:flex-end}
+ #flow-hint{width:100%}
+ .flow-row{grid-template-columns:minmax(0,1fr) 32px;gap:9px}
+ .flow-row label:not(:first-child){grid-column:1/-1}
+ .flow-row button{grid-row:1;grid-column:2}
+ .flow-row input,.flow-row select{font-size:16px}
+ #tabbit{font-size:13px;margin:0 0 10px}
+ .masthead .bar{height:58px;padding:0 16px}
+ .brand{gap:8px}
+ .brand svg{width:29px}
+ h1{font-size:16px}
+ #connection{font-size:12px;gap:6px}
+ #refresh{padding-left:13px;margin-left:4px}
+ #refresh span{display:none}
+ aside{display:block;padding:16px}
+ .import h2{display:none}
+ #drop{margin:0 0 12px;display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;
+    text-align:left;gap:1px 10px;padding:16px 11px}
+ #drop .picture{grid-row:span 2;width:40px;height:42px;margin:0}
+ #drop .button{grid-column:3;grid-row:1/3;margin:0;padding:0 10px;font-size:13px}
+ #drop .button svg{display:none}
+ #drop .sub{font-size:11px}
+ #drop strong{font-size:13px}
+ #path{margin:2px 0 7px;font-size:11px;padding:6px 9px}
+ .sub,#formats,summary{font-size:12px}
+ .watch .sub{margin-top:4px}
+ main{padding:18px 16px 32px}
+ #hint{font-size:12px}
+ .button.primary{padding:0 14px;font-size:13px;height:40px}
+ .tabs{gap:4px;justify-content:space-between;margin:9px 0 15px}
+ .tab{font-size:12px;gap:4px;height:43px}
+ .tab span{font-size:11px;padding:0 4px}
+ .task{padding:12px;gap:10px}
+ .task-icon{width:36px;height:40px}
+ .links{margin:0 16px}
+ .links .link{min-height:38px;font-size:13px}
+ #empty{padding:30px 0}
+ #empty svg{height:90px;margin-bottom:12px}
+}
+@media(max-width:380px){
+ #drop .picture{display:none}
+ #drop{grid-template-columns:1fr auto}
+ #drop .button{grid-column:2}
+ .tabs{overflow:auto}
+ .task .task-icon{display:none}
+ .task{grid-template-columns:minmax(0,1fr) auto}
+ .tab{gap:2px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" style="position:absolute">
+  <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M21 5v6h-6M3 19v-6h6M4.4 9a8 8 0 0 1 14-2l2.6 4m-1.4 4a8 8 0 0 1-14 2L3 13"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 1"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4.5q0-2 2-1L20 11q1.5 1 0 2L8 20.5q-2 1-2-1z"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="loading" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M5 20V4q0-2 2-2h7l5 5v13q0 2-2 2H7q-2 0-2-2ZM14 2v6h5m-10 5h6m-6 4h4"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v.2"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4.5 12 5 5 10-11"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  <symbol id="window" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M3 9h18M6 6.5h1m3 0h1m1 5v5m-2-2 2 2 2-2"/></symbol>
+</svg>
+<header class="masthead">
+  <div class="bar">
+    <div class="brand row">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="9" fill="#116657"/>
+        <path d="M6 12 17 6l11 6-11 6z" fill="#fff"/>
+        <path d="m7 17 10 5.5L27 17M7 22l10 5.5L27 22" stroke="#a3e2cc" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+      <h1>动态立绘工作台</h1>
+    </div>
+    <div class="row">
+      <span id="connection" role="status">连接中</span>
+      <button id="refresh" class="link" aria-label="刷新队列" title="刷新队列"><svg class="i"><use href="#refresh-icon"/></svg><span>刷新队列</span></button>
+    </div>
+  </div>
+</header>
+<div class="workspace">
+  <aside aria-label="素材和自动化设置">
+    <section class="import">
+      <h2>导入素材</h2>
+      <input id="files" type="file" hidden multiple accept=".png,.jpg,.jpeg,.webp,.psd,.psb">
+      <button id="drop" disabled aria-label="选择文件，可多选">
+        <svg class="picture" viewBox="0 0 68 58" width="68" height="58" aria-hidden="true">
+          <g transform="rotate(-12 26 32)">
+            <rect x="10" y="6" width="34" height="44" rx="5" fill="#dcefe8" stroke="#76a999" stroke-width="1.5"/>
+          </g>
+          <g transform="rotate(7 40 31)" stroke="#247561" stroke-width="1.7" stroke-linejoin="round">
+            <rect x="22" y="9" width="36" height="44" rx="5" fill="white"/>
+            <path d="m22 40 10-10 9 8 6-5 11 10v5q0 5-5 5H27q-5 0-5-5Z" fill="#bde3d6"/>
+            <circle cx="46" cy="22" r="4" fill="#e3f4ee"/>
+          </g>
+        </svg>
+        <strong id="drop-title">拖入立绘或分层文件</strong>
+        <span class="sub">PNG / JPG / WebP / PSD / PSB</span>
+        <span class="button"><svg class="i"><use href="#plus"/></svg>选择文件</span>
+      </button>
+      <button class="button" id="tabbit" aria-haspopup="dialog" disabled><svg class="i"><use href="#window"/></svg>从 Tabbit 导入</button>
+      <div id="transfer" role="status" hidden><progress aria-label="导入进度"></progress><p class="sub"></p></div>
+    </section>
+    <section>
+      <div class="bar">
+        <h3>本地导入目录</h3>
+        <button id="copy" class="link" disabled><svg class="i"><use href="#copy-icon"/></svg><span>复制路径</span></button>
+      </div>
+      <p id="path">正在读取目录…</p>
+      <p class="sub">可多选导入，单个文件上限 1 GiB。也可以把立绘、分层文件或 Flow 分件文件夹直接放进这个目录。</p>
+      <details id="formats">
+        <summary>如何手动放入 Flow 分件？</summary>
+        <p>每个角色放在单独的文件夹中，保留 <code>原位.json</code> 和清单引用的图层文件。</p>
+        <p>双眼单独拆分时，在角色文件夹中分别放入 <code>actor/</code> 和 <code>eyes/</code>，各自包含 <code>原位.json</code> 和图层。</p>
+      </details>
+    </section>
+    <section class="watch">
+      <div class="bar">
+        <h3 id="auto-label">自动制模</h3>
+        <button id="auto" role="switch" aria-checked="false" aria-labelledby="auto-label" aria-describedby="auto-help" disabled></button>
+      </div>
+      <p id="auto-help" class="sub">开启后，目录连续 3 秒无变化就会处理新增或修改的素材。关闭网页后仍需保持本地服务运行。失败项需手动重试。</p>
+    </section>
+  </aside>
+  <main>
+    <div id="server-error" class="notice" role="alert" hidden></div>
+    <div id="notice" class="notice" role="alert" hidden>
+      <span></span><button class="icon-button" aria-label="关闭提示"><svg class="i"><use href="#cross"/></svg></button>
+    </div>
+    <div class="bar">
+      <div>
+        <h2>制模队列</h2>
+        <p id="hint" class="sub" role="status">正在读取本地任务…</p>
+      </div>
+      <button class="button primary" id="start" disabled>
+        <svg class="i"><use href="#play"/></svg><span>开始制模</span>
+      </button>
+    </div>
+    <div class="tabs" role="group" aria-label="按任务状态筛选">
+      <button class="tab" data-state="all" aria-pressed="true">全部<span>0</span></button>
+      <button class="tab" data-state="pending" aria-pressed="false">待处理<span>0</span></button>
+      <button class="tab" data-state="running" aria-pressed="false">制模中<span>0</span></button>
+      <button class="tab" data-state="done" aria-pressed="false">已完成<span>0</span></button>
+      <button class="tab" data-state="failed" aria-pressed="false">失败<span class="zero">0</span></button>
+    </div>
+    <div id="progress" hidden>
+      <div class="bar">
+        <div class="metric"></div>
+        <div class="clock"><svg class="i"><use href="#time"/></svg>本次用时 <span></span></div>
+      </div>
+      <progress aria-label="队列进度"></progress>
+    </div>
+    <section id="tasks" aria-label="待处理、制模中和失败任务"></section>
+    <h3 id="result-title" hidden>已完成的模型</h3>
+    <section id="results" aria-label="已完成的模型"></section>
+    <section id="empty" hidden>
+      <svg width="160" height="125" viewBox="0 0 160 125" aria-hidden="true">
+        <ellipse cx="80" cy="110" rx="60" ry="6" fill="#e6edea"/>
+        <g stroke-linejoin="round" stroke-linecap="round" stroke-width="1.6">
+          <rect x="36" y="18" width="78" height="85" rx="6" fill="#e1efe9" stroke="#b8d4c9" transform="rotate(-12 75 62)"/>
+          <rect x="48" y="12" width="76" height="91" rx="4" fill="white" stroke="#75a898"/>
+          <path d="M64 79Q57 71 63 50Q65 27 86 27T109 50Q113 70 107 78L86 90Z" fill="#bcded1" stroke="#6c9e90"/>
+          <path d="M59 94Q61 78 78 76L79 64H93L94 76Q111 78 113 94Z" fill="#e1f1ec" stroke="#6c9e90"/>
+          <path d="M69 52Q79 49 85 38Q90 49 103 51C103 76 70 78 69 52Z" fill="white" stroke="#6c9e90"/>
+          <path d="M77 55h2m14 0h2m-12 7q3 2 6 0M78 76l8 7 8-7" fill="none" stroke="#568f7d"/>
+          <path d="M42 12h12m-6-6v12m70-6h12m-6-6v12M42 103h12m-6-6v12m70-6h12m-6-6v12" stroke="#6e9d8e"/>
+        </g>
+      </svg>
+      <h3></h3>
+      <p class="sub"></p>
+    </section>
+  </main>
+</div>
+<dialog id="flow" aria-labelledby="flow-title" aria-describedby="flow-desc">
+  <form>
+    <header>
+      <div class="bar">
+        <h2 id="flow-title">从 Tabbit 导入</h2>
+        <button id="flow-close" class="icon-button" type="button" aria-label="关闭"><svg class="i"><use href="#cross"/></svg></button>
+      </div>
+      <p id="flow-desc" class="sub">选择已完成拆层的 Google Flow 项目。只读取现有分件，不上传新图、不点剪刀，不消耗生成额度。</p>
+    </header>
+    <div class="scroll">
+      <div class="bar">
+        <span id="flow-status" role="status" class="sub"></span>
+        <button id="flow-tabs" class="link" type="button"><svg class="i"><use href="#refresh-icon"/></svg>刷新项目</button>
+      </div>
+      <p id="flow-error" class="notice" role="alert" hidden></p>
+      <div id="flow-results" aria-live="polite"></div>
+      <fieldset>
+        <div id="flow-rows"></div>
+        <button id="flow-add" class="link" type="button"><svg class="i"><use href="#plus"/></svg><span>添加角色</span></button>
+      </fieldset>
+    </div>
+    <footer class="bar">
+      <p id="flow-hint" class="sub"></p>
+      <button type="submit" class="button primary" id="flow-submit">导入分件</button>
+      <button type="button" class="button primary" id="flow-done" hidden>返回队列</button>
+    </footer>
+  </form>
+</dialog>
+<template id="flow-template">
+  <div class="flow-row">
+    <label>角色名<input name="name" autocomplete="off" required maxlength="60" placeholder="输入角色名"></label>
+    <label>主图<select name="actor" required></select></label>
+    <label>双眼（可选）<select name="eyes"></select></label>
+    <button class="icon-button" type="button" aria-label="移除角色" title="移除角色"><svg class="i"><use href="#cross"/></svg></button>
+  </div>
+</template>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const labels = {pending:'待处理', running:'制模中', done:'已完成', failed:'失败'};
+let model = {jobs:[], running:false, watch:false};
+let online = false, busy = '', filter = 'all', polling, request = 0, priorJobs;
+
+function node(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+function icon(id) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','i');
+  svg.setAttribute('aria-hidden','true');
+  const use = document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href','#' + id);
+  svg.append(use);
+  return svg;
+}
+function link(url, className, label) {
+  const a = node('a',className,label);
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+function task(job) {
+  const row = node('article','task ' + job.state);
+  const mark = node('div','task-icon');
+  mark.append(icon({running:'loading',pending:'file',failed:'alert'}[job.state]));
+  const body = node('div','');
+  body.append(node('h3','',job.name),node('p','sub',job.message));
+  row.append(mark,body,node('span','pill',labels[job.state]));
+  return row;
+}
+function result(job) {
+  const card = node('article','result done');
+  const frame = job.player ? link(job.player,'preview') : node('div','preview');
+  frame.setAttribute('aria-label','打开互动模型 ' + job.name);
+  const image = new Image();
+  image.alt = job.name;
+  image.loading = 'lazy';
+  image.decoding = 'async';
+  image.onerror = () => { frame.textContent = '暂时无法预览'; };
+  if (job.preview) {
+    image.src = job.preview;
+    frame.append(image);
+  }
+  const info = node('div','info');
+  const head = node('div','bar');
+  const badge = node('span','pill','已完成');
+  badge.prepend(icon('check'));
+  head.append(node('h3','',job.name),badge);
+  const meta = [job.layers && job.layers + ' 个图层',job.message].filter(Boolean);
+  info.append(head,node('p','sub',meta.join(' · ')));
+  if (job.warnings?.length) {
+    const details = node('details','');
+    const list = node('ul','');
+    for (const warning of job.warnings) list.append(node('li','',warning));
+    details.append(node('summary','',job.warnings.length + ' 条检查提示'),list);
+    info.append(details);
+  }
+  const actions = node('div','links');
+  if (job.player) {
+    const a = link(job.player,'link','打开互动模型');
+    a.append(icon('open'));
+    actions.append(a);
+  }
+  if (job.sheet) actions.append(link(job.sheet,'link sheet','看分件'));
+  if (job.qa) actions.append(link(job.qa,'link','九向检查'));
+  if (job.psd) {
+    const a = link(job.psd,'link','下载 PSD');
+    a.download = job.name + '.psd';
+    a.prepend(icon('download'));
+    actions.append(a);
+  }
+  card.append(frame,info,actions);
+  return card;
+}
+
+// Keep open review notes and already loaded previews intact as the queue advances.
+function reconcile(parent, jobs, create) {
+  const current = new Map([...parent.children].map(n => [n.dataset.id,n]));
+  let before = parent.firstElementChild;
+  for (const job of jobs) {
+    let child = current.get(job.id);
+    const stamp = JSON.stringify(job);
+    if (!child || child.dataset.stamp !== stamp) {
+      child = create(job);
+      child.dataset.id = job.id;
+      child.dataset.stamp = stamp;
+    } else {
+      current.delete(job.id);
+    }
+    if (child !== before) parent.insertBefore(child,before);
+    before = child.nextElementSibling;
+  }
+  for (const child of current.values()) child.remove();
+}
+function renderJobs(force=false) {
+  const {jobs} = model;
+  const stamp = JSON.stringify([online,jobs]);
+  if (!force && priorJobs === stamp) return;
+  priorJobs = stamp;
+  for (const tab of document.querySelectorAll('.tab')) {
+    const state = tab.dataset.state;
+    const count = state === 'all' ? jobs.length : jobs.filter(j => j.state === state).length;
+    tab.setAttribute('aria-pressed',state === filter);
+    tab.lastElementChild.textContent = count;
+    tab.lastElementChild.classList.toggle('zero',!count);
+  }
+  const visible = jobs.filter(j => filter === 'all' || j.state === filter);
+  const order = {running:0,failed:1,pending:2};
+  const tasks = visible.filter(j => j.state !== 'done').sort((a,b) => order[a.state]-order[b.state]);
+  const results = visible.filter(j => j.state === 'done');
+  reconcile($('#tasks'),tasks,task);
+  reconcile($('#results'),results,result);
+  $('#result-title').hidden = !tasks.length || !results.length;
+  $('#empty').hidden = !online || !!visible.length;
+  $('#empty h3').textContent = !jobs.length ? '还没有制模任务' : '暂无' + labels[filter] + '的任务';
+  $('#empty p').textContent = !jobs.length ? '导入素材后，制作进度和互动模型会显示在这里。' : '切换到「全部」查看整个队列。';
+}
+function elapsed(seconds) {
+  const parts = [Math.floor(seconds/60)%60, Math.floor(seconds)%60];
+  if (seconds >= 3600) parts.unshift(Math.floor(seconds/3600));
+  return parts.map(n => String(n).padStart(2,'0')).join(':');
+}
+function render() {
+  const {jobs, running, watch, inputDir} = model;
+  const total = jobs.length;
+  const pending = jobs.filter(j => j.state === 'pending').length;
+  const failed = jobs.filter(j => j.state === 'failed').length;
+  const done = jobs.filter(j => j.state === 'done').length;
+  const retry = !pending && failed;
+  $('#connection').textContent = online ? '本机已连接' : '连接中断';
+  $('#connection').className = online ? 'online' : 'offline';
+  $('#path').textContent = inputDir || '未连接到本地服务';
+  $('#copy').disabled = !inputDir;
+  $('#drop').disabled = !online || running || !!busy;
+  $('#tabbit').disabled = !online || running || !!busy;
+  if ($('#flow').open) flowControls();
+  $('#drop-title').textContent = running ? '制模结束后可导入' : busy === 'upload' ? '正在导入素材' : '拖入立绘或分层文件';
+  $('#auto').disabled = !online || !!busy;
+  $('#auto').setAttribute('aria-checked',watch);
+  $('#start').disabled = !online || running || !!busy || !(pending || failed);
+  $('#start span').textContent = running ? '制模中' : busy === 'start' ? '正在启动' : retry ? '重试失败项' : '开始制模';
+  $('#start use').setAttribute('href',running ? '#loading' : retry ? '#refresh-icon' : '#play');
+  $('#start svg').classList.toggle('spin',running);
+  let hint = '导入素材后即可开始制模';
+  if (total) hint = '全部任务已完成';
+  if (pending) hint = pending + ' 项待处理' + (watch && !failed ? '，等待自动制模' : '');
+  if (retry) hint = failed + ' 项失败，可查看原因后重试';
+  if (pending && failed) hint += '，手动开始将同时重试 ' + failed + ' 个失败项';
+  if (running) hint = '正在制模，请保持本地服务运行';
+  if (busy === 'upload') hint = '正在导入，请保持页面打开';
+  if (!online) hint = '暂时无法读取队列，连接恢复后会自动更新';
+  if ($('#hint').textContent !== hint) $('#hint').textContent = hint;
+  $('#progress').hidden = !running;
+  if (running) {
+    $('#progress .metric').textContent = '已处理 ' + (done + failed) + ' / ' + total + ' 项' + (failed ? '，其中 ' + failed + ' 项失败' : '');
+    $('#progress .clock span').textContent = elapsed(model.elapsed);
+    $('#progress progress').max = total || 1;
+    $('#progress progress').value = done + failed;
+  }
+  renderJobs();
+}
+
+function notice(message) {
+  $('#notice span').textContent = message;
+  $('#notice').hidden = !message;
+}
+async function api(path,body) {
+  const headers = {'X-Local-Batch':'1'};
+  if (typeof body === 'string') headers['Content-Type'] = 'application/json';
+  const response = await fetch('/api/' + path,{
+    method:body === undefined ? 'GET' : 'POST',body,
+    headers,cache:'no-store'
+  });
+  const data = await response.json();
+  if (!response.ok) throw Error(data.error || '本地服务出错（' + response.status + '）');
+  return data;
+}
+async function refresh() {
+  clearTimeout(polling);
+  const token = ++request;
+  try {
+    const data = await api('status');
+    if (token !== request) return;
+    model = data;
+    online = true;
+    $('#server-error').textContent = data.error || '';
+  } catch (error) {
+    if (token !== request) return;
+    online = false;
+    $('#server-error').textContent = error instanceof TypeError || error instanceof SyntaxError
+      ? '无法连接本地服务。请确认服务已启动，并从它提供的地址打开工作台。' : error.message;
+  }
+  $('#server-error').hidden = !$('#server-error').textContent;
+  render();
+  polling = setTimeout(refresh,document.hidden ? 8000 : model.running ? 1000 : 3200);
+}
+async function action(type,run) {
+  if (busy || !online) return;
+  notice('');
+  busy = type;
+  render();
+  try {
+    await run();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    await refresh();
+    busy = '';
+    render();
+  }
+}
+const flow = $('#flow');
+const rows = $('#flow-rows');
+let tabs = [];
+function flowControls() {
+  const blocked = !online || model.running || !!busy;
+  const finished = !rows.childElementCount && $('#flow-results').childElementCount;
+  $('#flow-tabs').disabled = blocked;
+  $('#flow-tabs svg').classList.toggle('spin',busy === 'tabs');
+  $('#flow fieldset').disabled = blocked || !tabs.length;
+  $('#flow fieldset').hidden = !tabs.length;
+  $('#flow-add').disabled = rows.childElementCount >= 32;
+  $('#flow-add span').textContent = $('#flow-add').disabled ? '每批最多 32 个角色' : '添加角色';
+  $('#flow-submit').hidden = !!finished;
+  $('#flow-submit').disabled = blocked || !tabs.length || !rows.childElementCount;
+  $('#flow-submit').textContent = busy === 'flow' ? '正在导入…' : '导入分件';
+  $('#flow-done').hidden = !finished;
+  $('#flow-close').disabled = busy === 'flow';
+  $('#flow-hint').textContent = !online ? '本地服务已断开，请等待重新连接。'
+    : model.running ? '正在制模，结束后可继续导入。'
+    : model.watch ? '已开启自动制模，新增分件会自动进入制作。'
+    : '导入后，回到队列点击「开始制模」。';
+  for (const remove of rows.querySelectorAll('button')) remove.hidden = rows.childElementCount === 1;
+}
+function flowText(value) {
+  return String(value || '').replace(/(?:[\w-]+:\/\/|www\.)[^\s，。]+/gi,'');
+}
+function flowError(text) {
+  $('#flow-error').textContent = flowText(text);
+  $('#flow-error').hidden = !text;
+  if (text) $('#flow .scroll').scrollTop = 0;
+}
+function options(row) {
+  for (const select of row.querySelectorAll('select')) {
+    const previous = select.value;
+    select.replaceChildren(new Option(select.required ? '选择主图项目' : '使用主图中的双眼',''));
+    for (const {id,tool,title} of tabs) {
+      const label = ['#' + id,flowText(tool),flowText(title)].filter(Boolean).join(' · ');
+      select.add(new Option(label,String(id)));
+    }
+    if (tabs.some(tab => String(tab.id) === previous)) select.value = previous;
+  }
+}
+function addRow() {
+  const row = $('#flow-template').content.firstElementChild.cloneNode(true);
+  options(row);
+  row.querySelector('button').onclick = () => {
+    row.remove();
+    flowControls();
+  };
+  rows.append(row);
+  flowControls();
+  return row;
+}
+// Tabbit is queried only by the two explicit controls, never by status polling.
+function readTabs() {
+  return action('tabs',async () => {
+    flowError('');
+    $('#flow-status').textContent = '正在读取 Flow 项目…';
+    try {
+      const data = await api('flow/tabs',null);
+      tabs = data.tabs.filter(tab => Number.isSafeInteger(tab.id) && tab.id > 0);
+      $('#flow-status').textContent = tabs.length ? '可选项目 ' + tabs.length + ' 个，按标签编号区分'
+        : '未找到项目。请在 Tabbit 中打开已拆层的 Flow 项目，再刷新。';
+      for (const row of rows.children) options(row);
+      if (!rows.childElementCount && !$('#flow-results').childElementCount) addRow();
+    } catch (error) {
+      tabs = [];
+      $('#flow-status').textContent = '未能读取项目';
+      flowError(error.message);
+    }
+  });
+}
+$('#tabbit').onclick = () => {
+  tabs = [];
+  rows.replaceChildren();
+  $('#flow-results').replaceChildren();
+  flow.showModal();
+  readTabs();
+};
+$('#flow-tabs').onclick = readTabs;
+$('#flow-add').onclick = () => addRow().querySelector('input').focus();
+$('#flow-close').onclick = $('#flow-done').onclick = () => flow.close();
+flow.oncancel = event => { if (busy === 'flow') event.preventDefault(); };
+
+const flowLabels = {delivered:'已导入',unchanged:'分件无变化',conflict:'同名冲突',failed:'导入失败'};
+function showImports(jobs) {
+  const reports = $('#flow-results');
+  reports.replaceChildren();
+  const submitted = [...rows.children];
+  jobs.forEach((job,index) => {
+    const success = job.state === 'delivered' || job.state === 'unchanged';
+    const result = node('div',success ? 'flow-result' : 'flow-result issue');
+    const head = node('div','bar');
+    const layers = Number.isInteger(job.layers) ? ' · ' + job.layers + ' 层' : '';
+    head.append(node('strong','',job.name || '第 ' + (index + 1) + ' 项'),
+      node('span','pill',(flowLabels[job.state] || '未导入') + layers));
+    result.append(head);
+    if (job.message) result.append(node('p','sub',flowText(job.message)));
+    reports.append(result);
+    // Leave only conflicts and failed jobs editable for the next submission.
+    if (success) submitted[index]?.remove();
+  });
+  $('#flow .scroll').scrollTop = 0;
+  filter = 'all';
+  renderJobs(true);
+}
+$('#flow form').onsubmit = event => {
+  event.preventDefault();
+  if ($('#flow-submit').disabled) return;
+  flowError('');
+  const payload = [];
+  const names = new Set();
+  for (const row of rows.children) {
+    const name = row.querySelector('input').value.trim();
+    const actor = Number(row.querySelector('[name=actor]').value);
+    const eyes = Number(row.querySelector('[name=eyes]').value);
+    const key = name.normalize().toLowerCase();
+    if (!name || name.startsWith('.') || /[\\/:*?"<>|\x00-\x1f]/.test(name)) return flowError('请填写有效的角色名，避免使用路径或特殊符号。');
+    if (names.has(key)) return flowError('「' + name + '」重名，请为每个角色填写不同的名称。');
+    if (!actor || actor === eyes) return flowError('「' + name + '」的主图和双眼需使用不同项目。');
+    names.add(key);
+    payload.push(eyes ? {name,actor,eyes} : {name,actor});
+  }
+  action('flow',async () => {
+    try {
+      const data = await api('flow/import',JSON.stringify(payload));
+      showImports(data.jobs);
+    } catch (error) {
+      flowError(error.message);
+    }
+  });
+};
+
+async function upload(files) {
+  if (!files.length || $('#drop').disabled) return;
+  await action('upload',async () => {
+    filter = 'all';
+    renderJobs(true);
+    const panel = $('#transfer');
+    const bar = panel.querySelector('progress');
+    panel.hidden = false;
+    bar.max = files.length;
+    bar.value = 0;
+    const issues = [];
+    let count = 0;
+    for (const file of files) {
+      panel.querySelector('p').textContent = '正在导入 ' + (bar.value + 1) + ' / ' + files.length + ' · ' + file.name;
+      try {
+        if (!/\.(png|jpe?g|webp|ps[db])$/i.test(file.name)) throw Error('文件格式不支持。Flow 分件请放入导入目录。');
+        if (!file.size || file.size > 1024 ** 3) throw Error('文件大小须大于 0 字节且不超过 1 GiB。');
+        const data = await api('upload?name=' + encodeURIComponent(file.name),file);
+        if (data.name !== file.name) issues.push(file.name + ' 已另存为 ' + data.name);
+        count++;
+      } catch (error) {
+        issues.push(file.name + ' 导入失败，' + error.message);
+      }
+      bar.value++;
+    }
+    panel.hidden = true;
+    if (issues.length) notice('已导入 ' + count + ' / ' + files.length + ' 个文件。\n' + issues.join('\n'));
+  });
+}
+$('#files').onchange = event => {
+  upload([...event.target.files]);
+  event.target.value = '';
+};
+$('#drop').onclick = () => $('#files').click();
+document.addEventListener('dragover',event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = $('#drop').disabled ? 'none' : 'copy';
+  document.body.classList.add('dragging');
+});
+document.addEventListener('dragleave',event => {
+  if (!event.relatedTarget) document.body.classList.remove('dragging');
+});
+document.addEventListener('drop',event => {
+  event.preventDefault();
+  document.body.classList.remove('dragging');
+  upload([...event.dataTransfer.files]);
+});
+$('#copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(model.inputDir);
+    $('#copy span').textContent = '已复制';
+    setTimeout(() => { $('#copy span').textContent = '复制路径'; },1500);
+  } catch {
+    window.getSelection().selectAllChildren($('#path'));
+    notice('路径已选中，请手动复制。');
+  }
+};
+$('#notice button').onclick = () => notice('');
+$('#refresh').onclick = async () => {
+  $('#refresh svg').classList.add('spin');
+  await refresh();
+  $('#refresh svg').classList.remove('spin');
+};
+$('#auto').onclick = () => action('watch',() => api('watch?enabled=' + (model.watch ? '0' : '1'),null));
+$('#start').onclick = () => action('start',async () => {
+  await api('start',null);
+  filter = 'all';
+  renderJobs(true);
+  $('#tasks').scrollTop = 0;
+});
+for (const tab of document.querySelectorAll('.tab')) {
+  tab.onclick = () => {
+    filter = tab.dataset.state;
+    renderJobs(true);
+    $('#tasks').scrollTop = 0;
+  };
+}
+document.addEventListener('visibilitychange',() => { if (!document.hidden) refresh(); });
+refresh();
+</script>
+</body>
+</html>

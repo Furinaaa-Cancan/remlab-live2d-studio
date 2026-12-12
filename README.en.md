@@ -16,6 +16,8 @@
 
 This interactive portrait runs in a browser using WebGL 2. No Cubism installation is required.
 
+The [batch workshop](08_Batch/) builds draggable previews from new portraits and accepts Flow layers and Nano Banana 3 repairs. Each refined portrait needs a review of layer assignments and seams.
+
 ## From one portrait to a 104-layer PSD
 
 [![Six stages from the portrait through 5, 12, 15 and 28 layers to 103 character parts plus the background](00_Start/Figures/Layers.jpg)](00_Start/Figures/Layers.jpg)
