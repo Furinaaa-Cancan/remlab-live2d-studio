@@ -99,6 +99,12 @@ def _visible(pts, triangles, materials, height, width):
                 if value < z[y, x]:
                     z[y, x] = value
                     fill[y, x] = materials[i]
+    return fill, _creases(fill, z)
+
+
+@njit(nogil=True)
+def _creases(fill, z):
+    height, width = fill.shape
     interior = np.zeros_like(fill)
     # A jump in visibility draws the front finger over the fingers underneath.
     # Flat surfaces and UV seams must not receive lines.
@@ -111,7 +117,7 @@ def _visible(pts, triangles, materials, height, width):
                 fill[y, x + 1] == 1 and abs(z[y, x + 1] - d) > 4.8
             ):
                 interior[y, x] = 255
-    return fill, interior
+    return interior
 
 
 def _paths(mask, origin, scale, epsilon, minimum, strokes=False):
@@ -175,22 +181,34 @@ def _paths(mask, origin, scale, epsilon, minimum, strokes=False):
     return result
 
 
-def _trace(inputs):
+def _raster(inputs, sampling=1):
     pts, tri, mat, screen_scale = inputs
     pts = pts.copy()
     # Keep the silhouette operation fully inside the raster.
-    sc = 3.25 * screen_scale
+    sc = 3.25 * screen_scale * sampling
     origin = np.floor(pts[:, :2].min(axis=0)) - 8
     pts[:, :2] = (pts[:, :2] - origin) * sc
     width, height = np.ceil(pts[:, :2].max(axis=0) + 8 * sc).astype(int)
-    fill, occlusion = _visible(pts, tri, mat, height, width)
+    return pts, tri, mat, height, width, origin, sc
+
+
+def _trace(inputs, rendered=None, sampling=1):
+    pts, tri, mat, height, width, origin, sc = _raster(inputs, sampling)
+    screen_scale = inputs[3]
+    if rendered is None:
+        fill, occlusion = _visible(pts, tri, mat, height, width)
+    else:
+        fill, depth = rendered
+        if fill.shape != (height, width) or depth.shape != fill.shape:
+            raise ValueError("Blender raster and sleeve projection disagree")
+        occlusion = _creases(fill, depth)
 
     def disk(r):
         return cv2.getStructuringElement(
             cv2.MORPH_ELLIPSE, (round(sc * r) * 2 + 1,) * 2
         )
 
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * round(2 * sampling) + 1,) * 2)
     trim = cv2.morphologyEx(
         (fill == 2).astype("uint8"), cv2.MORPH_CLOSE, kernel, iterations=2
     )
@@ -290,19 +308,11 @@ def _socket(inputs):
     return np.concatenate([np.array([len(paths)], "<i2"), *paths])
 
 
-def pack(path, arms, frames=None, *, selection=None, hand=None):
+def surfaces(path, arms, indexes, selection, hand):
     """Bind the open hand ring to the actual centre of the sleeve opening.
     The sleeve correction fades before the first row of finger joints.
     """
 
-    if hand is None or selection is None:
-        with np.load(Path(path).with_name("关节.npz")) as joints:
-            if hand is None:
-                hand = joints["hand"]
-            if selection is None:
-                selection = hand_select.evaluate(path, hand, joints["elbow"])
-    indexes = list(range(len(hand)) if frames is None else frames)
-    hands = []
     with np.load(path) as g:
         verts, wrists = g["verts"], g["wrist"]
         for s, weld in enumerate(g["weld"]):
@@ -344,21 +354,30 @@ def pack(path, arms, frames=None, *, selection=None, hand=None):
             inputs = [
                 (project @ points[i], faces, materials, arms[i, s, 4]) for i in indexes
             ]
-            first = _trace(inputs[0])
-            with ThreadPoolExecutor(max_workers=5) as pool:
-                cels = [first, *pool.map(_trace, inputs[1:])]
-                masks = list(
-                    pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
-                )
-            seams = np.cumsum([0] + [len(c) for c in masks])
-            offsets = np.cumsum([0] + [len(c) for c in cels])
-            hands.append(
-                dict(
-                    starts=offsets.tolist(),
-                    xy=_encode(np.concatenate(cels), "<i2"),
-                    cuff=dict(
-                        starts=seams.tolist(), xy=_encode(np.concatenate(masks), "<i2")
-                    ),
-                )
+            yield inputs, region
+
+
+def pack(path, arms, frames=None, *, selection=None, hand=None):
+    if hand is None or selection is None:
+        with np.load(Path(path).with_name("关节.npz")) as joints:
+            if hand is None:
+                hand = joints["hand"]
+            if selection is None:
+                selection = hand_select.evaluate(path, hand, joints["elbow"])
+    indexes = list(range(len(hand)) if frames is None else frames)
+    hands = []
+    for inputs, region in surfaces(path, arms, indexes, selection, hand):
+        first = _trace(inputs[0])
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            cels = [first, *pool.map(_trace, inputs[1:])]
+            masks = list(
+                pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
             )
+        seams = np.cumsum([0] + [len(c) for c in masks])
+        offsets = np.cumsum([0] + [len(c) for c in cels])
+        hands.append(dict(
+            starts=offsets.tolist(),
+            xy=_encode(np.concatenate(cels), "<i2"),
+            cuff=dict(starts=seams.tolist(), xy=_encode(np.concatenate(masks), "<i2")),
+        ))
     return hands
