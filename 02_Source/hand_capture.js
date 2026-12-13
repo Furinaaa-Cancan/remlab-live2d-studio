@@ -76,6 +76,44 @@ const HandMapping=(()=>{
     return raw;
   }
 
+  // The tracker distrusts a digit with any point outside the image. Those
+  // positions are extrapolated, so only an in-frame digit is reconsidered.
+  function inFrame(hand,root){
+    const p=hand.points||hand.raw;
+    if(!p)return false;
+    for(let i=root;i<=root+3;i++){
+      const v=p[i];
+      if(!v||!(v.x>=0&&v.x<=1&&v.y>=0&&v.y<=1))return false;
+    }
+    return true;
+  }
+  // Rotate v about a unit axis (Rodrigues).
+  function rotate(v,axis,angle){
+    const c=Math.cos(angle),s=Math.sin(angle),k=dot(axis,v)*(1-c),x=cross(axis,v);
+    return v.map((u,i)=>u*c+x[i]*s+axis[i]*k);
+  }
+  // The three phalanx directions of a distrusted but in-frame digit, or null.
+  // The tracker's 3.2% minimum bone length marks a squashed end bone, whose
+  // direction is noise. Continue the curve of the previous joint through it,
+  // at most 90 degrees, about the full flexion of a finger's end joint.
+  // The first phalanx must be long enough to give the knuckle's bend.
+  function curled(raw,root,palmWidth){
+    const short=.032*palmWidth;
+    const bones=[1,2,3].map(k=>sub(raw[root+k],raw[root+k-1]));
+    const sizes=bones.map(length),total=sizes[0]+sizes[1]+sizes[2];
+    if(!(sizes[0]>=short&&total>=.2*palmWidth&&total<=2.6*palmWidth))return null;
+    const chain=[unit(raw[root])];
+    if(!chain[0])return null;
+    for(let k=0;k<3;k++){
+      if(sizes[k]>=short){chain.push(unit(bones[k]));continue}
+      const a=chain[chain.length-2],b=chain[chain.length-1];
+      const axis=unit(cross(a,b));
+      const angle=Math.min(Math.acos(clamp(dot(a,b),-1,1)),Math.PI/2);
+      chain.push(axis?rotate(b,axis,angle):b);
+    }
+    return chain.slice(1);
+  }
+
   // One backward and forward reach. The fingertip constraint is continuous:
   // affected only by measured distances, never by a gesture or a pinch flag.
   function reach(q,tip,target,sizes){
@@ -195,15 +233,37 @@ const HandMapping=(()=>{
       stamp=t;
       frame=filterPalm(frame,axes,dt);
       const q=Array(21);q[0]=[0,0,0];
+      const want=Array(21),missing=new Set();
+      const palmWidth=(length(sub(raw[5],raw[17]))+length(raw[9]))*.5;
       for(const root of roots){
-        q[root]=global(frame,base[root]);
         const finger=hand.fingers[(root-1)/4];
+        // A tight fist hides the fingertips and the model can squash a
+        // distal bone below the tracker's trust threshold. The finger still
+        // bends, so keep its measured curl rather than the open bind shape.
+        const bent=!finger.reliable&&inFrame(hand,root)?curled(raw,root,palmWidth):null;
         for(let i=root+1;i<=root+3;i++){
           const ray=unit(sub(raw[i],raw[i-1]));
           const last=dt<=.16?previous[i]:null;
           // A bad or cropped digit should not freeze the other four.
-          const d=ray&&finger.reliable?local(frame,ray):last||unit(sub(base[i],base[i-1]));
-          const dir=filterDir(last,d,dt);
+          want[i]=ray&&finger.reliable?local(frame,ray):
+            bent?local(frame,bent[i-root-1]):last;
+          if(!want[i])missing.add(root);
+        }
+      }
+      // With no history, as on acquisition or after a dropout, borrow the
+      // nearest measured finger's bend. Only the thumb or an all-missing
+      // hand falls back to the bind shape.
+      for(const root of missing){
+        const donor=root>1&&[4,-4,8,-8,12,-12].map(k=>root+k)
+          .find(r=>r>=5&&r<=17&&!missing.has(r));
+        for(let i=root+1;i<=root+3;i++)
+          if(!want[i])want[i]=donor?want[donor+i-root]:unit(sub(base[i],base[i-1]));
+      }
+      for(const root of roots){
+        q[root]=global(frame,base[root]);
+        for(let i=root+1;i<=root+3;i++){
+          const last=dt<=.16?previous[i]:null;
+          const dir=filterDir(last,want[i],dt);
           previous[i]=dir;
           q[i]=add(q[i-1],global(frame,dir),sizes[i]);
         }

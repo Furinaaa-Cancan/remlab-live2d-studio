@@ -245,3 +245,71 @@ test('face-relative wrist targets reach past the old box and the shoulder limits
     }
   }
 });
+// A whole fist bends every joint of the four fingers at once, about the knuckle line.
+function fist(bind,deg){
+  const q=structuredClone(bind),k=bind[5].map((v,i)=>v-bind[17][i]),m=Math.hypot(...k);
+  const axis=k.map(v=>v/m);
+  const turn=(p,a)=>{
+    const c=Math.cos(a),s=Math.sin(a),d=axis[0]*p[0]+axis[1]*p[1]+axis[2]*p[2];
+    const x=[axis[1]*p[2]-axis[2]*p[1],axis[2]*p[0]-axis[0]*p[2],axis[0]*p[1]-axis[1]*p[0]];
+    return p.map((v,i)=>v*c+x[i]*s+axis[i]*d*(1-c));
+  };
+  for(const root of [5,9,13,17])for(let j=0;j<3;j++){
+    const pivot=q[root+j];
+    for(let i=root+j+1;i<=root+3;i++)
+      q[i]=turn(q[i].map((v,k)=>v-pivot[k]),deg[j]*Math.PI/180).map((v,k)=>v+pivot[k]);
+  }
+  return q;
+}
+function bends(q,root){
+  const d=(a,b)=>q[b].map((v,i)=>v-q[a][i]);
+  const angle=(u,v)=>Math.acos(Math.max(-1,Math.min(1,
+    u.reduce((s,x,i)=>s+x*v[i],0)/(Math.hypot(...u)*Math.hypot(...v)))))*180/Math.PI;
+  return [angle(d(0,9),d(root,root+1)),angle(d(root,root+1),d(root+1,root+2)),
+    angle(d(root+1,root+2),d(root+2,root+3))];
+}
+test('a distrusted finger in a fist stays bent on acquisition and after a dropout',()=>{
+  for(const [s,side] of ['Right','Left'].entries())for(const sign of [1,-1]){
+    const bind=rest[s],pose=fist(bind,[85,100,70].map(a=>a*sign));
+    const distrust=(root,q=pose)=>{
+      const h=hand(.55,side,q);
+      h.fingers[(root-1)/4].reliable=false;
+      return h;
+    };
+    // The whole fist, with every finger trusted, keeps each joint angle.
+    let solve=Mapping.skeleton(bind),q=solve(hand(.55,side,pose),0,aspect).joints;
+    for(const root of [5,9,13,17])
+      bends(q,root).forEach((a,j)=>assert.ok(Math.abs(a-bends(pose,root)[j])<.01));
+    for(const root of [5,9,13,17]){
+      // First frame of a new track, then a gap longer than the 160 ms hold.
+      solve=Mapping.skeleton(bind);
+      for(const t of [0,33,400]){
+        q=solve(distrust(root),t,aspect).joints;
+        bends(q,root).forEach((a,j)=>assert.ok(Math.abs(a-bends(pose,root)[j])<.01,`${side} ${root} ${t}`));
+      }
+    }
+    // The model squashes a hidden fingertip onto its last knuckle. The end
+    // bone continues the bend of the joint before it instead of opening.
+    const squashed=structuredClone(pose);
+    squashed[12]=squashed[11].map((v,i)=>v+.004*(pose[12][i]-v));
+    q=Mapping.skeleton(bind)(distrust(9,squashed),0,aspect).joints;
+    const [mcp,pip,dip]=bends(q,9),want=bends(pose,9);
+    assert.ok(Math.abs(mcp-want[0])<.01&&Math.abs(pip-want[1])<.01);
+    assert.ok(Math.abs(dip-Math.min(pip,90))<.01&&dip>60,`squashed ${dip}`);
+    // A collapsed first phalanx has no usable bend. Borrow an adjacent
+    // finger's measured bend (the pinky for the ring finger), never the
+    // open bind shape.
+    const collapsed=structuredClone(pose);
+    for(const i of [14,15,16])collapsed[i]=collapsed[13].map((v,k)=>v+.002*(pose[i][k]-v));
+    q=Mapping.skeleton(bind)(distrust(13,collapsed),0,aspect).joints;
+    bends(q,13).slice(1).forEach((a,j)=>assert.ok(Math.abs(a-bends(pose,17)[j+1])<.01,`borrow ${a}`));
+    assert.ok(bends(q,13)[1]>60);
+    // A digit outside the image keeps the earlier rule: hold it while tracked.
+    solve=Mapping.skeleton(bind);
+    solve(hand(.55,side,bind),0,aspect);
+    const cropped=distrust(17);
+    for(const p of cropped.points.slice(17))p.x=1.02;
+    q=solve(cropped,33,aspect).joints;
+    bends(q,17).forEach((a,j)=>assert.ok(Math.abs(a-bends(bind,17)[j])<.01));
+  }
+});
