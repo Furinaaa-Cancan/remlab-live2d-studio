@@ -104,6 +104,13 @@ def export():
             data = b64decode(part["xy"])[2 * start : 2 * end]
             part["starts"] = [0, end - start]
             part["xy"] = b64encode(data).decode()
+        # Optional colour renders are keyed by frame. Keep only the retained
+        # frame, as frame 0; without one, drop the renders and their credit.
+        render = glove.pop("renders", {}).get(str(n))
+        if render:
+            glove["renders"] = {"0": render}
+        else:
+            glove.pop("credit", None)
     payload = json.dumps(model, separators=(",", ":"), ensure_ascii=False)
     page = head + MODEL + payload + "</script>" + tail
     validate(page)
@@ -141,6 +148,8 @@ def validate(page):
     model = json.loads(page.split(MODEL)[1].split("</script>", 1)[0])
     if "sound" in model or len(model["poses"]) != 1 or "gloveRig" not in model:
         raise ValueError("Only the single-pose capture model may be released")
+    if any(set(g.get("renders", {})) - {"0"} for g in model["gloves"]):
+        raise ValueError("Only the released frame's glove render may be kept")
     if "trackmaker" in page.lower() or 'id="b-timeline"' in page:
         raise ValueError("Unexpected dance controls")
     if page.count("data:audio/") != len(model["lines"]):
