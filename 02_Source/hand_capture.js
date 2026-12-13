@@ -76,42 +76,131 @@ const HandMapping=(()=>{
     return raw;
   }
 
-  // The tracker distrusts a digit with any point outside the image. Those
-  // positions are extrapolated, so only an in-frame digit is reconsidered.
-  function inFrame(hand,root){
-    const p=hand.points||hand.raw;
-    if(!p)return false;
-    for(let i=root;i<=root+3;i++){
-      const v=p[i];
-      if(!v||!(v.x>=0&&v.x<=1&&v.y>=0&&v.y<=1))return false;
-    }
-    return true;
-  }
   // Rotate v about a unit axis (Rodrigues).
   function rotate(v,axis,angle){
     const c=Math.cos(angle),s=Math.sin(angle),k=dot(axis,v)*(1-c),x=cross(axis,v);
     return v.map((u,i)=>u*c+x[i]*s+axis[i]*k);
   }
-  // The three phalanx directions of a distrusted but in-frame digit, or null.
-  // The tracker's 3.2% minimum bone length marks a squashed end bone, whose
-  // direction is noise. Continue the curve of the previous joint through it,
-  // at most 90 degrees, about the full flexion of a finger's end joint.
-  // The first phalanx must be long enough to give the knuckle's bend.
-  function curled(raw,root,palmWidth){
-    const short=.032*palmWidth;
-    const bones=[1,2,3].map(k=>sub(raw[root+k],raw[root+k-1]));
-    const sizes=bones.map(length),total=sizes[0]+sizes[1]+sizes[2];
-    if(!(sizes[0]>=short&&total>=.2*palmWidth&&total<=2.6*palmWidth))return null;
-    const chain=[unit(raw[root])];
-    if(!chain[0])return null;
-    for(let k=0;k<3;k++){
-      if(sizes[k]>=short){chain.push(unit(bones[k]));continue}
-      const a=chain[chain.length-2],b=chain[chain.length-1];
-      const axis=unit(cross(a,b));
-      const angle=Math.min(Math.acos(clamp(dot(a,b),-1,1)),Math.PI/2);
-      chain.push(axis?rotate(b,axis,angle):b);
+
+  // Finger pose. Each of the 15 phalanges is two swing angles relative to
+  // its parent phalanx, or to the palm's forward axis for the first one.
+  // Three sources are fused by their precision, and none is switched off:
+  //  - this frame's measured direction. Its precision is the probability
+  //    that the phalanx is a normal observation times (length / end-point
+  //    error)^2. The probability compares the log of its length over the
+  //    palm width with a fitted mixture: a Gaussian for normal phalanges
+  //    and a uniform for squashed or stretched ones. The end-point error is
+  //    a floor plus the distance the points were extrapolated beyond the
+  //    image. A squashed phalanx therefore carries almost no weight;
+  //  - the previous estimate of the same track, whose error grows with time;
+  //  - a Gaussian over all 30 angles, fitted to clean tracking. It couples
+  //    the joints of one finger strongly and neighbouring fingers weakly, so
+  //    a weak phalanx is filled in from the phalanges it moves with.
+  // The prior and the noise constants are written by
+  // tracking_tests/fit_hand_prior.cjs from recorded tracking. Do not edit.
+  // PRIOR-BEGIN
+  const PRIOR={"mu":[-0.0204996,0.44881,0.0180282,-0.287091,-0.0119642,-0.0695149,0.0012414,0.120617,0.0530175,0.10914,-0.0169962,-0.162587,0.0895216,-0.10098,0.0514159,0.0791679,0.0445482,0.162498,0.127727,-0.198591,0.051512,0.183469,0.0165634,0.112246,0.145714,-0.277361,0.0655153,0.25145,0.0578817,0.154221],"prec":[11.816,0.353943,0.762791,-0.43592,-0.385938,-0.319178,0.111925,0.543581,0.0455863,0.684862,-1.22229,-0.152291,-0.930083,0.546059,-0.886277,-1.06081,0.578579,-0.647998,-0.81133,-0.134852,-0.504919,0.608831,0.491649,-0.139645,-1.25664,-0.569905,-0.0571018,-1.01734,-0.800061,-0.0275164,0.353943,12.0744,-0.1892,-1.11211,0.102003,-2.23738,0.584764,-0.573177,0.363723,0.107484,-0.380688,-0.810151,0.322848,-2.11172,-0.587173,-0.182585,0.582885,-0.239062,0.50335,-2.25333,-0.634742,-1.08905,0.383443,1.3163,-0.74263,2.55031,-0.315205,0.380115,0.441969,0.411715,0.762791,-0.1892,16.2581,-0.639237,1.14652,0.845014,-0.938247,-1.10472,2.28505,-0.840732,-1.44468,-0.590457,0.29957,0.878845,-1.6968,-0.552339,0.55979,0.416115,-0.565717,-0.322893,0.892537,0.660622,-0.723143,-1.08652,0.665621,0.147142,-0.35279,-0.444728,-0.0881459,0.180681,-0.43592,-1.11211,-0.639237,14.0018,0.266935,-2.62579,-0.70857,0.0887627,0.845375,-0.0898041,-0.0868719,-1.40044,0.484217,-0.657658,-1.05868,-1.79037,-0.347837,0.748438,-0.0525995,-1.77445,-0.205168,0.197722,-0.303958,0.467028,0.464044,2.41639,0.12326,1.39753,0.986631,-0.187615,-0.385938,0.102003,1.14652,0.266935,17.3929,0.744424,-0.0809206,0.328204,-0.592311,0.51549,-0.483466,0.871671,0.0680832,-0.639992,0.28788,0.140586,-0.450242,-0.710218,1.83788,0.349653,0.0889131,-0.618087,0.746166,0.33597,0.26764,1.14962,-0.323504,0.371394,0.155286,1.30019,-0.319178,-2.23738,0.845014,-2.62579,0.744424,13.223,-0.412115,-1.66563,0.191905,0.628141,0.223174,-0.223488,-0.512789,-1.71476,0.208131,1.28522,-0.179512,-1.18051,-0.199823,0.55732,0.188966,0.318271,-0.0350467,-0.224417,0.644797,1.58233,-0.298461,0.580758,0.164562,-0.107825,0.111925,0.584764,-0.938247,-0.70857,-0.0809206,-0.412115,9.79017,0.107174,-1.9564,-0.477505,-0.616115,-0.759058,-4.76146,-0.19931,-0.120141,0.667945,-0.230152,0.817418,-0.855671,-0.368976,1.04471,-0.249626,-0.36356,0.326555,-1.08096,0.0697082,-0.162949,0.126167,0.622426,0.165049,0.543581,-0.573177,-1.10472,0.0887627,0.328204,-1.66563,0.107174,11.2333,-0.875893,0.41573,0.580728,1.48104,0.722942,-4.81192,0.352706,0.132745,-0.202047,0.835871,0.0620451,-1.27552,0.119327,0.560725,-0.220377,-0.369698,-0.724864,1.30147,-0.236875,-0.436317,0.720256,0.431725,0.0455863,0.363723,2.28505,0.845375,-0.592311,0.191905,-1.9564,-0.875893,8.03827,-0.32284,-0.0265843,-0.417094,-0.604443,-0.106732,-3.99109,0.345289,-1.37251,0.455463,1.23667,-0.0925327,-0.471458,-0.259992,-0.40732,0.16709,0.315202,0.259231,-0.321159,0.540956,-0.126414,-0.159999,0.684862,0.107484,-0.840732,-0.0898041,0.51549,0.628141,-0.477505,0.41573,-0.32284,13.7066,-0.0780076,1.90604,0.0874024,-1.71227,0.305182,-4.11348,-0.35826,-1.43541,-0.511795,-0.310265,-0.0834864,-0.753679,1.21653,-1.82379,0.414067,0.00926381,-0.168601,-1.38397,-0.0823671,0.366393,-1.22229,-0.380688,-1.44468,-0.0868719,-0.483466,0.223174,-0.616115,0.580728,-0.0265843,-0.0780076,7.70645,-0.803349,1.50327,-0.029211,-2.91446,0.486333,0.767671,-0.013352,-0.552668,-0.319971,0.0911543,-0.181775,-0.39604,-0.503932,1.26171,-0.637591,-0.584029,0.123532,-1.56641,-0.107255,-0.152291,-0.810151,-0.590457,-1.40044,0.871671,-0.223488,-0.759058,1.48104,-0.417094,1.90604,-0.803349,14.1754,0.283758,1.27899,0.875802,-1.98398,-0.243095,-0.302249,0.226019,-0.6399,0.386964,-0.389982,-0.14733,0.155331,0.646198,1.17848,-1.03341,0.262972,0.312168,0.585695,-0.930083,0.322848,0.29957,0.484217,0.0680832,-0.512789,-4.76146,0.722942,-0.604443,0.0874024,1.50327,0.283758,13.572,-0.99775,-2.48607,-1.123,-1.79775,-1.01686,-4.77995,0.59815,1.3,0.648771,0.839246,1.58021,-0.954774,0.372416,0.301579,0.400809,-0.439072,0.222201,0.546059,-2.11172,0.878845,-0.657658,-0.639992,-1.71476,-0.19931,-4.81192,-0.106732,-1.71227,-0.029211,1.27899,-0.99775,17.7089,0.584298,0.0144822,-0.253908,-0.507841,0.780783,-6.45322,-0.353465,0.9937,-0.118156,0.414044,0.528099,-1.54474,0.289477,0.239629,-0.35536,0.170866,-0.886277,-0.587173,-1.6968,-1.05868,0.28788,0.208131,-0.120141,0.352706,-3.99109,0.305182,-2.91446,0.875802,-2.48607,0.584298,10.3151,-0.427481,-0.936348,-0.436248,-0.654374,0.533362,-1.60511,0.244104,-0.331634,-1.12622,1.14492,-0.0346438,-0.123375,-0.842934,-0.910558,0.625338,-1.06081,-0.182585,-0.552339,-1.79037,0.140586,1.28522,0.667945,0.132745,0.345289,-4.11348,0.486333,-1.98398,-1.123,0.0144822,-0.427481,12.0743,-0.124813,1.38299,0.565167,-1.16702,-0.30815,-2.66853,-1.0065,-0.574063,0.860274,-0.343093,0.610713,0.22029,-0.336643,-0.484388,0.578579,0.582885,0.55979,-0.347837,-0.450242,-0.179512,-0.230152,-0.202047,-1.37251,-0.35826,0.767671,-0.243095,-1.79775,-0.253908,-0.936348,-0.124813,7.36977,0.681755,-0.0291572,0.160507,-0.292944,1.05606,-3.67755,-0.658769,0.408287,-0.347819,0.44571,-1.20143,0.414441,-0.470965,-0.647998,-0.239062,0.416115,0.748438,-0.710218,-1.18051,0.817418,0.835871,0.455463,-1.43541,-0.013352,-0.302249,-1.01686,-0.507841,-0.436248,1.38299,0.681755,8.39279,0.286282,-0.402478,-0.498454,-0.794215,-1.1763,-4.17438,0.402999,-0.162713,0.36158,-1.31537,-0.142362,-0.893829,-0.81133,0.50335,-0.565717,-0.0525995,1.83788,-0.199823,-0.855671,0.0620451,1.23667,-0.511795,-0.552668,0.226019,-4.77995,0.780783,-0.654374,0.565167,-0.0291572,0.286282,15.112,-0.136002,-0.898425,-0.23539,-1.30897,-0.845284,-8.19044,-0.532846,-0.827709,0.633686,-0.389396,-0.642976,-0.134852,-2.25333,-0.322893,-1.77445,0.349653,0.55732,-0.368976,-1.27552,-0.0925327,-0.310265,-0.319971,-0.6399,0.59815,-6.45322,0.533362,-1.16702,0.160507,-0.402478,-0.136002,17.0133,0.835647,-1.52472,-0.334468,0.924102,-0.442979,-7.46162,-0.554379,0.419912,-0.368055,1.20086,-0.504919,-0.634742,0.892537,-0.205168,0.0889131,0.188966,1.04471,0.119327,-0.471458,-0.0834864,0.0911543,0.386964,1.3,-0.353465,-1.60511,-0.30815,-0.292944,-0.498454,-0.898425,0.835647,8.03868,-0.41839,-0.976087,-0.644877,-1.45044,-0.304704,-5.43584,0.289915,-0.0252073,-0.129743,0.608831,-1.08905,0.660622,0.197722,-0.618087,0.318271,-0.249626,0.560725,-0.259992,-0.753679,-0.181775,-0.389982,0.648771,0.9937,0.244104,-2.66853,1.05606,-0.794215,-0.23539,-1.52472,-0.41839,7.90446,-0.808857,0.391649,-0.28,-0.567356,-0.142155,-2.61113,0.0846621,-0.590025,0.491649,0.383443,-0.723143,-0.303958,0.746166,-0.0350467,-0.36356,-0.220377,-0.40732,1.21653,-0.39604,-0.14733,0.839246,-0.118156,-0.331634,-1.0065,-3.67755,-1.1763,-1.30897,-0.334468,-0.976087,-0.808857,12.4607,0.241845,-0.833153,-0.248444,0.266236,0.692101,-2.36157,-0.752423,-0.139645,1.3163,-1.08652,0.467028,0.33597,-0.224417,0.326555,-0.369698,0.16709,-1.82379,-0.503932,0.155331,1.58021,0.414044,-1.12622,-0.574063,-0.658769,-4.17438,-0.845284,0.924102,-0.644877,0.391649,0.241845,12.5596,-0.140944,0.868997,1.21387,0.507232,1.11457,-1.4971,-1.25664,-0.74263,0.665621,0.464044,0.26764,0.644797,-1.08096,-0.724864,0.315202,0.414067,1.26171,0.646198,-0.954774,0.528099,1.14492,0.860274,0.408287,0.402999,-8.19044,-0.442979,-1.45044,-0.28,-0.833153,-0.140944,11.2575,0.240534,0.243631,-0.466717,-0.905331,0.319786,-0.569905,2.55031,0.147142,2.41639,1.14962,1.58233,0.0697082,1.30147,0.259231,0.00926381,-0.637591,1.17848,0.372416,-1.54474,-0.0346438,-0.343093,-0.347819,-0.162713,-0.532846,-7.46162,-0.304704,-0.567356,-0.248444,0.868997,0.240534,9.12919,0.409815,-0.408911,0.535321,-0.137693,-0.0571018,-0.315205,-0.35279,0.12326,-0.323504,-0.298461,-0.162949,-0.236875,-0.321159,-0.168601,-0.584029,-1.03341,0.301579,0.289477,-0.123375,0.610713,0.44571,0.36158,-0.827709,-0.554379,-5.43584,-0.142155,0.266236,1.21387,0.243631,0.409815,8.07663,0.464315,-1.28482,0.302852,-1.01734,0.380115,-0.444728,1.39753,0.371394,0.580758,0.126167,-0.436317,0.540956,-1.38397,0.123532,0.262972,0.400809,0.239629,-0.842934,0.22029,-1.20143,-1.31537,0.633686,0.419912,0.289915,-2.61113,0.692101,0.507232,-0.466717,-0.408911,0.464315,7.46017,-0.308166,1.07864,-0.800061,0.441969,-0.0881459,0.986631,0.155286,0.164562,0.622426,0.720256,-0.126414,-0.0823671,-1.56641,0.312168,-0.439072,-0.35536,-0.910558,-0.336643,0.414441,-0.142362,-0.389396,-0.368055,-0.0252073,0.0846621,-2.36157,1.11457,-0.905331,0.535321,-1.28482,-0.308166,8.81771,-0.361337,-0.0275164,0.411715,0.180681,-0.187615,1.30019,-0.107825,0.165049,0.431725,-0.159999,0.366393,-0.107255,0.585695,0.222201,0.170866,0.625338,-0.484388,-0.470965,-0.893829,-0.642976,1.20086,-0.129743,-0.590025,-0.752423,-1.4971,0.319786,-0.137693,0.302852,1.07864,-0.361337,10.5976],"length":{"log":[-0.847048,-0.819168,-1.03742,-0.847918,-1.22702,-1.20253,-0.72956,-1.0873,-1.17127,-0.883608,-1.16643,-1.29793,-1.16211,-1.37857,-1.5643],"spread":[0.124915,0.141949,0.194529,0.206219,0.249893,0.31091,0.213027,0.22738,0.309826,0.23409,0.24373,0.280734,0.325551,0.271725,0.317936],"inlier":0.992299,"outlier":0.0943696},"noise":{"floor":0.011,"beyond":1.24304,"drift":8.27392}};
+  // PRIOR-END
+  const FORWARD=[0,1,0],LATERAL=[1,0,0],ANGLES=30;
+  function swingBasis(p){
+    const a=unit(add(LATERAL,p,-dot(LATERAL,p)))||unit(add([0,0,1],p,-p[2]));
+    return [a,cross(p,a)];
+  }
+  function toSwing(p,d){
+    const c=cross(p,d),s=length(c);
+    if(s<1e-9)return [0,0];
+    const [a,b]=swingBasis(p),k=Math.atan2(s,dot(p,d))/s;
+    return [dot(c,a)*k,dot(c,b)*k];
+  }
+  function fromSwing(p,w){
+    const [a,b]=swingBasis(p),axis=add(a.map(v=>v*w[0]),b,w[1]),angle=length(axis);
+    return angle<1e-9?p:rotate(p,axis.map(v=>v/angle),angle);
+  }
+  // Phalanx k=3*finger+j runs from point roots[finger]+j to the next point.
+  function phalanges(raw,frame,hand,aspect){
+    const width=(length(sub(raw[5],raw[17]))+length(raw[9]))*.5;
+    let beyond=()=>0;
+    if(hand.points){
+      const p=hand.points.map(v=>[v.x,v.y/aspect]),h=1/aspect;
+      const d=(i,j)=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
+      const size=Math.max(d(0,9),d(5,17),1e-6);
+      beyond=j=>Math.hypot(Math.max(0,-p[j][0],p[j][0]-1),Math.max(0,-p[j][1],p[j][1]-h))/size;
     }
-    return chain.slice(1);
+    const dirs=[],sizes=[],far=[];
+    for(const root of roots)for(let i=root+1;i<=root+3;i++){
+      const ray=sub(raw[i],raw[i-1]);
+      dirs.push(unit(local(frame,ray)));
+      sizes.push(length(ray)/width);
+      far.push(Math.max(beyond(i),beyond(i-1)));
+    }
+    return {dirs,sizes,far};
+  }
+  // Probability that a phalanx of this length ratio is a normal observation.
+  function normal(model,k,size){
+    const {log,spread,inlier,outlier}=model.length,z=(Math.log(Math.max(size,1e-4))-log[k])/spread[k];
+    const p=inlier*Math.exp(-.5*z*z)/(spread[k]*Math.sqrt(2*Math.PI));
+    return p/(p+(1-inlier)*outlier);
+  }
+  // Measured relative swings (30) and their precisions, in radians.
+  function measured(f,model){
+    const {floor,beyond}=model.noise,z=Array(ANGLES).fill(0),w=Array(ANGLES).fill(0);
+    for(let g=0;g<5;g++){
+      let parent=FORWARD,error=0;
+      for(let j=0;j<3;j++){
+        const k=3*g+j,d=f.dirs[k];
+        if(!d||!parent){parent=null;continue}
+        const p=normal(model,k,f.sizes[k]);
+        // Variance of the direction alone, and of it relative to its parent.
+        const own=((floor+beyond*f.far[k])/Math.max(f.sizes[k],1e-4))**2/Math.max(p,1e-12);
+        const s=toSwing(parent,d);
+        z[2*k]=s[0];z[2*k+1]=s[1];w[2*k]=w[2*k+1]=1/(own+error);
+        parent=d;error=own;
+      }
+    }
+    return {z,w};
+  }
+  function cholesky(A,n){
+    const L=new Float64Array(n*n);
+    for(let i=0;i<n;i++)for(let j=0;j<=i;j++){
+      let s=A[i*n+j];
+      for(let k=0;k<j;k++)s-=L[i*n+k]*L[j*n+k];
+      L[i*n+j]=i===j?Math.sqrt(Math.max(s,1e-12)):s/L[j*n+j];
+    }
+    return L;
+  }
+  function solveL(L,b,n){
+    const y=Float64Array.from(b);
+    for(let i=0;i<n;i++){for(let k=0;k<i;k++)y[i]-=L[i*n+k]*y[k];y[i]/=L[i*n+i]}
+    for(let i=n-1;i>=0;i--){for(let k=i+1;k<n;k++)y[i]-=L[k*n+i]*y[k];y[i]/=L[i*n+i]}
+    return y;
+  }
+  // Posterior mean and per-angle variance given the measurement, the
+  // previous estimate (or null) and the time since it, in seconds.
+  function estimate(f,prev,dt,model=PRIOR){
+    const n=ANGLES,A=Float64Array.from(model.prec),r=new Float64Array(n);
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++)r[i]+=model.prec[i*n+j]*model.mu[j];
+    const m=measured(f,model);
+    for(let i=0;i<n;i++){A[i*n+i]+=m.w[i];r[i]+=m.z[i]*m.w[i]}
+    if(prev)for(let i=0;i<n;i++){
+      const v=prev.v[i]+model.noise.drift*dt;
+      A[i*n+i]+=1/v;r[i]+=prev.z[i]/v;
+    }
+    const L=cholesky(A,n),z=Array.from(solveL(L,r,n)),v=Array(n);
+    for(let i=0;i<n;i++){const e=new Float64Array(n);e[i]=1;v[i]=solveL(L,e,n)[i]}
+    return {z,v};
+  }
+  // Palm-space unit directions of the 15 phalanges for 30 swing angles.
+  function directions(z){
+    const out=[];
+    for(let g=0;g<5;g++){
+      let parent=FORWARD;
+      for(let j=0;j<3;j++){
+        const k=3*g+j;
+        parent=fromSwing(parent,[z[2*k],z[2*k+1]]);
+        out.push(parent);
+      }
+    }
+    return out;
   }
 
   // One backward and forward reach. The fingertip constraint is continuous:
@@ -211,11 +300,11 @@ const HandMapping=(()=>{
     }
   }
 
-  function skeleton(rest){
+  function skeleton(rest,model=PRIOR){
     const neutral=palm(rest),base=rest.map(p=>local(neutral,sub(p,rest[0])));
     const sizes=rest.map((p,i)=>i?length(sub(p,rest[i-1])):0);
     const span=length(base[9]);
-    let frame,last,trackId,stamp=-Infinity,heading=-Math.PI/2;
+    let frame,last,trackId,stamp=-Infinity,heading=-Math.PI/2,pose=null;
     const previous=[];
     return (hand,t,aspect)=>{
       const raw=measure(hand,aspect),axes=raw&&palm(raw);
@@ -233,37 +322,14 @@ const HandMapping=(()=>{
       stamp=t;
       frame=filterPalm(frame,axes,dt);
       const q=Array(21);q[0]=[0,0,0];
-      const want=Array(21),missing=new Set();
-      const palmWidth=(length(sub(raw[5],raw[17]))+length(raw[9]))*.5;
-      for(const root of roots){
-        const finger=hand.fingers[(root-1)/4];
-        // A tight fist hides the fingertips and the model can squash a
-        // distal bone below the tracker's trust threshold. The finger still
-        // bends, so keep its measured curl rather than the open bind shape.
-        const bent=!finger.reliable&&inFrame(hand,root)?curled(raw,root,palmWidth):null;
-        for(let i=root+1;i<=root+3;i++){
-          const ray=unit(sub(raw[i],raw[i-1]));
-          const last=dt<=.16?previous[i]:null;
-          // A bad or cropped digit should not freeze the other four.
-          want[i]=ray&&finger.reliable?local(frame,ray):
-            bent?local(frame,bent[i-root-1]):last;
-          if(!want[i])missing.add(root);
-        }
-      }
-      // With no history, as on acquisition or after a dropout, borrow the
-      // nearest measured finger's bend. Only the thumb or an all-missing
-      // hand falls back to the bind shape.
-      for(const root of missing){
-        const donor=root>1&&[4,-4,8,-8,12,-12].map(k=>root+k)
-          .find(r=>r>=5&&r<=17&&!missing.has(r));
-        for(let i=root+1;i<=root+3;i++)
-          if(!want[i])want[i]=donor?want[donor+i-root]:unit(sub(base[i],base[i-1]));
-      }
+      const f=phalanges(raw,frame,hand,aspect);
+      pose=estimate(f,dt<Infinity?pose:null,dt,model);
+      const want=directions(pose.z);
       for(const root of roots){
         q[root]=global(frame,base[root]);
         for(let i=root+1;i<=root+3;i++){
           const last=dt<=.16?previous[i]:null;
-          const dir=filterDir(last,want[i],dt);
+          const dir=filterDir(last,want[3*(root-1)/4+i-root-1],dt);
           previous[i]=dir;
           q[i]=add(q[i-1],global(frame,dir),sizes[i]);
         }
@@ -369,7 +435,7 @@ const HandMapping=(()=>{
   function create(bind,shoulders,pairPalms){
     let face=null,torso=null;
     const alignment=[null,null];
-    const solve=bind.map(skeleton);
+    const solve=bind.map(r=>skeleton(r));
     function observe(points,t,aspect){
       const a=points?.[234],b=points?.[454];
       if(!a||!b)return;
@@ -746,6 +812,11 @@ const HandMapping=(()=>{
     }
     return {observe,update,get face(){return face}};
   }
-  return {create,skeleton};
+  // The model internals are exported for fitting and offline checks.
+  const features=(hand,aspect)=>{
+    const raw=measure(hand,aspect),axes=raw&&palm(raw);
+    return axes?phalanges(raw,axes,hand,aspect):null;
+  };
+  return {create,skeleton,model:{PRIOR,features,measured,estimate,directions,toSwing,FORWARD}};
 })();
 if(typeof module!=='undefined')module.exports=HandMapping;
