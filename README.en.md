@@ -180,7 +180,7 @@ The [dialogue manifest](03_Assets/Voice/lines.json) lists three Mandarin charact
 
 The [Studio template](01_Player/templates/Studio.html) wraps the motion player. Save [index.html](01_Player/index.html) and open it in a browser with WebGL 2. It includes the model, motion and audio and runs without Cubism. [Lookbook](01_Player/Lookbook.html) has a collapsible panel. [Motion](01_Player/Motion.html) supports slow playback.
 
-The [web build](02_Source/site_capture.py) turns [Live.html](01_Player/Live.html) into a live face, finger, arm and torso tracker. All tracking assets load from this site. Follow the [build notes](00_Start/Build.md) to test locally, then run the [Pages workflow](.github/workflows/pages.yml) on main.
+The [web build](02_Source/site_capture.py) turns [Live.html](01_Player/Live.html) into a live face, finger, arm and torso tracker. All tracking assets load from this site. Fig. 8 is shown below the tracker. Follow the [build notes](00_Start/Build.md) to test locally, then run the [Pages workflow](.github/workflows/pages.yml) on main.
 
 The browser receives the runtime layers, geometry, and voice clips. Visitors can save those assets. The original PSDs, build scripts and earlier drafts stay out of the public deployment. Check permissions for replacement assets before publishing.
 

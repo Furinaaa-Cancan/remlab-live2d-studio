@@ -180,7 +180,7 @@
 
 [Studio 模板](01_Player/templates/Studio.html)与动作页合成离线版。把 [index.html](01_Player/index.html) 保存到本机，用支持 WebGL 2 的浏览器打开即可。模型、动作和声音已内嵌，无需安装 Cubism。[画册版](01_Player/Lookbook.html)可收起面板，[动作预览](01_Player/Motion.html)适合逐段慢放。
 
-网页版使用 [site_capture.py](02_Source/site_capture.py) 从 [Live.html](01_Player/Live.html) 打包。首页提供面部、手指、手臂和上半身实时跟随，识别资源从本站加载。按[构建说明](00_Start/Build.md)在本机核对后，手动运行 [Pages 发布工作流](.github/workflows/pages.yml)。
+网页版使用 [site_capture.py](02_Source/site_capture.py) 从 [Live.html](01_Player/Live.html) 打包。首页提供面部、手指、手臂和上半身实时跟随，识别资源从本站加载。页面下方展示图 8 的识别算法组图。按[构建说明](00_Start/Build.md)在本机核对后，手动运行 [Pages 发布工作流](.github/workflows/pages.yml)。
 
 网页会把运行时的图层、几何、台词录音发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
 
