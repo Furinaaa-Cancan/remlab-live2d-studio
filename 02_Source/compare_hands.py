@@ -15,18 +15,32 @@ import portal
 HERE = Path(__file__).resolve().parent
 
 
-def studio():
+def studio(*, poses=False, decisions=None):
     """Use one set of wrist tracks, anchors and ink code for both sets of paths."""
     raw = dance.TARGET.read_text(encoding="utf-8")
     marker = '<script id="model" type="application/json">'
     data = json.loads(raw.split(marker, 1)[1].split("</script>", 1)[0])
     data.pop("sound", None)
     data["lines"] = []
+    selection = hand = None
+    source = dance.DATA / "手套.npz"
     with np.load(dance.DATA / "关节.npz") as ref:
         _, arms = dance.retarget(ref, dance.torso_motion(ref)[0])
+        if poses or decisions is not None:
+            import glove_turn
+            import hand_select
+
+            hand = ref["hand"]
+            selection = hand_select.evaluate(
+                source, hand, ref["elbow"], arms, decisions
+            )
+            palms = glove_turn.palm_offsets(hand, selection.turns)
+            data["palmAngles"] = (
+                np.arctan2(palms[..., 1], palms[..., 0]).round(5).tolist()
+            )
     np.testing.assert_allclose(arms.round(4), data["arms"], atol=1e-4, rtol=0)
     before = data["gloves"]
-    data["gloves"] = glove_pack.pack(dance.DATA / "手套.npz", arms)
+    data["gloves"] = glove_pack.pack(source, arms, selection=selection, hand=hand)
     with TemporaryDirectory() as tmp:
         target = Path(tmp) / "silent.html"
         dance.write(data, target)
@@ -145,8 +159,23 @@ if __name__ == "__main__":
     parser.add_argument(
         "--out", type=Path, help="New HTML file (default: a temporary file)"
     )
+    parser.add_argument(
+        "--poses",
+        action="store_true",
+        help="Also preview the offline 2D pose corrections",
+    )
+    parser.add_argument(
+        "--hand-decisions",
+        type=Path,
+        help="Apply a signed 2D review from hand_review.py",
+    )
     args = parser.parse_args()
-    html, changed = comparison(*studio())
+    decisions = (
+        json.loads(args.hand_decisions.read_text(encoding="utf-8"))
+        if args.hand_decisions
+        else None
+    )
+    html, changed = comparison(*studio(poses=args.poses, decisions=decisions))
     with (
         args.out.open("x", encoding="utf-8")
         if args.out

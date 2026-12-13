@@ -70,6 +70,22 @@ The interaction checks use Chromium with mouse and emulated touch on both pages.
 
 `verify_hands.py` checks finger gaps, contacts, cuff masks and 288 drag paths. Run `python3 02_Source/compare_hands.py` for a silent local comparison of the gloves packed in `Motion.html` and the current vector tracer. Select a changed frame or step with the arrow keys. Both commands leave the players untouched.
 
+### 离线手势审核 · Offline pose review
+
+`python3 02_Source/compare_hands.py --poses` 在本地对比页中额外预览分段的腕部和握拳修正。只对匹配的录制数据启用。普通描边和摄像头跟踪保持原来的关节方向。
+
+`python3 02_Source/hand_review.py` 在 `.hand-review/` 生成对照图和报告。把 `template.json` 另存为 `decisions.json`，保留签名，在 `choices` 中为指定片段选择 `original` 或 `mapped`。用 `python3 02_Source/compare_hands.py --hand-decisions .hand-review/decisions.json` 检查结果。
+
+3D 试验仅在本机运行。给 `hand_review.py` 指定 `--hand-model` 和 `--blender-python`，分别指向可信的 LibHand 模型文件和装有 bpy 4.5 的 Python。加 `--hand-toon` 可查看彩色直渲。这个模式在手腕接近直角时可能翻转，也可能覆盖基础层的手动回退。模型、彩色帧和缓存均不随网页发布。
+
+Use `--poses` for the take-specific 2D corrections. The optional 3D review requires a locally supplied [LibHand model](https://github.com/libhand/libhand/tree/d4e85aea22cd4e591e97befb3a24ab37dcd05664/hand_model) by Marin Saric (CC BY 3.0) and an isolated Python with bpy 4.5. The experimental color pass can reverse wrist direction near a right angle and override a base-layer decision. It stays outside the live player.
+
+```sh
+python3 02_Source/verify_glove_pack.py
+python3 02_Source/verify_hand_direct.py
+python3 02_Source/verify_hand_select.py
+```
+
 ### 面捕回归 · Face tracking
 
 从仓库根目录开始。基础角度测试使用合成输入，增强测试需要 `raw1.json`，录像对比需要本地的 `raw1.json`、`raw2.json`。浏览器测试使用 Chromium 假摄像头和假麦克风，需要 `video/face_test.wav` 和两段 Y4M 视频。这些测试数据不在 Git 中。缺少 Y4M 时，可用 FFmpeg 从对应的本地 MP4 转换，已有文件会保留。

@@ -11,6 +11,8 @@ import base64
 from collections import defaultdict
 
 import numpy as np
+import glove_fist
+import glove_turn
 from wrist_stabilize import stabilize
 
 
@@ -95,6 +97,12 @@ def _visible(pts, triangles, materials, height, width):
                 if value < z[y, x]:
                     z[y, x] = value
                     fill[y, x] = materials[i]
+    return fill, _creases(fill, z)
+
+
+@njit(nogil=True)
+def _creases(fill, z):
+    height, width = fill.shape
     interior = np.zeros_like(fill)
     # A jump in visibility draws the front finger over the fingers underneath.
     # Flat surfaces and UV seams must not receive lines.
@@ -107,7 +115,7 @@ def _visible(pts, triangles, materials, height, width):
                 fill[y, x + 1] == 1 and abs(z[y, x + 1] - d) > 4.8
             ):
                 interior[y, x] = 255
-    return fill, interior
+    return interior
 
 
 def _paths(mask, origin, scale, epsilon, minimum, strokes=False):
@@ -171,7 +179,7 @@ def _paths(mask, origin, scale, epsilon, minimum, strokes=False):
     return result
 
 
-def _trace(inputs):
+def _raster(inputs):
     pts, tri, mat, screen_scale = inputs
     pts = pts.copy()
     # Keep the silhouette operation fully inside the raster.
@@ -179,14 +187,25 @@ def _trace(inputs):
     origin = np.floor(pts[:, :2].min(axis=0)) - 8
     pts[:, :2] = (pts[:, :2] - origin) * sc
     width, height = np.ceil(pts[:, :2].max(axis=0) + 8 * sc).astype(int)
+    return pts, tri, mat, height, width, origin, sc
+
+
+def _trace(inputs):
+    pts, tri, mat, height, width, origin, sc = _raster(inputs)
     fill, occlusion = _visible(pts, tri, mat, height, width)
+    return _outline(fill, occlusion, origin, sc, inputs[3], 1)
+
+
+def _outline(fill, occlusion, origin, sc, screen_scale, sampling):
+    """Vector body, trim and ink strokes from a visibility raster. fill: 1 body, 2 trim."""
+    height, width = fill.shape
 
     def disk(r):
         return cv2.getStructuringElement(
             cv2.MORPH_ELLIPSE, (round(sc * r) * 2 + 1,) * 2
         )
 
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * round(2 * sampling) + 1,) * 2)
     trim = cv2.morphologyEx(
         (fill == 2).astype("uint8"), cv2.MORPH_CLOSE, kernel, iterations=2
     )
@@ -286,12 +305,11 @@ def _socket(inputs):
     return np.concatenate([np.array([len(paths)], "<i2"), *paths])
 
 
-def pack(path, arms, frames=None):
+def surfaces(path, arms, indexes, selection, hand):
     """Bind the open hand ring to the actual centre of the sleeve opening.
-    The correction fades completely before the first row of finger joints.
+    The sleeve correction fades before the first row of finger joints.
     """
 
-    hands = []
     with np.load(path) as g:
         verts, wrists = g["verts"], g["wrist"]
         for s, weld in enumerate(g["weld"]):
@@ -305,6 +323,10 @@ def pack(path, arms, frames=None):
             points = verts[:, s, keep] - wrist
             axis = g["axis"][s, keep]
             stabilize(points, axis)
+            if selection is not None:
+                if selection.fists[s]:
+                    glove_fist.articulate(points, hand[:, s], tri, s)
+                glove_turn.rotate(points, wrists[:, s], selection.turns[:, s])
             rim = axis < -0.016
             direction = arms[:, s, 2:4] - arms[:, s, :2]
             # Extend the hidden wrist inside the silk, beyond the near lip.
@@ -327,25 +349,39 @@ def pack(path, arms, frames=None):
             ).astype("uint8")
             # Depth is consumed by the offline occlusion test only.
             points[..., 2] *= 960 / wrist[..., 2]
-            indexes = range(len(points)) if frames is None else frames
             inputs = [
                 (project @ points[i], faces, materials, arms[i, s, 4]) for i in indexes
             ]
-            first = _trace(inputs[0])
-            with ThreadPoolExecutor(max_workers=5) as pool:
-                cels = [first, *pool.map(_trace, inputs[1:])]
-                masks = list(
-                    pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
-                )
-            seams = np.cumsum([0] + [len(c) for c in masks])
-            offsets = np.cumsum([0] + [len(c) for c in cels])
-            hands.append(
-                dict(
-                    starts=offsets.tolist(),
-                    xy=_encode(np.concatenate(cels), "<i2"),
-                    cuff=dict(
-                        starts=seams.tolist(), xy=_encode(np.concatenate(masks), "<i2")
-                    ),
-                )
+            yield inputs, region
+
+
+def pack(path, arms, frames=None, *, selection=None, hand=None):
+    """Keep the tracked pose unless the offline reviewer supplies a selection."""
+    if selection is not None and hand is None:
+        raise ValueError("A hand selection needs the matching joint track")
+    indexes = list(range(len(arms)) if frames is None else frames)
+    hands = []
+    for s, (inputs, region) in enumerate(surfaces(path, arms, indexes, selection, hand)):
+        first = _trace(inputs[0])
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            cels = [first, *pool.map(_trace, inputs[1:])]
+            masks = list(
+                pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
             )
+        renders = {}
+        if selection is not None:
+            for i, n in enumerate(indexes):
+                if (s, n) in selection.models:
+                    cels[i], masks[i] = selection.models[s, n]
+                if (s, n) in selection.renders:
+                    renders[i] = selection.renders[s, n]
+        seams = np.cumsum([0] + [len(c) for c in masks])
+        offsets = np.cumsum([0] + [len(c) for c in cels])
+        hands.append(dict(
+            starts=offsets.tolist(),
+            xy=_encode(np.concatenate(cels), "<i2"),
+            cuff=dict(starts=seams.tolist(), xy=_encode(np.concatenate(masks), "<i2")),
+        ))
+        if renders:
+            hands[-1].update(renders=renders, credit=selection.report["credit"])
     return hands
