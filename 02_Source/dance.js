@@ -8,7 +8,7 @@ const gl=canvas.getContext('webgl2',{alpha:!!stage,premultipliedAlpha:true,depth
 const meshes=new Map(), byName=new Map();
 const frames=model.poses.length, audio=model.sound?new Audio(model.sound):new Audio();
 const stops=[['横扫',61],['抬臂',90],['比 V',132],['屈肘',153],['点指',239],['贴脸',317],['双拳',419],['张手',495],['收拳',598]];
-let face,hands,program,loc,flow,playing=true,ready=false,index=0,mode='auto',zoom=false;
+let face,hands,program,loc,flow,playing=true,ready=false,index=0,mode=model.gloveRig?'neutral':'auto',zoom=false;
 let speed=1,lastTime=0,pos=0,drag=null,release=null,live=true;
 let pinned=false,audible=false;
 const controls=[

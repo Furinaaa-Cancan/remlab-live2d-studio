@@ -147,16 +147,17 @@ const engine=FaceEngine.create({bytes:FaceEngine.inlined,force:FORCE,
 const stats=engine.stats;
 let tracker=null,stream=null,running=false,last=null,raw=null;
 const bodyBtn=$('#body-toggle');
-let bodyOn=true,outline=null;
+let bodyOn=true,bodyReady=false,outline=null;
 const bodyEngine=FaceEngine.create({bytes:FaceEngine.inlined,pose:true,onError:bodyError});
 function bodyError(e){
+  window.LiveAssets?.failed('body');
   console.error('身体识别不可用',e);
   bodyOn=false;bodyBtn.disabled=true;bodyBtn.textContent='身体不可用';
   bodyBtn.setAttribute('aria-pressed','false');restartBody();
 }
 function restartBody(){
   bodyEngine.stop();s.resetBody();outline=null;
-  if(running&&bodyOn)bodyEngine.start(video,onBody);
+  if(running&&bodyOn&&bodyReady)bodyEngine.start(video,onBody);
 }
 bodyBtn.onclick=()=>{
   bodyOn=!bodyOn;
@@ -208,7 +209,7 @@ function onResult(result,t){
 function report(out){
   const lost=!out||!out.present;
   const state=tracker.calibrating?'<b>校准中</b>：正对屏幕、自然表情':lost?'<b>没看到脸</b>，保持后回正':'<b>跟随中</b>';
-  const body=!bodyOn?'':!outline?' · 请露出双肩':s.bodyPose()?' · 身体跟随':' · 双肩校准中';
+  const body=!bodyOn?'':!bodyReady?' · 身体加载中':!outline?' · 请露出双肩':s.bodyPose()?' · 身体跟随':' · 双肩校准中';
   say(`${state}${body}<br>识别 ${stats.ms.toFixed(1)} ms · ${stats.fps} 帧/秒 · ${stats.delegate}${stats.mode==='main'?' · 主线程':''}`);
 }
 
@@ -265,9 +266,17 @@ const fitting=FaceFitUI.mount(s,video,toggle);
 if(!navigator.mediaDevices?.getUserMedia){say('这个浏览器不支持摄像头（需要 https 或本机打开）。');}
 else{
   try{
-    await Promise.all([engine.load(),bodyEngine.load().catch(bodyError)]);
+    bodyBtn.disabled=true;bodyBtn.textContent='加载中';
+    const bodyLoad=bodyEngine.load().then(()=>{
+      bodyReady=true;bodyBtn.disabled=false;bodyBtn.textContent='身体开';
+      if(running)restartBody();
+      window.LiveAssets?.ready('body');
+    }).catch(bodyError);
+    await engine.load();
+    if(!window.LiveAssets)await bodyLoad;
     toggle.disabled=false;fitting.ready();say('点<b>开启摄像头</b>，正对镜头，双肩自然放松。');
+    window.LiveAssets?.ready('face');
   }
-  catch(e){console.error(e);say('<b>识别模型载入失败</b>：'+(e.message||e))}
+  catch(e){console.error(e);window.LiveAssets?.failed('face');say('<b>识别模型载入失败</b>：'+(e.message||e))}
 }
 </script>

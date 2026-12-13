@@ -104,9 +104,9 @@ cd ../..
 
 [在线体验](https://furinaaa-cancan.github.io/sandrone-live2d/) · [分层浏览](https://furinaaa-cancan.github.io/sandrone-live2d/layers/) · [公开版单文件](../01_Player/Live.html) · [发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
 
-从仓库根目录重建。前两条命令生成本地联动版和只保留站姿的公开版。只预览已提交的版本时，从第三条开始即可。
+从仓库根目录重建。首次导出需要安装上文的测试依赖及 Chromium。前两条命令生成本地联动版和正面自然表情的公开版，并用同一站姿绘制首屏预览。只预览已提交的版本时，安装 NumPy、Pillow 后从第三条开始即可。
 
-Run the first two commands after changing the tracking code or character. To preview the committed release, start at the third command.
+With the test dependencies and Chromium installed, run the first two commands after changing the tracking code or character. To preview the committed release, install NumPy and Pillow and start at the third command.
 
 ```sh
 python3 02_Source/portal.py --hands
@@ -118,9 +118,13 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 
 打开 [localhost:8080](http://localhost:8080/)。点击开启摄像头之后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
 
-提交 `01_Player/Live.html` 到 `main` 后，在 Actions 里手动运行 **Publish the interactive demo**。工作流只读取公开版、[构建脚本](../02_Source/site_capture.py)和分层浏览页。二维网格、服装和头发都在浏览器端渲染。
+首页内嵌站姿预览，先下载角色网格和纹理，再逐步开启面部、身体识别。摄像头按钮可用后即可开始面捕，双手模型在实际启用时下载。进度根据已读字节计算，秒数从打开网页开始，稍后单独启动手捕时重新计时。识别文件使用内容哈希，同一页面的识别线程共用下载。三段台词仅在点击时请求。
 
-Open [localhost:8080](http://localhost:8080/) and check both the camera and the layer viewer. The camera starts only after a click. The build serves six same-origin vision assets and keeps the spoken lines. It excludes the dance, music, test recordings and calibration profiles. Commit `01_Player/Live.html` to `main`, then manually run **Publish the interactive demo**.
+在同一终端运行 `python3 02_Source/tracking_tests/check_live_web.py "$out/dist"` 可以测试预览、正面姿势、弱网重试、分阶段启动、资源复用及关闭摄像头。测试使用上文的本地模拟摄像头素材。
+
+将 `01_Player/Live.html`、`01_Player/Live.webp`、[构建脚本](../02_Source/site_capture.py)及网页加载代码一起提交到 `main`，再到 Actions 手动运行 **Publish the interactive demo**。
+
+Open [localhost:8080](http://localhost:8080/) and check both the camera and the layer viewer. The camera starts only after a click. The build serves six same-origin vision assets and keeps the spoken lines. It excludes the dance, music, test recordings and calibration profiles. Commit `01_Player/Live.html` and its matching `01_Player/Live.webp` preview along with the build and loader changes to `main`, then manually run **Publish the interactive demo**.
 
 ## 导出 · Record
 

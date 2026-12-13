@@ -1,0 +1,12 @@
+#live-poster{position:absolute;left:50%;height:100%;width:auto;transform:translateX(-50%);pointer-events:none}
+main[data-loading] .scroll>details,main[data-loading] .group-nav{display:none}
+main[data-loading] .scroll::before{content:'模型就绪后，拖动脸部转头，拖动手套摆姿势。开启摄像头后，请让双肩入镜。';display:block;padding:20px var(--gutter);font-size:14px;line-height:1.8;color:var(--muted)}
+main[data-loading] button,main[data-loading] input{pointer-events:none}
+#live-meter{position:absolute;z-index:6;left:50%;bottom:14px;transform:translateX(-50%);color:#fff;background:#192832e8;box-shadow:0 2px 10px #19283219;padding:9px 16px;border-radius:12px;text-align:center;white-space:nowrap;font:500 13px system-ui;font-variant-numeric:tabular-nums;min-width:174px}
+#live-meter progress{display:block;appearance:none;overflow:hidden;border:none;border-radius:4px;width:100%;height:3px;margin-top:6px;background:#ffffff40}
+#live-meter progress::-webkit-progress-bar{background:transparent}
+#live-meter progress::-webkit-progress-value{background:#83dfcc;border-radius:4px}
+#live-meter progress::-moz-progress-bar{background:#83dfcc}
+#live-meter button{pointer-events:auto;text-decoration:underline;margin-left:10px;color:white}
+#live-meter[hidden],#live-meter progress[hidden],main.clean #live-meter{display:none}
+@media(max-width:555px){#live-meter{font-size:11px;min-width:150px;bottom:6px;padding:6px 10px}}

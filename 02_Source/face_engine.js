@@ -104,8 +104,9 @@ const FaceEngine=(()=>{
               worker=w;stats.delegate=data.delegate;stats.mode='worker';resolve()}
             else if(data.type==='error')fail(new Error(data.message));
           };
-          timer=setTimeout(()=>fail(new Error('worker 初始化超时')),45000);
           const [bundle,loader,wasm,model]=await Promise.all(['mp-bundle','mp-loader','mp-wasm',modelId].map(bytes));
+          // A slow transfer should not restart the detector or the download.
+          timer=setTimeout(()=>fail(new Error('worker 初始化超时')),45000);
           w.postMessage({type:'init',bundle,loader,wasm,model,pose,options:config,fail:force==='failworker'},[bundle,loader,wasm,model]);
         }catch(e){fail(e)}
       });
@@ -287,7 +288,8 @@ const FaceEngine=(()=>{
   // Pages serves immutable same-site files. The offline player embeds them.
   async function inlined(id){
     const node=document.getElementById(id);
-    const response=await fetch(node.dataset.src||'data:application/octet-stream;base64,'+node.textContent.trim());
+    if(node.dataset.src)return window.LiveAssets.read(id);
+    const response=await fetch('data:application/octet-stream;base64,'+node.textContent.trim());
     if(!response.ok)throw Error(id+' 加载失败 ('+response.status+')');
     return response.arrayBuffer();
   }

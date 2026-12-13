@@ -225,7 +225,8 @@ const HandEngine=(()=>{
     async function load(delegate='GPU'){
       const bytes=await Promise.all(['bundle','loader','wasm','hand','pose'].map(async id=>{
         const node=document.getElementById('mp-'+id);
-        const response=await fetch(node.dataset.src||'data:application/octet-stream;base64,'+node.textContent.trim());
+        if(node.dataset.src)return window.LiveAssets.read('mp-'+id);
+        const response=await fetch('data:application/octet-stream;base64,'+node.textContent.trim());
         if(!response.ok)throw Error(id+' 加载失败 ('+response.status+')');
         return response.arrayBuffer();
       }));

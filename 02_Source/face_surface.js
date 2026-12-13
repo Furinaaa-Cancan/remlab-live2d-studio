@@ -35,8 +35,9 @@ const FaceSurface=(()=>{
 
   function bind(layer,anchors){
     const {nx,ny,poses}=layer;
-    const bytes=Uint8Array.from(atob(poses),c=>c.charCodeAt(0));
-    const mesh=new Float32Array(bytes.buffer),stride=nx*ny*2,zero=4*stride;
+    const mesh=typeof poses==='string'
+      ?new Float32Array(Uint8Array.from(atob(poses),c=>c.charCodeAt(0)).buffer):poses;
+    const stride=nx*ny*2,zero=4*stride;
     const left=mesh[zero],top=mesh[zero+1];
     const sx=(nx-1)/(mesh[zero+2*(nx-1)]-left);
     const sy=(ny-1)/(mesh[zero+stride-1]-top);

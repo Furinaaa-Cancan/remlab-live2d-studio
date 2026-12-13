@@ -159,9 +159,11 @@ window.Handcap=(()=>{
     const source=video,task=HandEngine.create();
     engine=task;tracker=HandTracking.create();mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());
     note.textContent='载入双手识别…';
+    window.LiveAssets?.startHand();
     let busy=false,pending=false,last=-1;
     function fail(e){
       if(id!==epoch)return;
+      window.LiveAssets?.failed('hand');
       clear();note.textContent='手捕启动失败，面捕仍可用';console.error(e);
     }
     async function detect(){
@@ -195,6 +197,7 @@ window.Handcap=(()=>{
       const info=await task.load();
       if(id!==epoch)return;
       ready=true;correct.disabled=false;backend=info.delegate;count=0;fps=0;since=performance.now();
+      window.LiveAssets?.ready('hand');
       loop();
     }catch(e){fail(e)}
   }
@@ -204,13 +207,14 @@ window.Handcap=(()=>{
     if(enabled)launch();
   }
   function stop(){
+    window.LiveAssets?.stopHand();
     clear();video=null;note.textContent='已停止';
   }
   toggle.onclick=()=>{
     enabled=!enabled;
     toggle.setAttribute('aria-pressed',String(enabled));
     toggle.textContent=enabled?'手捕开':'手捕关';
-    if(!enabled){clear();note.textContent='已关闭手部跟随'}
+    if(!enabled){window.LiveAssets?.stopHand();clear();note.textContent='已关闭手部跟随'}
     else if(video)launch();
     else note.textContent='请开启摄像头';
   };

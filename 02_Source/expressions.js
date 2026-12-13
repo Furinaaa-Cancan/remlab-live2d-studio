@@ -342,7 +342,7 @@ const Expressions = (() => {
       });
     }
     art.drawImage(closed,0,0);
-    const seam=outline(pixels(art)), left=seam.findIndex(c=>c.visible);
+    const closedInk=pixels(art),seam=outline(closedInk),left=seam.findIndex(c=>c.visible);
     let right=w-1;
     while(right>0&&!seam[right].visible)right--;
     function put(id){
@@ -393,9 +393,27 @@ const Expressions = (() => {
         const alpha=(1-a)*(1-lift(0,.15,k));
         ctx.globalAlpha=alpha;
         const scaleY=.48+.52*smile;
-        ctx.drawImage(closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
-        const y=x=>cy+(seam[x].mid+.5-h*.5)*scaleY;
         const mid=Math.floor(cx);
+        // The painted closed lip is itself a smile. Relax its corners for
+        // the neutral pose and blend back into the painting as a smile starts.
+        const relax=p.restLip?(1-lift(0,.5,smile))*(1-weight)*(1-k):0;
+        const shift=x=>{
+          const edge=x<mid?left:right;
+          const u=clamp((x-mid)/(edge-mid));
+          return relax*(seam[mid].mid-seam[edge].mid)*u*u;
+        };
+        if(relax){
+          for(let x=0;x<w;x++){
+            const dy=shift(x);
+            for(let y=0;y<h;y++){
+              rgba.fill(0);over(rgba,closedInk,w,x,y-dy,1);
+              write(frame.data,(y*w+x)*4,rgba);
+            }
+          }
+          art.putImageData(frame,0,0);
+        }
+        ctx.drawImage(relax?art.canvas:closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
+        const y=x=>cy+(seam[x].mid+shift(x)+.5-h*.5)*scaleY;
         middle(y(mid),seam[mid].half*scaleY,alpha);
         add('left',cx+(left+.5-cx)*sx,y(left),alpha);
         add('right',cx+(right+.5-cx)*sx,y(right),alpha);
@@ -534,6 +552,7 @@ const Expressions = (() => {
           && y===last.y && attention===last.attention && tuning===last.tuning;
         if(same&&!speech&&!last.spoke)return;
         const p=pose(reference,frame,mode,x,y,live);
+        p.restLip=mode==='neutral'||mode==='live';
         p.speech=speech;
         function closure(v){
           if(attention)v=Math.max(v,attention.blink);
