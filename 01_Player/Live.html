@@ -2762,12 +2762,19 @@ const HandDrag=(()=>{
     function move(e){
       const h=owner(e);
       if(!h)return false;
-      const [x,y]=point(e),{px,py}=h;
-      // Integrate fast pointer events in drawing space. Taking a single large
-      // step can switch the elbow branch when crossing the shoulder.
-      const count=Math.min(32,Math.ceil(hypot(x-px,y-py)/5));
-      for(let i=1;i<count;i++)advance(h,px+(x-px)*i/count,py+(y-py)*i/count);
-      if(count)advance(h,x,y);
+      const [x,y]=point(e);
+      // Integrate on a one-unit grid along the drag, independent of event rate.
+      // Draw the fractional tail immediately, then resume at the last full step.
+      if(h.sample)Object.assign(h,h.sample);
+      const {px,py}=h,d=hypot(x-px,y-py);
+      const step=Math.max(1,d/1920); // Bound work for jumps far outside the canvas.
+      const count=Math.floor(d/step);
+      for(let i=1;i<=count;i++){
+        const k=i*step/d;
+        advance(h,px+(x-px)*k,py+(y-py)*k);
+      }
+      h.sample={px:h.px,py:h.py,pose:h.pose,turn:h.turn,angle:h.angle};
+      if(d>count*step+1e-7)advance(h,x,y);
       return true;
     }
     function advance(h,x,y){

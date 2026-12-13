@@ -203,20 +203,61 @@ def _trace(inputs):
     # Keep the two edges of open finger webs near the projected contour.
     # A larger closing radius only applies inside the fist, where tiny
     # enclosed gaps pop in and out as fingers cross in depth.
-    exterior = cv2.morphologyEx((fill > 0).astype("uint8"), cv2.MORPH_CLOSE, disk(1.8))
-    full = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(5.6))
-    cv2.floodFill(exterior, None, (0, 0), 2)
-    full[exterior == 2] = 0
-    full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(1.8))
-    full = (cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.05) > 0.5).astype(
-        "uint8"
-    )
+    def silhouette(radius):
+        exterior = (fill > 0).astype("uint8")
+        if radius:
+            exterior = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(radius))
+        full = cv2.morphologyEx(exterior, cv2.MORPH_CLOSE, disk(5.6))
+        cv2.floodFill(exterior, None, (0, 0), 2)
+        full[exterior == 2] = 0
+        full = cv2.morphologyEx(full, cv2.MORPH_OPEN, disk(1.8))
+        blurred = cv2.GaussianBlur(full.astype("float32"), (0, 0), sc * 1.05)
+        return (blurred > 0.5).astype("uint8")
+
+    # Compare enclosed gaps with the outside of the original depth mask.
+    # Keep genuine finger contacts and reject gaps too narrow for the ink.
+    def background(mask):
+        flood = (mask > 0).astype("uint8")
+        cv2.floodFill(flood, None, (0, 0), 2)
+        return flood
+
+    threshold = 50 * sc**2  # Area in local glove units, scaled to pixels.
+
+    def fits_ink(paths, outside):
+        # Simplification and 1/16-unit quantization change narrow web widths.
+        # Test the exported polygons at 2x, not the pre-trace mask.
+        polygons = [
+            np.rint((p[1:].reshape(-1, 2) / 16 - origin) * (2 * sc)).astype(np.int32)
+            for p in paths
+        ]
+        raster = np.zeros((2 * height, 2 * width), np.uint8)
+        cv2.fillPoly(raster, polygons, 1)
+        distance = cv2.distanceTransform(1 - raster, cv2.DIST_L2, 5)
+        # gloves.js stroke half-width, plus a second check with 10% margin.
+        radius = 2 * sc * 1.01 / np.sqrt(screen_scale)
+        for r in (radius, 1.1 * radius):
+            enclosed = background(distance <= r)[::2, ::2] == 0
+            if np.count_nonzero(enclosed & outside) >= threshold:
+                return False
+        return True
+
+    body = None
+    full = silhouette(1.8)
+    holes = background(full) == 0
+    if holes.any():
+        outside = background(fill) == 2
+        if np.count_nonzero(holes & outside) >= threshold:
+            candidate = silhouette(0)
+            paths = _paths(candidate, origin, sc, 0.4, 8)
+            if paths and fits_ink(paths, outside):
+                full = candidate
+                body = paths
     # Replace hairline gaps inside a fist by a crease, leaving V/open fingers apart.
     occlusion[fill == 0] = 255
     occlusion[cv2.erode(full, disk(1.7)) == 0] = 0
     occlusion[cv2.dilate(trim, kernel) > 0] = 0
     shapes = [
-        _paths(full, origin, sc, 0.4, 8),
+        body if body is not None else _paths(full, origin, sc, 0.4, 8),
         _paths(trim, origin, sc, 0.44, 13),
         _paths(occlusion, origin, sc, 0.92, 11, strokes=True),
     ]
