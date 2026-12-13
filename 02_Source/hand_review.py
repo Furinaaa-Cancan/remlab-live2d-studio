@@ -9,7 +9,7 @@ import numpy as np
 
 import dance
 import glove_pack
-import hand_model
+import hand_direct
 import hand_select
 from hand_quality import paths
 
@@ -50,7 +50,7 @@ def sheet(target, rows, labels):
         raise OSError(target)
 
 
-def review(folder, library=None, force=False):
+def review(folder, renderer=None, force=False):
     folder.mkdir(parents=True, exist_ok=True)
     with np.load(dance.DATA / "关节.npz") as joints:
         ref = dict(joints)
@@ -58,13 +58,13 @@ def review(folder, library=None, force=False):
     _, arms = dance.retarget(ref, dance.torso_motion(ref)[0])
     source = dance.DATA / "手套.npz"
     flat = hand_select.evaluate(source, hand, ref["elbow"], arms)
-    chosen = hand_select.evaluate(source, hand, ref["elbow"], arms, None, library)
+    chosen = hand_select.evaluate(source, hand, ref["elbow"], arms, None, renderer)
     clips = chosen.report["clips"]
-    if force and library is not None:
+    if force and renderer is not None:
         forced = {k: "model" for k, c in clips.items() if c["name"] == "model-run"
-                  and c["selected"] != "model" and c["reason"] != "no-valid-view"}
+                  and c["selected"] != "model" and c["reason"] != "2d-clip"}
         chosen = hand_select.evaluate(source, hand, ref["elbow"], arms,
-                                      dict(signature=chosen.report["signature"], choices=forced), library)
+                                      dict(signature=chosen.report["signature"], choices=forced), renderer)
         clips = chosen.report["clips"]
     original = hand_select.Selection(np.tile(np.eye(3), (len(hand), 2, 1, 1)), [False] * 2, {})
     frames = sorted({i for c in clips.values() for i in range(c["first"], c["last"] + 1)})
@@ -105,10 +105,7 @@ if __name__ == "__main__":
     parser.add_argument("--force-model", action="store_true",
                         help="diagnostic: also show runs the gates rejected")
     args = parser.parse_args()
-    lib = None
+    renderer = None
     if args.hand_model:
-        with np.load(dance.DATA / "关节.npz") as joints:
-            ref = dict(joints)
-        k = float(np.median(dance.retarget(ref, dance.torso_motion(ref)[0])[1][..., 4]))
-        lib = hand_model.build(args.hand_model, args.blender_python, k, dance.here.parent / ".hand-cache")
-    review(args.out, lib, args.force_model)
+        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, dance.here.parent / ".hand-cache")
+    review(args.out, renderer, args.force_model)
