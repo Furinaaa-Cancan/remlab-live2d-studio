@@ -10,6 +10,8 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 import arm_parts
 import build
 import glove_pack
+import glove_turn
+import hand_select
 import spoken
 import motion as m
 from transfer import Rig, Pose
@@ -228,7 +230,7 @@ def layers():
     return [build.layer(*item) for item in result]
 
 
-def package():
+def package(*, decisions=None, report=None, base=None, renderer=None):
     with np.load(DATA / "关节.npz") as joints:
         ref = dict(joints)
     frame, spine, roll, turn = torso_motion(ref)
@@ -237,6 +239,27 @@ def package():
     # parent rotation here so a lean does not rotate the face twice.
     pose[:, 2] -= 0.82 * roll
     assert len(pose) == 635 and np.isfinite(arms).all()
+    if base is not None and (base["root"] != frame.round(8).tolist()
+                             or base["arms"] != arms.round(4).tolist()):
+        raise ValueError("Hand-only rebuild needs identical body and wrist tracks")
+    # Keep the packed palm bearing aligned with the rotated glove.
+    hand = ref["hand"]
+    path = DATA / "手套.npz"
+    selection = hand_select.evaluate(
+        path, hand, ref["elbow"], arms,
+        json.loads(decisions.read_text(encoding="utf-8")) if decisions else None,
+        renderer,
+    )
+    palms = glove_turn.palm_offsets(hand, selection.turns)
+    gloves = glove_pack.pack(path, arms, selection=selection, hand=hand)
+    if report is not None:
+        report.parent.mkdir(exist_ok=True, parents=True)
+        report.write_text(json.dumps(selection.report, indent=2) + "\n", encoding="utf-8")
+    angles = np.arctan2(palms[..., 1], palms[..., 0]).round(5).tolist()
+    if base is not None:
+        # A platform-dependent audio decoder must not alter the lip tracks
+        # while reviewing hands. Keep every other model field byte-equivalent.
+        return dict(base, palmAngles=angles, gloves=gloves)
     expr = {
         name: ref[name].astype(float).round(5).tolist()
         for name in "blink pout mouth smile laugh wow brow_up brow_worry cheek lidup u".split()
@@ -250,9 +273,8 @@ def package():
         for part in m.meta
         if 36 <= int(part["num"]) <= 53 or 58 <= int(part["num"]) <= 62
     }
-    palms = ref["hand"][:, :, 9, :2] - ref["hand"][:, :, 0, :2]
     return dict(
-        palmAngles=np.arctan2(palms[..., 1], palms[..., 0]).round(5).tolist(),
+        palmAngles=angles,
         layers=layers(),
         poses=pose.round(6).tolist(),
         root=frame.round(8).tolist(),
@@ -261,7 +283,7 @@ def package():
         arms=arms.round(4).tolist(),
         anchors=[arm_parts.ANCHORS[k] for k in ("R", "L")],
         reference=expr,
-        gloves=glove_pack.pack(DATA / "手套.npz", arms),
+        gloves=gloves,
         lines=spoken.pack(m.ASSETS / "Voice"),
         sound="data:audio/mp4;base64," + base64.b64encode(SOUND.read_bytes()).decode(),
     )
@@ -299,4 +321,29 @@ def write(model, target=TARGET):
 
 
 if __name__ == "__main__":
-    write(package())
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--hands-only", action="store_true", help="reuse the current non-hand tracks")
+    parser.add_argument("--hand-report", type=Path, help="write offline per-clip diagnostics")
+    parser.add_argument("--hand-decisions", type=Path, help="reviewed signature and choices JSON")
+    parser.add_argument("--hand-model", type=Path, help="rigged hand .blend for per-frame 3D fists (needs --blender-python)")
+    parser.add_argument("--hand-toon", action="store_true", help="keep direct LibHand color on selected elbow and fist clips")
+    parser.add_argument("--blender-python", type=Path, help="Python with bpy 4.5, used offline to render the fists")
+    args = parser.parse_args()
+    if args.hand_toon and not args.hand_model:
+        parser.error("--hand-toon requires --hand-model")
+    if args.hand_model and not args.blender_python:
+        parser.error("--hand-model requires --blender-python")
+    base = None
+    if args.hands_only:
+        from compare_hands import model
+
+        base = model(TARGET.read_text(encoding="utf-8"))
+    renderer = None
+    if args.hand_model:
+        import hand_direct
+
+        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, here.parent / ".hand-cache",
+                                        toon=args.hand_toon)
+    write(package(decisions=args.hand_decisions, report=args.hand_report, base=base, renderer=renderer))

@@ -60,15 +60,16 @@ python3 -m playwright install chromium
 python3 02_Source/verify_interaction.py
 python3 02_Source/verify_dance.py
 python3 02_Source/verify_hands.py
+python3 02_Source/verify_hands.py --trace
 ```
 
 交互测试用 Chromium 检查两个页面的鼠标和模拟触摸。双臂检查遍历 635 帧，分别检测左右臂从肩到手的连通性。手机模拟不能覆盖真实设备的浏览器差异。
 
 The interaction checks use Chromium with mouse and emulated touch on both pages. The arm check inspects shoulder-to-hand continuity on both sides for all 635 frames. Phone emulation cannot cover every device or browser.
 
-`verify_hands.py` 用当前源码重新描边，检查指缝、真实接触、袖口遮罩和 288 条拖动路径。运行 `python3 02_Source/compare_hands.py` 可生成一个无声的临时对比页。左侧用 `Motion.html` 已打包的手套，右侧用当前打包器重新生成的轮廓。点击改动帧按钮定位到对应手部，方向键逐帧查看。两个命令都保留原播放器文件。
+`verify_hands.py` 检查已打包的彩色手套、指缝、点击和 288 条拖动路径。加 `--trace` 可检查当前源码重新生成的矢量轮廓。运行 `python3 02_Source/compare_hands.py` 可生成 PR 的[历史版本对比页](HandFix.md)。运行 `python3 02_Source/compare_hands.py --trace` 可生成无声的临时对比页，查看已打包的手套和新描边的差异。两个命令都保留原播放器文件。
 
-`verify_hands.py` checks finger gaps, contacts, cuff masks and 288 drag paths. Run `python3 02_Source/compare_hands.py` for a silent local comparison of the gloves packed in `Motion.html` and the current vector tracer. Select a changed frame or step with the arrow keys. Both commands leave the players untouched.
+`verify_hands.py` tests the packed color gloves, gaps, picking and 288 drag paths. Use `--trace` to test freshly traced vectors. Run `python3 02_Source/compare_hands.py` for a [revision comparison](HandFix.md) or add `--trace` for a silent preview of the new outlines.
 
 ### 离线手势审核 · Offline pose review
 

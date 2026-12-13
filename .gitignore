@@ -8,5 +8,6 @@ __pycache__/
 .env
 .env.*
 *.log
+/01_Player/HandCompare.html
 /.hand-review/
 /.hand-cache/

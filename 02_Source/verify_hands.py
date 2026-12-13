@@ -1,5 +1,6 @@
 """Exercise the shipped IK solver, real pointer events, and inked glove masks."""
 
+import argparse
 from base64 import b64decode
 from math import dist
 from pathlib import Path
@@ -9,7 +10,7 @@ import cv2
 import numpy as np
 from playwright.sync_api import sync_playwright
 
-from compare_hands import comparison, studio
+from compare_hands import ROOT, comparison, studio
 
 
 def instrument(target, text):
@@ -30,7 +31,7 @@ def instrument(target, text):
     target.write_text(text, encoding="utf-8")
 
 
-def check_gaps(page):
+def check_gaps(page, *, tracked):
     # Hand/frame pairs use the package order and zero-based frame numbers.
     for side, frame in [
         (0, 151),
@@ -59,9 +60,29 @@ def check_gaps(page):
         body = (pixels[:, :, 3] >= 128).astype("uint8")
         cv2.floodFill(body, None, (0, 0), 2)
         area = np.count_nonzero(body == 0) / scale**2
-        # In the unrotated track only the R91 thumb contact encloses a hole.
-        assert (area >= 50) == ((side, frame) == (0, 91)), (side, frame, area)
+        # Both versions have the R91 thumb contact. Only the rotated elbow
+        # closes R151 and opens it on the following frame.
+        contact = side == 0 and (frame == 91 or (not tracked and frame == 151))
+        assert (area >= 50) == contact, (side, frame, area)
         print(f"{'RL'[side]}{frame} enclosed area {area:.2f}")
+
+
+def check_direct_color(page):
+    # Inspect the final clipped texture. Vector ink lacks the normal-based shadow.
+    for side, n in [(0, 419), (1, 419), (1, 153)]:
+        count = page.evaluate("""([side,n])=>{
+            if(!rig.model.gloves[side].renders?.[n])return null;
+            Sand.pose(n);
+            const c=rig.textures[side];
+            const rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let count=0;
+            for(let i=0;i<rgba.length;i+=4)
+                if(rgba[i]===233&&rgba[i+1]===220&&rgba[i+2]===234&&rgba[i+3]===255)count++;
+            return count;
+        }""", [side, n])
+        if count is not None:
+            assert count > 50, (side, n, count)
+            print(f"{'RL'[side]}{n} direct shadow: {count} pixels")
 
 
 def check_pointer(page):
@@ -154,7 +175,8 @@ def check_comparison(page, target, text, before, after):
     for side, samples in enumerate(
         ([74, 75, 165, 195, 375, 575, 576], [20, 21, 221, 252, 383, 428, 429, 430])
     ):
-        assert before[side]["cuff"] == after[side]["cuff"]
+        if not before[side].get("renders"):
+            assert before[side]["cuff"] == after[side]["cuff"]
         page.locator(f'[data-view="{side}"]').click()
         for n in samples:
             count = canvas.evaluate(
@@ -198,6 +220,9 @@ def check_comparison(page, target, text, before, after):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trace", action="store_true", help="Test the unrotated vector trace instead of packed color")
+    args = parser.parse_args()
     with (
         TemporaryDirectory() as tmp,
         sync_playwright() as pw,
@@ -206,7 +231,10 @@ if __name__ == "__main__":
         ) as browser,
     ):
         target = Path(tmp) / "hands.html"
-        text, before, after = studio()
+        if args.trace:
+            text, before, after = studio()
+        else:
+            text = (ROOT / "01_Player/index.html").read_text(encoding="utf-8")
         instrument(target, text)
         page = browser.new_page(
             viewport={"width": 1440, "height": 900},
@@ -220,8 +248,11 @@ if __name__ == "__main__":
         page.evaluate("Sand.play(false);Sand.close(false)")
         # Exercise input routing without spending a render frame per move.
         page.evaluate("window.requestAnimationFrame=()=>0")
-        check_gaps(page)
+        check_gaps(page, tracked=args.trace)
+        if not args.trace:
+            check_direct_color(page)
         check_pointer(page)
         check_paths(page)
-        check_comparison(page, Path(tmp) / "comparison.html", text, before, after)
+        if args.trace:
+            check_comparison(page, Path(tmp) / "comparison.html", text, before, after)
         assert not errors, errors

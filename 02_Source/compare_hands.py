@@ -1,8 +1,10 @@
-"""Build a silent, local A/B player for the bundled and freshly traced hand paths."""
+"""Compare a packed player with a Git revision or preview newly traced hand paths."""
 
 import argparse
 import base64
 import json
+import subprocess
+from html import escape
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
@@ -13,6 +15,16 @@ import glove_pack
 import portal
 
 HERE = Path(__file__).resolve().parent
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STUDIO = "01_Player/index.html"
+BASE = "f870d69"
+
+
+def model(page):
+    start = page.index('{"palmAngles":')
+    return json.JSONDecoder().raw_decode(page[start:])[0]
 
 
 def studio(*, poses=False, decisions=None):
@@ -58,6 +70,11 @@ def cels(pack):
 def differences(old, new):
     changed = {}
     for side, (before, after) in enumerate(zip(old, new, strict=True)):
+        left, right = before.get("renders", {}), after.get("renders", {})
+        for frame in left.keys() | right.keys():
+            if left.get(frame) != right.get(frame):
+                n = int(frame)
+                changed[n] = changed.get(n, 0) | (1 << side)
         for key in (None, "cuff"):
             a, b = (cels(p[key] if key else p) for p in (before, after))
             for n, (x, y) in enumerate(zip(a, b, strict=True)):
@@ -82,7 +99,7 @@ def centres(pack):
     return result
 
 
-def comparison(page, old, new):
+def comparison(page, old, new, *, label=None):
     changes = differences(old, new)
     data = json.dumps(
         dict(gloves=old, changes=changes, centres=list(map(centres, old))),
@@ -98,6 +115,14 @@ def comparison(page, old, new):
         page = page.replace(marker, text)
 
     extra = (HERE / "hand_compare.html").read_text(encoding="utf-8")
+    if label is not None:
+        extra = extra.replace("优化前", escape(label)).replace("手部优化后", "手部修复后")
+    else:
+        extra = extra.replace("优化前", "已打包").replace("手部优化后", "重新描边")
+        extra += "<style>#b-voice,#b-audio{display:none}</style>"
+    if 132 not in changes and 419 in changes:
+        start = "jump(132)" if "ready=true;jump(132)" in page else "jump(Math.min(132,frames-1))"
+        replace("ready=true;" + start, "ready=true;jump(419)")
     replace("</title>", " · 手部对比</title>")
     replace("</body>", extra + "\n</body>")
     helper = (HERE / "hand_compare.js").read_text(encoding="utf-8")
@@ -107,11 +132,11 @@ def comparison(page, old, new):
     )
     replace(
         "hands=Gloves.create(gl,model.gloves);",
-        "hands=Gloves.create(gl,model.gloves);beforeHands=Gloves.create(gl,comparison.gloves);",
+        "hands=Gloves.create(gl,model.gloves);beforeHands=Gloves.create(gl,comparison.gloves);await beforeHands.ready;",
     )
     replace(
-        "HandDrag.create({canvas,model,hit:hands.hit,liveHit:liveGloves?.hit})",
-        "HandDrag.create({canvas:{getBoundingClientRect:paneRect},model,hit:hands.hit,liveHit:liveGloves?.hit})",
+        "HandDrag.create({canvas,model,hit:hands.hit",
+        "HandDrag.create({canvas:{getBoundingClientRect:paneRect},model,hit:hands.hit",
     )
     replace(
         "const r=canvas.getBoundingClientRect(),m=model.root[index];",
@@ -136,8 +161,8 @@ def comparison(page, old, new):
     # Sample animation, springs, face and drag exactly once. Only the
     # layer pass repeats; each pass binds its own glove paths and cuff masks.
     replace(
-        " function limb(s,upper,cloth=true,glove=false){",
-        " function scene(hands){\n function limb(s,upper,cloth=true,glove=false){",
+        " function limb(s,upper",
+        " function scene(hands){\n function limb(s,upper",
     )
     replace(
         "}\nfunction label(n){",
@@ -154,11 +179,26 @@ function label(n){""",
     return page, changes
 
 
+def build(base=BASE, label="Cancan 原版", target=None):
+    original = subprocess.check_output(
+        ["git", "show", f"{base}:{STUDIO}"], cwd=ROOT
+    ).decode("utf-8")
+    page = (ROOT / STUDIO).read_text(encoding="utf-8")
+    old, new = model(original), model(page)
+    if old["arms"] != new["arms"] or old["root"] != new["root"]:
+        raise ValueError("A/B requires the same wrist tracks and scene transforms")
+    page, changes = comparison(page, old["gloves"], new["gloves"], label=f"{label} · {base}")
+    target = Path(target) if target else ROOT / "01_Player" / "HandCompare.html"
+    target.write_text(page, encoding="utf-8")
+    return target, sorted(changes)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--out", type=Path, help="New HTML file (default: a temporary file)"
-    )
+    parser.add_argument("--base", default=BASE, help="Git revision for the packed comparison")
+    parser.add_argument("--label", default="Cancan 原版", help="Baseline pane label")
+    parser.add_argument("--trace", action="store_true", help="Compare a fresh vector trace without audio")
+    parser.add_argument("--out", type=Path, help="Output HTML (default: HandCompare.html or a temporary trace)")
     parser.add_argument(
         "--poses",
         action="store_true",
@@ -170,6 +210,10 @@ if __name__ == "__main__":
         help="Apply a signed 2D review from hand_review.py",
     )
     args = parser.parse_args()
+    if not (args.trace or args.poses or args.hand_decisions):
+        target, changed = build(args.base, args.label, args.out)
+        print(target, "changed frames:", changed)
+        raise SystemExit(0)
     decisions = (
         json.loads(args.hand_decisions.read_text(encoding="utf-8"))
         if args.hand_decisions

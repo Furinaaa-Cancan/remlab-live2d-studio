@@ -85,7 +85,7 @@ def review(folder, renderer=None, force=False):
                 for inputs, _ in glove_pack.surfaces(source, arms, frames, plan, hand)]
 
     before, after = surfaces(original), surfaces(flat)
-    columns = ("A  original 2D", "B  2D fixes", "C  selected")
+    columns = ("A  original 2D", "B  2D fixes", "C  shipped")
     highlights = []
     for key, clip in clips.items():
         s = "RL".index(key.split(":")[-2])

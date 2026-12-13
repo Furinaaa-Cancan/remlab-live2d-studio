@@ -2,6 +2,7 @@
 
 from playwright.sync_api import sync_playwright
 from dance import DATA, TARGET, retarget, torso_motion
+import glove_turn
 import numpy as np
 
 TEST = """
@@ -65,12 +66,15 @@ if __name__ == "__main__":
             page.wait_for_function("ready===true")
             ref = np.load(DATA / "关节.npz")
             _, arms = retarget(ref, torso_motion(ref)[0])
-            # Midway between wrist and middle knuckle, inside the glove.
+            # Sample the same 65% wrist-to-knuckle point after wrist rotation.
             hands = ref["hand"]
-            palms = (
-                arms[:, :, 2:4]
-                + (hands[:, :, 9, :2] - hands[:, :, 0, :2]) * arms[:, :, 4:5] * 0.65
+            offsets = glove_turn.palm_offsets(hands, glove_turn.correction(hands))
+            np.testing.assert_allclose(
+                page.evaluate("model.palmAngles"),
+                np.arctan2(offsets[..., 1], offsets[..., 0]),
+                atol=6e-6,
             )
+            palms = arms[:, :, 2:4] + offsets * arms[:, :, 4:5] * 0.65
             result = page.evaluate(TEST, palms.tolist())
             print(result)
             assert result["iteration"] == 1270 and result["misses"] == 0
