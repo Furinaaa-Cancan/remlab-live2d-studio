@@ -1,5 +1,4 @@
-// The only hand assets in the viewer are planar paths: silhouette, trim,
-// and finger overlaps. Drawing, hit testing and animation share each cel.
+// Optional LibHand color layers share the vector cel's wrist, cuff and hit paths.
 const Gloves=(()=>{
   function decode(pack,maskOnly=false){
     const raw=atob(pack.xy), bytes=new Uint8Array(raw.length);
@@ -89,6 +88,7 @@ const Gloves=(()=>{
     return lip;
   }
   function create(gl,data){
+    const pending=[];
     const program=gl.createProgram();
     for(const [type,text] of [[gl.VERTEX_SHADER,`#version 300 es
       uniform mat3 root;
@@ -122,19 +122,36 @@ const Gloves=(()=>{
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
       const read=decode(pack),mask=decode(pack.cuff,true);
-      let cel=null,last=-1,joint,lip,lastBone,lastTurn;
+      const renders=new Map();
+      for(const [frame,{png,rect}] of Object.entries(pack.renders||{})){
+        const image=new Image();
+        image.src='data:image/png;base64,'+png;
+        // A failed optional layer must not block playback; its matching paths remain usable.
+        pending.push(image.decode().then(()=>renders.set(+frame,{image,rect}),
+          ()=>console.warn('手套彩色层解码失败，使用轮廓',side,frame)));
+      }
+      let cel=null,shown=null,last=-1,joint,lip,lastBone,lastTurn;
       function paint(n,k,bone,turn){
         gl.bindTexture(target,texture);
-        if(n===last&&turn===lastTurn&&bone.every((v,i)=>v===lastBone[i]))return cel;
+        if(n===last&&turn===lastTurn&&bone.every((v,i)=>v===lastBone[i]))return shown;
         if(n!==last){cel=read(n);joint=mask(n)}
         lastBone=bone;lastTurn=turn;
         lip=frontLip(side,bone,k,turn);
+        const render=renders.get(n);
+        // The seated wrist reaches into the sleeve, past the traced silhouette.
+        const box=render?{
+          x0:Math.min(cel.x0,render.rect[0]), y0:Math.min(cel.y0,render.rect[1]),
+          x1:Math.max(cel.x1,render.rect[0]+render.rect[2]),
+          y1:Math.max(cel.y1,render.rect[1]+render.rect[3]),
+          body:cel.body, gold:cel.gold, lines:cel.lines,
+        }:cel;
         const res=2.6*k;
-        canvas.width=Math.ceil((cel.x1-cel.x0)*res);
-        canvas.height=Math.ceil((cel.y1-cel.y0)*res);
-        ctx.setTransform(canvas.width/(cel.x1-cel.x0),0,0,canvas.height/(cel.y1-cel.y0),0,0);
-        ctx.translate(-cel.x0,-cel.y0);
-        ink(ctx,cel,k);
+        canvas.width=Math.ceil((box.x1-box.x0)*res);
+        canvas.height=Math.ceil((box.y1-box.y0)*res);
+        ctx.setTransform(canvas.width/(box.x1-box.x0),0,0,canvas.height/(box.y1-box.y0),0,0);
+        ctx.translate(-box.x0,-box.y0);
+        if(render)ctx.drawImage(render.image,...render.rect);
+        else ink(ctx,cel,k);
         ctx.save();ctx.clip(joint,'evenodd');
         ctx.globalCompositeOperation='source-atop';
         ctx.strokeStyle='rgba(132,83,103,.22)';ctx.lineWidth=5/k;ctx.stroke(lip);
@@ -144,7 +161,7 @@ const Gloves=(()=>{
         ctx.resetTransform();
         gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,canvas);
         gl.generateMipmap(target);last=n;
-        return cel;
+        return shown=box;
       }
       function hit(n,x,y,pad){
         const b=n===last?cel:read(n);
@@ -165,7 +182,7 @@ const Gloves=(()=>{
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       gl.bindVertexArray(last);gl.useProgram(prev);
     }
-    return {draw,hit:(s,n,x,y,pad=0)=>hands[s].hit(n,x,y,pad)};
+    return {ready:Promise.all(pending),draw,hit:(s,n,x,y,pad=0)=>hands[s].hit(n,x,y,pad)};
   }
   return {create};
 })();

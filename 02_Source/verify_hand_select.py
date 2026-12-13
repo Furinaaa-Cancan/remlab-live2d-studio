@@ -1,10 +1,12 @@
 """Offline selection checks. With --hand-model, also checks the per-frame 3D fist path."""
 
 import argparse
+from base64 import b64decode
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
+import cv2
 import numpy as np
 
 from compare_hands import cels, model
@@ -13,6 +15,7 @@ import glove_pack
 import glove_turn
 import hand_direct
 import hand_pose_library as poses
+import hand_toon
 import hand_select
 from hand_quality import paths
 
@@ -38,7 +41,7 @@ def check(renderer):
     assert hand_select.recommend(poses.FIST, "fist", {"peak": 4}, {"peak": 12})[0] == "original"
     np.testing.assert_array_equal(auto.turns, glove_turn.correction(hand))
     np.testing.assert_array_equal(auto.turns[319, 0], np.eye(3))
-    assert not auto.models
+    assert not auto.models and not auto.renders
     for n, name in [(132, "v"), (419, "fist"), (495, "open")]:
         for ratio in poses.extension(glove_turn._camera(hand[n])):
             assert poses.classify(ratio) == name
@@ -72,7 +75,7 @@ def check(renderer):
     assert packed[1] == restored[1]
     assert [n for n, a, b in zip(indexes, cels(packed[0]), cels(restored[0])) if a != b] == [419]
     if renderer is None:
-        # Frames outside every closed-fist run must equal the shipped player.
+        # Only the reviewed L elbow can replace these otherwise 2D samples.
         current = model(dance.TARGET.read_text(encoding="utf-8"))
         for side, part in enumerate(packed):
             for k in (None, "cuff"):
@@ -80,6 +83,9 @@ def check(renderer):
                 frames = cels(full[k] if k else full)
                 for i, n in enumerate(indexes):
                     if n in (319, 153, 132, 195):
+                        if str(n) in full.get("renders", {}):
+                            assert (side, n) == (1, 153)
+                            continue
                         assert frames[n] == cels(part[k] if k else part)[i], (side, n)
         print("2D selection, unknown take, stale data, single-hand rollback and player samples OK")
         return
@@ -136,6 +142,44 @@ def check(renderer):
         for i, n in enumerate(MODEL_SAMPLES):
             assert (a[i] != b[i]) == ((s, n) in chosen.models), (s, n)
     print("3D fists: gates, rollback, reproducibility and packed cels OK")
+
+    toon = hand_direct.Renderer(renderer.model, renderer.python, renderer.cache, toon=True)
+    mixed = plan(renderer=toon)
+    held = {(s, n) for s, spans in hand_toon.HOLDS.items() for a, b in spans for n in range(a, b + 1)}
+    segments = {k: v for k, v in mixed.report["clips"].items() if k.startswith("toon:")}
+    expected = {("RL".index(k.split(":")[1]), n) for k, v in segments.items()
+                if v["selected"] == "toon" for n in range(v["first"], v["last"] + 1)}
+    assert mixed.renders.keys() == expected and expected <= mixed.models.keys()
+    assert not expected & held and (0, 419) in expected and (1, 153) in expected
+    assert (0, 153) not in expected and (1, 132) not in expected and (1, 319) in expected
+    # Frames whose hand leaves the render frame stay 2D and are reported as refused.
+    assert all(v["residual"]["max"] <= 0.5 for v in segments.values() if v["selected"] == "toon")
+    assert not chosen.renders and mixed.report["signature"] != chosen.report["signature"]
+    np.testing.assert_array_equal(mixed.turns, chosen.turns)
+    for key, layer in mixed.renders.items():
+        png = np.frombuffer(b64decode(layer["png"], validate=True), np.uint8)
+        image = cv2.imdecode(png, cv2.IMREAD_UNCHANGED)
+        x, y, w, h = layer["rect"]
+        assert image.shape[2] == 4 and np.any(image[..., 3]) and not image[0, 0, 3]
+        np.testing.assert_allclose([w, h], np.array(image.shape[1::-1]) / hand_direct.SCALE)
+        body = np.concatenate(list(paths(mixed.models[key][0]))[0])
+        assert np.all(body.min(0) >= [x, y]) and np.all(body.max(0) <= [x + w, y + h])
+    for s, part in enumerate(pack(mixed)):
+        assert part["renders"] == {i: mixed.renders[s, n] for i, n in enumerate(indexes)
+                                    if (s, n) in expected}
+    # Rolling back the whole left-hand run must remove exactly that hand's colour layers.
+    # Roll back the left-hand segment that holds the elbow key (153); the run key depends on the gaps.
+    key = next(k for k, v in segments.items() if k.startswith("toon:L:")
+               and v["first"] <= 153 <= v["last"] and v["selected"] == "toon")
+    first, last = segments[key]["first"], segments[key]["last"]
+    decisions = dict(signature=mixed.report["signature"], choices={key: "base"})
+    restored = plan(decisions, renderer=toon)
+    assert restored.renders.keys() == expected - {(1, n) for n in range(first, last + 1)}
+    assert (1, 153) not in restored.renders and (0, 419) in restored.renders
+    assert restored.renders[0, 419] == mixed.renders[0, 419]
+    with np.testing.assert_raises(ValueError):
+        plan(decisions, renderer=renderer)
+    print("Direct color: holds, PNG registration, sliced pack and rollback OK")
 
 
 MODEL_SAMPLES = [380, 395, 419, 440, 480, 600, 319, 153]

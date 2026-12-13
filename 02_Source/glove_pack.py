@@ -372,9 +372,12 @@ def pack(path, arms, frames=None, *, selection=None, hand=None):
             masks = list(
                 pool.map(_socket, [(p, tri, region, k) for p, tri, _, k in inputs])
             )
+        renders = {}
         for i, n in enumerate(indexes):
             if (s, n) in selection.models:
                 cels[i], masks[i] = selection.models[s, n]
+            if (s, n) in selection.renders:
+                renders[i] = selection.renders[s, n]
         seams = np.cumsum([0] + [len(c) for c in masks])
         offsets = np.cumsum([0] + [len(c) for c in cels])
         hands.append(dict(
@@ -382,4 +385,6 @@ def pack(path, arms, frames=None, *, selection=None, hand=None):
             xy=_encode(np.concatenate(cels), "<i2"),
             cuff=dict(starts=seams.tolist(), xy=_encode(np.concatenate(masks), "<i2")),
         ))
+        if renders:
+            hands[-1].update(renders=renders, credit=selection.report["credit"])
     return hands

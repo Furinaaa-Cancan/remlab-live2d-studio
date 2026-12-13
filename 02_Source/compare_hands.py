@@ -27,6 +27,11 @@ def cels(pack):
 def differences(old, new):
     changed = {}
     for side, (before, after) in enumerate(zip(old, new, strict=True)):
+        left, right = before.get("renders", {}), after.get("renders", {})
+        for frame in left.keys() | right.keys():
+            if left.get(frame) != right.get(frame):
+                n = int(frame)
+                changed[n] = changed.get(n, 0) | (1 << side)
         for key in (None, "cuff"):
             a, b = (cels(p[key] if key else p) for p in (before, after))
             for n, (x, y) in enumerate(zip(a, b, strict=True)):
@@ -75,12 +80,15 @@ def build(base=BASE, label="Cancan 原版", target=None):
 
     extra = Path(__file__).with_name("hand_compare.html").read_text(encoding="utf-8")
     extra = extra.replace("优化前", f"{label} · {base}").replace("手部优化后", "手部修复后")
+    if 132 not in changes and 419 in changes:
+        # When comparing two builds with the same V sign, open on the changed fists.
+        replace("ready=true;jump(132);", "ready=true;jump(419);")
     replace("</title>", " · 手部对比</title>")
     replace("</body>", extra + "\n</body>")
     helper = Path(__file__).with_name("hand_compare.js").read_text(encoding="utf-8")
     replace("const started=init();", f"const comparison={data};\n{helper}\nconst started=init();")
     replace("hands=Gloves.create(gl,model.gloves);",
-            "hands=Gloves.create(gl,model.gloves);beforeHands=Gloves.create(gl,comparison.gloves);")
+            "hands=Gloves.create(gl,model.gloves);beforeHands=Gloves.create(gl,comparison.gloves);await beforeHands.ready;")
     replace("HandDrag.create({canvas,model,hit:hands.hit})",
             "HandDrag.create({canvas:{getBoundingClientRect:paneRect},model,hit:hands.hit})")
     replace("const r=canvas.getBoundingClientRect(),m=model.root[index];",

@@ -525,6 +525,7 @@ async function init(){
  for(const l of layers)byName.set(l.name,l);
  face=await Expressions.create(gl,model.layers,model.reference);
  hands=Gloves.create(gl,model.gloves);
+ await hands.ready;
  armDrag=HandDrag.create({canvas,model,hit:hands.hit});
  audio.loop=true;
  if(stage)sizeStage();else ui();

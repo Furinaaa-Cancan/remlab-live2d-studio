@@ -108,23 +108,31 @@ def reprojection(joints, target):
 
 
 class Renderer:
-    def __init__(self, model, python, cache=None, credit=CREDIT):
+    def __init__(self, model, python, cache=None, credit=CREDIT, *, toon=False):
         self.model, self.python, self.credit = Path(model), Path(python), credit
         self.cache = None if cache is None else Path(cache)
         self.token = digest(model)
+        self.toon = toon
 
     def _path(self, job, k):
         text = json.dumps([self.token, job, round(float(k), 6)], sort_keys=True)
         return self.cache / f"direct-{self.token[:16]}" / (sha256(text.encode()).hexdigest() + ".npz")
 
-    def render(self, jobs, scales):
-        """jobs: [(key, params)]. scales: matching glove scale per job. -> {key: result}."""
-        results, missing = {}, []
+    def render(self, jobs, scales, *, strict=True):
+        """jobs: [(key, params)]. scales: matching glove scale per job. -> {key: result}.
+
+        A hand that leaves the render frame is refused. strict=False leaves it out of the
+        result instead of failing the batch; either way the refusal is cached."""
+        results, missing, refused = {}, [], []
         for (key, job), k in zip(jobs, scales, strict=True):
             store = None if self.cache is None else self._path(job, k)
             if store is not None and store.exists():
                 with np.load(store) as raw:
-                    results[key] = dict(raw)
+                    data = dict(raw)
+                if "refused" in data:
+                    refused.append(key)
+                else:
+                    results[key] = data
             else:
                 missing.append((key, job, k, store))
         if missing:
@@ -142,12 +150,22 @@ class Renderer:
                     with np.load(folder / f"j{i}.npz") as raw:
                         data = dict(raw)
                     if data["edge"].any():
-                        raise ValueError(f"{key}: render touches the frame edge")
+                        refused.append(key)
+                        if store is not None:
+                            store.parent.mkdir(parents=True, exist_ok=True)
+                            np.savez_compressed(store, refused=np.array(True))
+                        continue
                     cel, cuff, area = trace(data, k)
                     result = dict(cel=cel, cuff=cuff, area=np.array(area), joints=data["joints"],
                                   collisions=data["collisions"])
+                    if job.get("toon"):
+                        import hand_toon
+
+                        result["png"], result["rect"] = hand_toon.ink(data, k)
                     if store is not None:
                         store.parent.mkdir(parents=True, exist_ok=True)
                         np.savez_compressed(store, **result)
                     results[key] = result
+        if refused and strict:
+            raise ValueError(f"{refused[0]}: render touches the frame edge")
         return results

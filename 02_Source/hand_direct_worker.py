@@ -115,6 +115,11 @@ def main(model, jobs, out):
         for i, directions in enumerate(job["guide"]):
             for j, direction in enumerate(directions, 1):
                 point(bones, 5 - i, j, Vector(direction))
+                if i == 0 and j == 1 and job.get("opposition"):
+                    # Roll the thumb about its own shaft before posing the next joint.
+                    b = bones["finger5joint1"]
+                    roll = Matrix.Rotation(job["opposition"], 3, "Y").to_quaternion()
+                    b.rotation_quaternion = b.rotation_quaternion @ roll
         align = Matrix(job["align"])
         camera.location = pivot - align.transposed() @ Vector(job["wrist"])
         camera.rotation_euler = align.transposed().to_euler()
@@ -147,7 +152,9 @@ def main(model, jobs, out):
             beauty, wrist = beauty[:, ::-1], wrist[:, ::-1]
         ys, xs = np.nonzero(beauty[..., 3] > .001)
         if not len(xs):
-            raise RuntimeError(f"{job['key']}: empty render")
+            # Refuse this pose alone; the parent treats an edge-flagged job as not renderable.
+            np.savez_compressed(out / f"{job['key']}.npz", edge=np.array([True]))
+            continue
         x0, x1 = max(xs.min() - MARGIN, 0), min(xs.max() + MARGIN + 1, SIZE)
         y0, y1 = max(ys.min() - MARGIN, 0), min(ys.max() + MARGIN + 1, SIZE)
         np.savez_compressed(

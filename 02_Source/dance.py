@@ -327,8 +327,13 @@ if __name__ == "__main__":
     parser.add_argument("--hand-report", type=Path, help="write offline per-clip diagnostics")
     parser.add_argument("--hand-decisions", type=Path, help="reviewed signature and choices JSON")
     parser.add_argument("--hand-model", type=Path, help="rigged hand .blend for per-frame 3D fists (needs --blender-python)")
+    parser.add_argument("--hand-toon", action="store_true", help="keep direct LibHand color on selected elbow and fist clips")
     parser.add_argument("--blender-python", type=Path, help="Python with bpy 4.5, used offline to render the fists")
     args = parser.parse_args()
+    if args.hand_toon and not args.hand_model:
+        parser.error("--hand-toon requires --hand-model")
+    if args.hand_model and not args.blender_python:
+        parser.error("--hand-model requires --blender-python")
     base = None
     if args.hands_only:
         from compare_hands import model
@@ -338,5 +343,6 @@ if __name__ == "__main__":
     if args.hand_model:
         import hand_direct
 
-        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, here.parent / ".hand-cache")
+        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, here.parent / ".hand-cache",
+                                        toon=args.hand_toon)
     write(package(decisions=args.hand_decisions, report=args.hand_report, base=base, renderer=renderer))

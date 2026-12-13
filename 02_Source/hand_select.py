@@ -20,6 +20,7 @@ class Selection:
     fists: list[bool]
     report: dict
     models: dict = field(default_factory=dict)  # (side, frame) -> (cel, cuff) rendered from the 3D hand
+    renders: dict = field(default_factory=dict)  # sparse direct color layers, paired with models
 
 
 def fingerprint(path, hand, elbow, arms, renderer=None):
@@ -31,6 +32,8 @@ def fingerprint(path, hand, elbow, arms, renderer=None):
                  "glove_fist", "glove_pack", "wrist_stabilize"):
         digest.update(Path(__file__).with_name(name + ".py").read_bytes())
     digest.update((renderer.token if renderer else "").encode())
+    if renderer and renderer.toon:
+        digest.update(Path(__file__).with_name("hand_toon.py").read_bytes())
     return digest.hexdigest()
 
 
@@ -210,6 +213,10 @@ def evaluate(path, hand, elbow, arms, decisions=None, renderer=None):
                                                        for n in range(first, last + 1)]))
                 entry["review"] = mode == "2d" and reason == "poor-fit"
                 report["clips"][key] = entry
+    if known and renderer and renderer.toon:
+        import hand_toon
+
+        hand_toon.apply(result, renderer, hand, arms, choices, path)
     if choices:
         raise ValueError(f"Unknown hand clips: {sorted(choices)}")
     return result

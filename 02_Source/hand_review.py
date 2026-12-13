@@ -1,6 +1,7 @@
 """Offline contact sheets for hand decisions. Never writes the player or approvals."""
 
 import argparse
+from base64 import b64decode
 import json
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def sheet(target, rows, labels):
 
     for j, text in enumerate(labels):
         label(text, (w * j + 12, 28))
-    for i, (name, cels) in enumerate(rows):
+    for i, (name, cels, render) in enumerate(rows):
         y = 44 + i * h
         data = [list(paths(cel)) for cel in cels]
         pts = np.concatenate([p for body, _, _ in data for p in body])
@@ -35,6 +36,16 @@ def sheet(target, rows, labels):
         for j, groups in enumerate(data):
             tile = canvas[y:y + h, j * w:(j + 1) * w]
             tile[:] = (74, 65, 75) if (i + j) % 2 else (68, 59, 69)
+            if render and j == columns - 1:
+                src = cv2.imdecode(np.frombuffer(b64decode(render["png"]), np.uint8), -1)
+                x0, y0, width, height = render["rect"]
+                x1, y1 = (np.array([x0, y0]) - center) * scale + (w/2, h/2 + 10)
+                transform = np.array([[width*scale/src.shape[1], 0, x1], [0, height*scale/src.shape[0], y1]])
+                img = cv2.warpAffine(src, transform, (w, h))
+                alpha = img[:, :, 3:] / 255.
+                tile[:] = img[:, :, :3] * alpha + tile * (1 - alpha)
+                label(name, (j * w + 12, y + 24))
+                continue
             for k, group in enumerate(groups):
                 if not group:
                     continue
@@ -77,14 +88,14 @@ def review(folder, renderer=None, force=False):
     columns = ("A  original 2D", "B  2D fixes", "C  shipped")
     highlights = []
     for key, clip in clips.items():
-        s = "RL".index(key.split(":")[-2][-1] if key.startswith("3d:") else key[0])
+        s = "RL".index(key.split(":")[-2])
         numbers = list(range(clip["first"], clip["last"] + 1))
         step = max(1, len(numbers) // 6)
         rows = []
-        for n in numbers[::step]:
+        for n in sorted(set(numbers[::step]) | {clip.get("key", numbers[len(numbers)//2])}):
             row = [glove_pack._trace(before[s][n]), glove_pack._trace(after[s][n])]
             row.append(chosen.models[s, n][0] if (s, n) in chosen.models else row[1])
-            rows.append((f"{'RL'[s]} {n}", row))
+            rows.append((f"{'RL'[s]} {n}", row, chosen.renders.get((s, n))))
         sheet(folder / f"{key.replace(':', '-')}.png", rows, columns)
         if clip["name"] == "model-run":
             highlights.append(rows[len(rows) // 2])
@@ -101,11 +112,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=dance.here.parent / ".hand-review")
     parser.add_argument("--hand-model", type=Path)
+    parser.add_argument("--hand-toon", action="store_true")
     parser.add_argument("--blender-python", type=Path)
     parser.add_argument("--force-model", action="store_true",
                         help="diagnostic: also show runs the gates rejected")
     args = parser.parse_args()
+    if args.hand_toon and not args.hand_model:
+        parser.error("--hand-toon requires --hand-model")
+    if args.hand_model and not args.blender_python:
+        parser.error("--hand-model requires --blender-python")
     renderer = None
     if args.hand_model:
-        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, dance.here.parent / ".hand-cache")
+        renderer = hand_direct.Renderer(args.hand_model, args.blender_python, dance.here.parent / ".hand-cache",
+                                        toon=args.hand_toon)
     review(args.out, renderer, args.force_model)

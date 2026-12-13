@@ -66,6 +66,24 @@ def check_gaps(page):
         print(f"{'RL'[side]}{frame} enclosed area {area:.2f}")
 
 
+def check_direct_color(page):
+    # Inspect the final clipped texture. Vector ink lacks the normal-based shadow.
+    for side, n in [(0, 419), (1, 419), (1, 153)]:
+        count = page.evaluate("""([side,n])=>{
+            if(!rig.model.gloves[side].renders?.[n])return null;
+            Sand.pose(n);
+            const c=rig.textures[side];
+            const rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let count=0;
+            for(let i=0;i<rgba.length;i+=4)
+                if(rgba[i]===233&&rgba[i+1]===220&&rgba[i+2]===234&&rgba[i+3]===255)count++;
+            return count;
+        }""", [side, n])
+        if count is not None:
+            assert count > 50, (side, n, count)
+            print(f"{'RL'[side]}{n} direct shadow: {count} pixels")
+
+
 def check_pointer(page):
     # In this viewport the V-sign fingertip travels directly to its shoulder.
     page.evaluate("""() => {
@@ -162,6 +180,7 @@ if __name__ == "__main__":
         # Exercise input routing without spending a render frame per move.
         page.evaluate("window.requestAnimationFrame=()=>0")
         check_gaps(page)
+        check_direct_color(page)
         check_pointer(page)
         check_paths(page)
         assert not errors, errors
