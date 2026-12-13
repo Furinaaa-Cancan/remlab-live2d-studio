@@ -12,7 +12,7 @@
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
 </p>
 
-<p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
+<p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#实时识别算法">识别</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
 
 **拖脸转头，拖白手套摆姿势。** 打开「松手保留位置」，就能先后摆好两只手。手机竖屏时，控制面板在人物下方。[查看操作指南](00_Start/Controls.md) · [看面板录屏](04_Media/Studio.mp4)
 
@@ -75,6 +75,21 @@
 **图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](04_Media/Sandrone.mp4)
 
 **语音与口型**　点左上角「听语音」试听一句，再点「停止」可打断。空闲时保持安静。预演的开场和茶会邀请用了两句原声，17 句新增旁白暂用字幕。[分镜、口播与剪辑说明](07_Promo/README.md)
+
+## 实时识别算法
+
+[![实时识别算法组图：识别流程、面部七个表情通道、食指关节角度、贴脸与脑后遮挡、上半身跟随、袖子与长发的前后关系](00_Start/Figures/Vision.jpg)](00_Start/Figures/Vision.jpg)
+
+**图 8　从摄像头关键点到角色。** **a** 面部、手部和姿态三个 MediaPipe 模型都在浏览器里运行，画面不上传。**b** 面部 478 个关键点换算成左右眼开合、左右眉、两侧嘴角和唇部开合 7 个通道，角色上的 70 个对应点绑定在五官图层上，随九向网格和表情移动。**c** 每只手 21 个点，按掌面算出每节手指的弯曲，图中食指中节从 26.6° 弯到 90.1° 再松开。**d** 指尖贴脸时按角色实际画出的指尖校正位置，同侧眼睛眯起、腮红加深。手绕到脑后时，整条手臂画到前发和脸的后面。合十时两只手沿掌缘对齐。**e** 左边身体固定，右边按双肩和髋部跟随。**f** 举手、垂手和摆臂时，袖子与长发按肘高和手腕方向重排前后。组图截自[检查视频](04_Media/)，都是已录关键点的回放，不含真人画面。
+
+| 环节 | 做法 | 代码 |
+| --- | --- | --- |
+| 面部 | Face Landmarker 输出 478 点。五步个人校准记下本人的闭眼、张嘴、抬眉和微笑幅度，五点视线标定调整眼珠行程。档案只存数值。 | [face_engine.js](02_Source/face_engine.js) · [face_calibration.js](02_Source/face_calibration.js) · [face_profile.js](02_Source/face_profile.js) |
+| 手部 | Hand Landmarker 每手 21 点。漏检时对提亮的同一帧补检，用掌根、腕速和指根布局区分左右手，One Euro 滤波按手掌大小归一化速度。 | [hand_engine.js](02_Source/hand_engine.js) · [hand_tracking.js](02_Source/hand_tracking.js) · [hand_capture.js](02_Source/hand_capture.js) |
+| 手臂与身体 | Pose Landmarker Full 取肩、肘、腕、髋。手臂按肩腕距离和骨段投影求肘点，身体围绕领口叠加移动、倾斜和远近缩放。 | [hands_drag.js](02_Source/hands_drag.js) · [torso_tracking.js](02_Source/torso_tracking.js) |
+| 接触与遮挡 | 指尖贴脸、掌心贴胸、合十和脑后各自判定。长发按透明度取出每束的中心线，绕开袖子弯曲。 | [face_surface.js](02_Source/face_surface.js) · [palm_contact.js](02_Source/palm_contact.js) · [hair_contact.js](02_Source/hair_contact.js) · [elbow.js](02_Source/elbow.js) |
+
+在 M4 Pro 上用 720p、30 fps 的模拟输入测得面捕和手捕约 30 次/秒，姿态约 29 次/秒，绘制约 60 帧/秒。单目摄像头只能估计深度和接触，手悬在脸前也可能被当成贴脸。完整说明见[手部与身体跟随](00_Start/HandTracking.md)和[五官定位与校准](00_Start/Tracking.md)。
 
 ## 制作全流程
 

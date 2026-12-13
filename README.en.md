@@ -12,7 +12,7 @@
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
 </p>
 
-<p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
+<p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#real-time-tracking">Tracking</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
 
 **Drag the face to turn the head, or a glove to pose an arm.** Enable 松手保留位置 (hold pose) to position both hands. On phones in portrait mode, the controls sit below the character. [Controls](00_Start/Controls.md) · [Panel video](04_Media/Studio.mp4)
 
@@ -75,6 +75,21 @@ Jump to [head turns](07_Promo/03_Preview/Feature-tour.mp4#t=12), [hand placement
 **Fig. 7　Four moments in the dance.** Follow the shoulders, elbows, wrists and belt through V signs, hands by the cheeks, clenched fists and open palms. The motion spans 635 frames at 60 fps, about 10.58 seconds. [Watch the full dance](04_Media/Sandrone.mp4)
 
 **Voice and lip sync**　Click 听语音 to hear one line and 停止 to interrupt. The player stays silent when idle. The preview uses two recorded lines for the opening and tea invitation. Seventeen new lines are currently subtitled. [Storyboard, script and edit notes](07_Promo/README.md)
+
+## Real-time tracking
+
+[![Tracking figure: the pipeline, seven face channels, index finger joint angles, touching the face and reaching behind the head, upper body follow, and sleeve and hair layering](00_Start/Figures/Vision.jpg)](00_Start/Figures/Vision.jpg)
+
+**Fig. 8　From camera landmarks to the character.** **a** The MediaPipe face, hand and pose models all run in the browser. Frames are not uploaded. **b** The 478 face landmarks become 7 channels: each eye, each brow, both mouth corners and the lips. Seventy matching points are bound to the face layers and move with the nine-way mesh and expressions. **c** Each hand gives 21 points. Finger bends are measured against the palm plane. Here the index finger's middle joint goes from 26.6° to 90.1° and back. **d** A fingertip on the face is corrected to the fingertip as drawn, and the eye on that side squints as the blush deepens. A hand behind the head moves the whole arm behind the front hair and face. Palms pressed together line up along their edges. **e** The left body is fixed. The right one follows the shoulders and hips. **f** As the arms rise, drop and swing, the sleeves and long hair re-sort front to back by elbow height and wrist direction. Every tile is taken from the [check videos](04_Media/), replaying recorded landmarks with no camera footage.
+
+| Stage | Method | Code |
+| --- | --- | --- |
+| Face | Face Landmarker returns 478 points. A five-step calibration records your eye, mouth, brow and smile range, and a five-point gaze pass sets how far the eyes travel. Profiles store numbers only. | [face_engine.js](02_Source/face_engine.js) · [face_calibration.js](02_Source/face_calibration.js) · [face_profile.js](02_Source/face_profile.js) |
+| Hands | Hand Landmarker returns 21 points per hand. Missed hands are retried on a brightened copy of the same frame. Palm base, wrist speed and knuckle layout keep left and right apart. A One Euro filter scales speed by palm size. | [hand_engine.js](02_Source/hand_engine.js) · [hand_tracking.js](02_Source/hand_tracking.js) · [hand_capture.js](02_Source/hand_capture.js) |
+| Arms and body | Pose Landmarker Full supplies shoulders, elbows, wrists and hips. Elbows are solved from shoulder-to-wrist distance and projected bone lengths. The torso moves, tilts and scales around the collar. | [hands_drag.js](02_Source/hands_drag.js) · [torso_tracking.js](02_Source/torso_tracking.js) |
+| Contact and layering | Face touches, palms on the chest, pressed palms and hands behind the head are checked separately. Each lock of long hair gets a center line from its transparency and bends around the sleeve. | [face_surface.js](02_Source/face_surface.js) · [palm_contact.js](02_Source/palm_contact.js) · [hair_contact.js](02_Source/hair_contact.js) · [elbow.js](02_Source/elbow.js) |
+
+On an M4 Pro with simulated 720p input at 30 fps, face and hand tracking ran about 30 times a second, pose about 29, and drawing about 60 frames a second. A single camera can only estimate depth and contact, so a hand hovering in front of the face may count as touching it. See [Hands and body](00_Start/HandTracking.md) and [Face calibration](00_Start/Tracking.md) for details.
 
 ## Making the portrait
 
