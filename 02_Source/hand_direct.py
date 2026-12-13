@@ -28,7 +28,6 @@ LEFT = TOP = -SIZE / 6  # glove units at the render's top-left corner (the wrist
 SCALE = 3  # render pixels per glove unit
 
 # Acceptance of a run. Calibrated on this take; see the report for each decision.
-MAX_COLLISIONS = 900  # BVH overlaps; a closed fist touches itself, so this only screens broken poses
 MAX_RESIDUAL = .45  # joint reprojection error / hand size
 MIN_CROSSINGS = 20  # a 2D fist with fewer crossings is already clean
 
