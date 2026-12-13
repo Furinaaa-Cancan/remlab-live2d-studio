@@ -1,5 +1,6 @@
-"""Build a local-only, offline A/B Studio from the current player and f870d69."""
+"""Build a local-only, offline A/B Studio: a baseline revision (default f870d69, Cancan's) against the current player."""
 
+import argparse
 import base64
 import json
 from pathlib import Path
@@ -50,9 +51,9 @@ def centres(pack):
     return result
 
 
-def build():
+def build(base=BASE, label="Cancan 原版", target=None):
     original = subprocess.check_output(
-        ["git", "show", f"{BASE}:{STUDIO}"], cwd=ROOT
+        ["git", "show", f"{base}:{STUDIO}"], cwd=ROOT
     ).decode("utf-8")
     page = (ROOT / STUDIO).read_text(encoding="utf-8")
     old, new = model(original), model(page)
@@ -73,6 +74,7 @@ def build():
         page = page.replace(marker, text)
 
     extra = Path(__file__).with_name("hand_compare.html").read_text(encoding="utf-8")
+    extra = extra.replace("优化前", f"{label} · {base}").replace("手部优化后", "手部修复后")
     replace("</title>", " · 手部对比</title>")
     replace("</body>", extra + "\n</body>")
     helper = Path(__file__).with_name("hand_compare.js").read_text(encoding="utf-8")
@@ -103,10 +105,16 @@ def build():
  scene(hands);
 }
 function label(n){""")
-    target = ROOT / "01_Player" / "HandCompare.html"
+    target = Path(target) if target else ROOT / "01_Player" / "HandCompare.html"
     target.write_text(page, encoding="utf-8")
-    print(target, "changed frames:", sorted(changes))
+    return target, sorted(changes)
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base", default=BASE, help="git revision of the baseline player")
+    parser.add_argument("--label", default="Cancan 原版", help="name shown above the baseline pane")
+    parser.add_argument("--out", type=Path, help="default: 01_Player/HandCompare.html (ignored by git)")
+    args = parser.parse_args()
+    target, changed = build(args.base, args.label, args.out)
+    print(target, "changed frames:", changed)

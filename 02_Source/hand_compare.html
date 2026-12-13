@@ -42,7 +42,7 @@ main.clean .portrait::after{top:0}
  .ab-bar .ab-views{order:2}
  .ab-bar .ab-jumps{order:3;flex:1 0 100%;justify-content:space-around;overflow:auto}
  .ab-jumps button{flex:none}
- .ab-jumps button[data-at="195"],.ab-jumps button[data-at="428"]{display:none}
+ .ab-jumps button:is([data-at="60"],[data-at="200"],[data-at="195"],[data-at="415"],[data-at="428"]){display:none}
 }
 @media(max-height:520px){.ab-bar .ab-jumps{display:none}}
 </style>
@@ -57,12 +57,16 @@ main.clean .portrait::after{top:0}
   <span class="ab-diff"></span>
  </div>
  <div class="ab-jumps" role="group" aria-label="关键帧">
+  <button data-at="60" data-side="0">张开 · 60</button>
+  <button data-at="200" data-side="1">指向 · 200</button>
   <button data-at="132">比 V · 132</button>
   <button data-at="153">屈肘 · 153</button>
   <button data-at="195">指缝 · 195</button>
   <button data-at="319" data-side="0">翻掌 · 319</button>
+  <button data-at="415">收拳 · 415</button>
   <button data-at="419">双拳 · 419</button>
   <button data-at="428">指缝 · 428</button>
+  <button data-at="588" data-side="0">结尾握拳 · 588</button>
  </div>
  <div class="ab-views" role="group" aria-label="同步取景">
   <button data-view="">全景</button>
