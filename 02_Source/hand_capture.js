@@ -1,0 +1,691 @@
+// Retarget the measured palm and 15 finger bones to the character's lengths.
+// Handedness selects an arm. Mirroring changes the coordinate system only.
+// All distances here are either ratios or local drawing units.
+const HandMapping=(()=>{
+  'use strict';
+  const roots=[1,5,9,13,17];
+  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+  const add=(a,b,k=1)=>[a[0]+k*b[0],a[1]+k*b[1],a[2]+k*b[2]];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const length=a=>Math.hypot(...a);
+  const unit=a=>{const m=length(a);return m>1e-8?a.map(x=>x/m):null};
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  function basis(forward,width){
+    const y=unit(forward),z=y&&unit(cross(width,y));
+    return z?[cross(y,z),y,z]:null;
+  }
+  const palm=q=>basis(sub(q[9],q[0]),sub(q[5],q[17]));
+  const local=(axes,p)=>axes.map(a=>dot(a,p));
+  const global=(axes,p)=>[0,1,2].map(i=>axes[0][i]*p[0]+axes[1][i]*p[1]+axes[2][i]*p[2]);
+
+  // Exponential damping on the unit sphere, measured in palm space. A wrist
+  // rotation must not itself bend a finger. Larger changes have less lag.
+  function filterDir(a,b,dt){
+    if(!a||dt>.16)return b;
+    const r=length(sub(a,b));
+    const k=1-Math.exp(-dt*(15+110*r));
+    return unit(add(a,sub(b,a),k))||b;
+  }
+
+  // A side-on hand can lose the sign of its width for a single image.
+  // Preserve the aiming direction and unwrap roll around that direction.
+  function filterPalm(from,to,dt){
+    if(!from||dt>.16)return to;
+    const y=filterDir(from[1],to[1],dt);
+    const old=basis(y,from[0]),next=basis(y,to[0]);
+    if(!old||!next)return to;
+    const angle=Math.atan2(dot(next[0],old[2]),dot(next[0],old[0]));
+    const k=1-Math.exp(-dt*(15+110*Math.abs(angle)));
+    const step=clamp(k*angle,-20*dt,20*dt);
+    const radial=add(old[0].map(x=>Math.cos(step)*x),old[2],Math.sin(step));
+    return basis(y,radial);
+  }
+
+  // World depth and image XY agree best on a broadside palm. In a tray
+  // pose or a finger pointing towards the camera, perspective projects
+  // depth onto image XY. Treating it as lateral motion bends a straight ray.
+  function measure(hand,aspect){
+    const metric=hand.world.map(p=>[-p.x,p.y,p.z]);
+    const raw=metric.map(p=>sub(p,metric[0]));
+    const axes=palm(raw);
+    if(!axes)return null;
+    const image=hand.raw.map(p=>[-p.x,p.y/aspect,p.z]);
+    let xy=0,xx=0;
+    for(const j of roots){
+      const w=raw[j],p=sub(image[j],image[0]);
+      xy+=w[0]*p[0]+w[1]*p[1];xx+=w[0]*w[0]+w[1]*w[1];
+    }
+    if(xx<1e-8||xy<=0)return raw;
+    const factor=xx/xy;
+    const frontal=clamp((Math.abs(axes[2][2])-.06)/.31,0,1);
+    for(const base of roots){
+      for(let i=base;i<=base+3;i++){
+        const parent=i===base?0:i-1;
+        const ray=sub(metric[i],metric[parent]);
+        const screen=sub(image[i],image[parent]);
+        const visible=1-ray[2]*ray[2]/Math.max(1e-12,dot(ray,ray));
+        const dx=screen[0]*factor-ray[0],dy=screen[1]*factor-ray[1];
+        const close=1+16*(dx*dx+dy*dy)/Math.max(1e-12,dot(ray,ray));
+        const gain=i===base?frontal:
+          frontal*Math.min(1,visible*1.6)+(1-frontal)*visible/close;
+        const fused=ray.map((v,k)=>v+(screen[k]*factor-v)*gain*(k===2 ? .17 : .63));
+        raw[i]=add(raw[parent],fused);
+      }
+    }
+    return raw;
+  }
+
+  // One backward and forward reach. The fingertip constraint is continuous:
+  // affected only by measured distances, never by a gesture or a pinch flag.
+  function reach(q,tip,target,sizes){
+    const root=q[tip-3];
+    q[tip]=target;
+    for(let i=tip;i>tip-2;i--){
+      const d=unit(sub(q[i-1],q[i]));
+      if(d)q[i-1]=add(q[i],d,sizes[i]);
+    }
+    q[tip-3]=root;
+    for(let i=tip-2;i<=tip;i++){
+      const d=unit(sub(q[i],q[i-1]));
+      if(d)q[i]=add(q[i-1],d,sizes[i]);
+    }
+  }
+  function contacts(q,raw,sizes,span){
+    const m=length(raw[9]);
+    for(let j=8;j<=20;j+=4){
+      const observed=length(sub(raw[4],raw[j]))/m;
+      const k=clamp((.30-observed)/.15,0,1);
+      if(!k)continue;
+      // Fingertip centres sit inside the glove surface. Keep a pad thickness
+      // between them and close just the gap due to different bone lengths.
+      const target=Math.max(span*.135,observed*span);
+      for(let iter=0;iter<4;iter++){
+        const v=sub(q[4],q[j]),dist=length(v);
+        if(dist<1e-5)break;
+        const move=.5*k*(dist-target)/dist;
+        reach(q,4,add(q[4],v,-move),sizes);
+        reach(q,j,add(q[j],v,move),sizes);
+      }
+    }
+  }
+  const turnZ=([x,y,z],angle)=>{
+    const c=Math.cos(angle),s=Math.sin(angle);
+    return [c*x-s*y,s*x+c*y,z];
+  };
+  const angleXY=([x,y],[u,v])=>Math.atan2(x*v-y*u,x*u+y*v);
+  const planar=p=>Math.hypot(p[0],p[1]);
+
+  // The camera overlay uses the tracked image points. The world estimate
+  // supplies depth, but cannot replace those directions on a side-on hand.
+  // Fit in square pixels, before the common torso/crop transform.
+  function projectHand(q,hand,aspect,span){
+    if(!hand.points)return;
+    const p=hand.points.map(v=>[-v.x,v.y/aspect,0]);
+    const scale=Math.max(...roots.slice(1).map(i=>planar(sub(p[i],p[0]))));
+    if(!(scale>1e-6))return;
+    const axis=sub(p[9],p[0]);
+    const spin=angleXY(q[9],axis)*ease(planar(q[9])/(.33*span))*ease(planar(axis)/(.25*scale));
+    const src=q.map(v=>turnZ(v,spin));
+    for(const root of roots){
+      const reliable=hand.fingers[(root-1)/4].reliable;
+      const bones=[];
+      for(let i=root;i<=root+3;i++){
+        const base=i===root,parent=base?0:i-1;
+        const ray=sub(src[i],src[parent]),image=sub(p[i],p[parent]);
+        const confidence=ease((planar(image)/scale-.012)/(base ? .18 : .065));
+        let turn=reliable?angleXY(ray,image)*confidence:0;
+        // The middle knuckle is the palm axis. Permit limited spreading
+        // at the other knuckles without detaching them from the glove.
+        if(base){
+          const limit=root===1 ? .27 : root===9 ? 0 : .052;
+          turn=clamp(turn,-limit,limit);
+        }
+        const v=turnZ(ray,turn);
+        bones.push(v);
+        q[i]=add(q[parent],v);
+      }
+      if(!reliable)continue;
+      // Different bone proportions can still move the tip off the observed
+      // ray. Minimize its perpendicular error with two damped Jacobian
+      // steps on the three phalanges, keeping each bone's length exact.
+      const tip=root+3,target=sub(p[tip],p[0]),d=planar(target);
+      const weight=ease((d/scale-.12)/.25)*ease(planar(q[tip])/(.45*span));
+      if(!weight)continue;
+      const normal=[-target[1]/d,target[0]/d,0];
+      for(let k=0;k<2;k++){
+        let denom=.009*span*span;
+        for(let j=1;j<=3;j++){
+          const v=bones[j];
+          denom+=dot(v,v)-dot(normal,v)**2;
+        }
+        const step=clamp(weight*dot(q[tip],normal)/denom,-1.08/span,1.08/span);
+        for(let j=1;j<=3;j++){
+          const v=bones[j],size=length(v);
+          const adjusted=unit(add(v,normal,-step*size*size));
+          if(adjusted){
+            const angle=angleXY(v,adjusted);
+            bones[j]=turnZ(adjusted,clamp(angle,-.21,.21)-angle).map(x=>x*size);
+          }
+          q[root+j]=add(q[root+j-1],bones[j]);
+        }
+      }
+    }
+  }
+
+  function skeleton(rest){
+    const neutral=palm(rest),base=rest.map(p=>local(neutral,sub(p,rest[0])));
+    const sizes=rest.map((p,i)=>i?length(sub(p,rest[i-1])):0);
+    const span=length(base[9]);
+    let frame,last,trackId,stamp=-Infinity,heading=-Math.PI/2;
+    const previous=[];
+    return (hand,t,aspect)=>{
+      const raw=measure(hand,aspect),axes=raw&&palm(raw);
+      if(!axes||length(raw[9])<1e-4)return null;
+      // Never smooth a newly acquired hand against another person's or
+      // the opposite hand's previous orientation after a correction.
+      const dt=trackId===hand.trackId?(t-stamp)/1000:Infinity;
+      trackId=hand.trackId;
+      // Verify a sudden width reversal for one more observation. A single
+      // depth sign error would also invert all phalanx directions.
+      if(last&&dt<.08&&dot(frame[0],axes[0])<-.5&&dot(frame[1],axes[1])>.8){
+        const held=last;last=null;
+        return held;
+      }
+      stamp=t;
+      frame=filterPalm(frame,axes,dt);
+      const q=Array(21);q[0]=[0,0,0];
+      for(const root of roots){
+        q[root]=global(frame,base[root]);
+        const finger=hand.fingers[(root-1)/4];
+        for(let i=root+1;i<=root+3;i++){
+          const ray=unit(sub(raw[i],raw[i-1]));
+          const last=dt<=.16?previous[i]:null;
+          // A bad or cropped digit should not freeze the other four.
+          const d=ray&&finger.reliable?local(frame,ray):last||unit(sub(base[i],base[i-1]));
+          const dir=filterDir(last,d,dt);
+          previous[i]=dir;
+          q[i]=add(q[i-1],global(frame,dir),sizes[i]);
+        }
+      }
+      projectHand(q,hand,aspect,span);
+      if(!hand.edge)contacts(q,raw,sizes,span);
+      // At the optical axis the projected heading is undefined. Bound its
+      // angular velocity as it reappears and tell the arm how much is visible.
+      const projection=Math.hypot(q[9][0],q[9][1])/span;
+      const angle=Math.atan2(q[9][1],q[9][0]);
+      if(dt>.16)heading=projection<.1?-Math.PI/2:angle;
+      else{
+        const delta=angle-heading;
+        const maxTurn=dt*20*clamp((projection-.10)/.20,0,1);
+        heading+=clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-maxTurn,maxTurn);
+      }
+      last={joints:q,direction:heading,projection};
+      return last;
+    };
+  }
+
+  const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+
+  // Fit a local similarity from the visible face to the animated drawing.
+  // Mirror X here, exactly as for the wrist. Nearby facial landmarks matter
+  // most so a fingertip can slide over a cheek without snapping to a marker.
+  function faceMap(face,surface,aspect){
+    if(!surface||!face.points)return null;
+    const anchors=[];
+    for(const key in surface){
+      const p=face.points[key],[x,y]=surface[key];
+      if(p&&Number.isFinite(p.x+p.y+x+y))anchors.push({p,x,y,visible:1});
+    }
+    if(anchors.length<6)return null;
+    // In a turned face the far temple can project onto an eye corner.
+    // Taper the deeper anchor only when both lie on nearly the same ray.
+    for(const a of anchors)for(const b of anchors){
+      const depth=(a.p.z-b.p.z)/face.width;
+      if(!(depth>.1))continue;
+      const gap=Math.hypot(a.p.x-b.p.x,(a.p.y-b.p.y)/aspect)/face.width;
+      a.visible=Math.min(a.visible,1-ease((depth-.1)/.18)*ease((.08-gap)/.06));
+    }
+    return p=>{
+      let sw=0,sx=0,sy=0,tx=0,ty=0,r=0,c=0,s=0,near=Infinity;
+      for(const {p:{x:u,y:v},x,y,visible} of anchors){
+        const dx=(p.x-u)/face.width,dy=(v-p.y)/(aspect*face.width);
+        const d=dx*dx+dy*dy,w=visible*(d+.00002)**-1.5;
+        near=Math.min(near,d);
+        sw+=w;sx+=w*dx;sy+=w*dy;tx+=w*x;ty+=w*y;
+        r+=w*d;c+=w*(dx*x+dy*y);s+=w*(dx*y-dy*x);
+      }
+      const coverage=ease((.33-Math.sqrt(near))/.19);
+      if(!coverage)return null;
+      sx/=sw;sy/=sw;tx/=sw;ty/=sw;
+      // A weak scale prior keeps the fit finite at overlapping lip points.
+      const denom=r/sw-sx*sx-sy*sy+.0001;
+      const a=(c/sw-sx*tx-sy*ty+.0001*244)/denom,b=(s/sw-sx*ty+sy*tx)/denom;
+      return {x:tx-a*sx+b*sy,y:ty-b*sx-a*sy,coverage};
+    };
+  }
+
+  // A fingertip constraint changes the wrist goal, never finger lengths.
+  // One extended finger can land exactly. Several visible, extended fingers
+  // share the least-squares translation of the whole hand.
+  function alignTips(h,goal,project){
+    let sum=0,dx=0,dy=0,weight=0,primary=null;
+    // The tips of two upright palms can project over the eyes while the
+    // palms meet below the chin. A broad open hand is not a poke.
+    if(project&&h.fingers.slice(1).filter(f=>f.reliable&&f.curl<.4).length>=3)
+      return {x:0,y:0,primary:null};
+    if(project)for(let i=0;i<5;i++){
+      const tip=4*i+4,f=h.fingers[i];
+      if(!f.reliable)continue;
+      const p=h.points[tip],to=project(p);
+      if(!to)continue;
+      const q=goal.joints;
+      const reach=length(sub(q[tip],q[tip-3]));
+      let arc=0;
+      for(let j=tip-2;j<=tip;j++)arc+=length(sub(q[j],q[j-1]));
+      const straight=ease((reach/arc-.66)/.27)*ease((.72-(f.curl??0))/.46);
+      const influence=to.coverage*straight;
+      // A bent knuckle can leave its distal bones straight while the tip
+      // sits back against the palm. Prefer the digit that actually protrudes.
+      const reachRatio=length(q[tip])/(length(q[tip-3])+arc);
+      const w=influence**4*reachRatio**10;
+      if(!w)continue;
+      dx+=w*(to.x-goal.x-q[tip][0]);dy+=w*(to.y-goal.y-q[tip][1]);
+      sum+=w;
+      if(influence>weight){
+        weight=influence;
+        primary={tip,x:to.x,y:to.y,weight};
+      }
+    }
+    return sum?{x:dx*weight/sum,y:dy*weight/sum,primary}:{x:0,y:0,primary:null};
+  }
+
+  // Halfway from the wrist to the centre of the four knuckles. Use the
+  // same material point on the measured hand and on its shorter glove.
+  function palmCentre(points,key){
+    return points[0][key]*.5+(points[5][key]+points[9][key]+points[13][key]+points[17][key])*.125;
+  }
+
+  function create(bind,shoulders,pairPalms){
+    let face=null,torso=null;
+    const alignment=[null,null];
+    const solve=bind.map(skeleton);
+    function observe(points,t,aspect){
+      const a=points?.[234],b=points?.[454];
+      if(!a||!b)return;
+      const width=Math.hypot(a.x-b.x,(a.y-b.y)/aspect,a.z-b.z);
+      if(!Number.isFinite(width)||width<.04)return;
+      const x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+      if(!face||t-face.t>600)face={x,y,width,t};
+      const k=1-Math.exp(-(t-face.t)/85);
+      face.x+=(x-face.x)*k;face.y+=(y-face.y)*k;
+      face.width+=(width-face.width)*k*.5;face.t=t;face.points=points;
+    }
+    // Keep a single shoulder frame for both hands. Sample in image-width
+    // units so a tilted torso has the same axes in portrait and landscape.
+    function observeTorso(hands,t,aspect){
+      if(torso&&(t<torso.t||t-torso.t>=260||aspect!==torso.aspect))torso=null;
+      const h=hands.find(h=>!h.held&&h.body?.length===6);
+      if(!h)return;
+      const [a,b]=h.body,age=h.bodyAge??0,stamp=t-age;
+      if(!a||!b||!(age>=0&&age<95)||torso&&stamp<=torso.t+.5)return;
+      const dx=a.x-b.x,dy=(a.y-b.y)/aspect,span=Math.hypot(dx,dy);
+      const weight=ease((Math.min(a.visibility,b.visibility)-.48)/.30);
+      if(!(weight>0&&span>1.2*face.width&&span<4.8*face.width&&dx>.6*span))return;
+      const next={x:(a.x+b.x)/2,y:(a.y+b.y)/2,dx,dy,weight,t:stamp,aspect};
+      if(torso){
+        const k=1-Math.exp(-(stamp-torso.t)/55);
+        for(const key of ['x','y','dx','dy'])next[key]=torso[key]+k*(next[key]-torso[key]);
+      }
+      torso=next;
+    }
+
+    // Within the upper torso, map the palm in shoulder widths. A hand
+    // crossing the sternum keeps its identity and can continue past it.
+    function alignChest(h,s,goal,t,aspect,offset){
+      if(!torso)return;
+      const {dx,dy}=torso,span2=dx*dx+dy*dy;
+      const px=palmCentre(h.points,'x')-torso.x,py=(palmCentre(h.points,'y')-torso.y)/aspect;
+      const u=-(px*dx+py*dy)/span2,v=(py*dx-px*dy)/span2;
+      const region=ease((.63-Math.abs(u))/.21)*ease((v+.02)/.14)*ease((.8-v)/.21);
+      if(!region)return;
+      // Dorsum towards the camera, fingers extended. An edge-on palm,
+      // fist or open palm waved at the lens should remain free.
+      const axes=palm(goal.joints);
+      if(!axes)return;
+      const flat=ease(((s?1:-1)*axes[2][2]-.22)/.44);
+      // A single extended index can coexist with three curled fingers.
+      // Count reliable straight rays continuously, ignoring the thumb.
+      let straight=0;
+      for(const f of h.fingers.slice(1))if(f.reliable)straight+=ease((.40-f.curl)/.19);
+      const scale=Math.hypot(h.points[9].x-h.points[0].x,(h.points[9].y-h.points[0].y)/aspect);
+      let weight=region*flat*ease((straight-2)/1.1)*ease((.48-scale/Math.sqrt(span2))/.15)
+        *torso.weight*ease((260-(t-torso.t))/140)*(1-(offset.primary?.weight??0));
+      // Veto a clearly outstretched arm only if its Pose wrist agrees
+      // with this hand. Occluded or swapped wrists cannot supply depth.
+      const b=h.body,w=b?.[5-s],p=h.points[0];
+      if(w?.visibility>.6&&Math.hypot(w.x-p.x,(w.y-p.y)/aspect)<.22*Math.sqrt(span2)){
+        const depth=(b[0]?.world?.z+b[1]?.world?.z)*.5-w.world?.z;
+        if(Number.isFinite(depth))weight*=ease((.39-depth)/.16);
+      }
+      if(!(weight>0))return;
+      const [[rx,ry],[lx,ly]]=shoulders;
+      const x=(rx+lx)/2+u*(rx-lx)-v*(ry-ly),y=(ry+ly)/2+u*(ry-ly)+v*(rx-lx);
+      offset.x+=weight*(x-goal.x-palmCentre(goal.joints,0));
+      offset.y+=weight*(y-goal.y-palmCentre(goal.joints,1));
+      goal.chest={x,y,weight};
+    }
+    const elbows=[null,null];
+    let pairedPose=null;
+    function forearm(h,s,aspect,t){
+      // Pose runs less often than the hand detector. Repeated copies of
+      // one pose must neither confirm a jump nor extend a missing elbow.
+      const age=h.bodyAge??0,stamp=t-age;
+      let last=elbows[s];
+      if(last&&(last.id!==h.trackId||t<last.stamp||t-last.stamp>=250))
+        last=elbows[s]=null;
+      const p=h.raw?.[0]??h.points[0],b=h.body;
+      const valid=v=>v&&Number.isFinite(v.x)&&Number.isFinite(v.y);
+      const dist=(u,v)=>Math.hypot(u.x-v.x,(u.y-v.y)/aspect);
+      // HandLandmarker resolves the wrist more precisely than the coarse
+      // body crop. Aim at the observed elbow from that wrist while keeping
+      // the measured bone projection. Near the lens the direction is weak.
+      function aim(arm,e,w,trust){
+        if(!trust||!valid(p))return arm;
+        const dx=w.x-e.x+trust*(p.x-w.x),dy=(e.y-w.y+trust*(w.y-p.y))/aspect;
+        const span=Math.hypot(dx,dy);
+        if(span<.5*dist(w,e))return arm;
+        const k=Math.hypot(arm.dx,arm.dy)/span;
+        return {...arm,dx:dx*k,dy:dy*k};
+      }
+      function held(){
+        if(!last)return null;
+        const k=clamp((250-(t-last.stamp))/120,0,1);
+        // A held pose is not a new observation. Only rotate its vector
+        // during the same short sampling interval on this same track.
+        if(age>0&&age<95&&Math.abs(stamp-last.stamp)<.5&&last.trust&&
+          valid(p)&&dist(p,last.point)<.18*last.shoulders){
+          return aim(last.arm,last.body[3-s],last.body[5-s],last.trust);
+        }
+        return {...last.arm,weight:k*last.arm.weight};
+      }
+      // Only compare joints captured together. A later hand frame may
+      // move closer to an already rejected wrist, even on a new track.
+      if(b?.length!==6||age!==0||last&&stamp<=last.stamp)return held();
+
+      // Pose stores anatomical left/right pairs, rig slots are right/left.
+      const a=b[1-s],e=b[3-s],w=b[5-s];
+      if(![a,e,w,b[s],p].every(valid))return held();
+      const shoulders=dist(a,b[s]),humerus=dist(a,e),span=dist(e,w);
+      if(shoulders<.04||Math.max(humerus,span)>1.6*shoulders)return held();
+      const mismatch=dist(w,p)/shoulders;
+      const other=b[4+s];
+      if(valid(other)&&other.visibility>.6&&dist(other,p)/shoulders+.1<mismatch)return held();
+      const overlap=valid(other)&&dist(w,other)<.2*shoulders;
+      // A sleeve can hide the Pose wrist while leaving a fully observed
+      // hand. Only corroborate that joint, never a missing shoulder or elbow.
+      const verified=!overlap&&!h.edge&&!h.sideUncertain&&mismatch<.16&&w.visibility>.25;
+      const visible=Math.min(a.visibility,e.visibility,verified?Math.max(w.visibility,.72):w.visibility);
+      let weight=clamp((visible-.48)/.34,0,1)*clamp((.54-mismatch)/.36,0,1);
+      if(!(weight>0))return held();
+
+      // Measure each bone in the same metric space. The two projected
+      // lengths vary independently even with a stationary hand. A ratio
+      // of zero is a valid end-on observation, unlike missing depth.
+      function segment(u,v){
+        if(!valid(u)||!valid(v)||!Number.isFinite(u.z)||!Number.isFinite(v.z))return;
+        const x=v.x-u.x,y=u.y-v.y,z=u.z-v.z;
+        const xy=Math.hypot(x,y),len=Math.hypot(xy,z);
+        if(len<.06||len>.6)return null;
+        return {projection:xy/len,x:x/len,y:y/len,z:z/len};
+      }
+      const upper=segment(a.world,e.world),lower=segment(e.world,w.world);
+      if(upper===null||lower===null)return held();
+      // Near the optical axis, projected endpoints can coincide. Accept
+      // that shortening only when the measured 3D segment corroborates it.
+      const endOn=span<.035*shoulders;
+      if((endOn&&(!lower||lower.projection>.35))||
+         (humerus<.06*shoulders&&(!upper||upper.projection>.35)))return held();
+      const projection=lower?.projection??clamp(span/(.7*shoulders),0,1);
+      const facing=lower?clamp(lower.z,0,1):e.z>w.z?Math.sqrt(1-projection*projection):0;
+      if(!lower)weight*=.65;
+      // The mirrored wrist→elbow direction comes from the image except
+      // at vanishing spans, where dividing by pixel noise is unstable.
+      const dx=endOn?lower.x:(w.x-e.x)*projection/span;
+      const dy=endOn?lower.y:(e.y-w.y)*projection/(aspect*span);
+      // The shoulder and elbow directly measure the upper arm's direction.
+      // In the mirrored drawing its X is reversed, Y is in image-width
+      // units. Suppress the ray near the lens or on a conflicting depth fit.
+      let upperAxis;
+      if(humerus>.06*shoulders){
+        const x=(a.x-e.x)/humerus,y=(e.y-a.y)/(humerus*aspect);
+        let confidence=ease((humerus/shoulders-.06)/.24);
+        if(upper){
+          const agreement=-(x*upper.x+y*upper.y)/Math.max(.001,upper.projection);
+          confidence*=ease((upper.projection-.10)/.3)*ease((agreement-.25)/.55);
+        }else confidence*=.6;
+        if(confidence>0)upperAxis={x,y,confidence};
+      }
+      const trust=endOn||overlap||h.edge?0:clamp((.42-mismatch)/.22,0,1)*
+        clamp((span/shoulders-.10)/.25,0,1)*(h.sideUncertain ? .35 : 1);
+      const arm=aim({dx:340*dx,dy:340*dy,weight,facing,observation:{x:e.x,y:e.y,t},
+        upper:upper?.projection,lower:lower?.projection,upperAxis},e,w,trust);
+      if(last){
+        const delta=q=>Math.hypot(arm.dx-q.dx,arm.dy-q.dy);
+        const upperChange=q=>arm.upper==null||q.upper==null?0:Math.abs(arm.upper-q.upper);
+        const turn=q=>upperAxis?.confidence>.7&&q.upperAxis?.confidence>.7?
+          Math.hypot(upperAxis.x-q.upperAxis.x,upperAxis.y-q.upperAxis.y):0;
+        if(weight<last.arm.weight*.5&&t-last.stamp<190)return held();
+        const reversal=arm.dx*last.arm.dx+arm.dy*last.arm.dy<0;
+        const jump=delta(last.arm)>(overlap?115:210)||upperChange(last.arm)>(overlap ? .35 : .65)||
+          turn(last.arm)>(overlap ? .65 : 1.1);
+        if((reversal||jump)&&
+           (!last.pending||delta(last.pending.arm)>95||upperChange(last.pending.arm)>.25||
+             turn(last.pending.arm)>.5)){
+          // Confirm an apparent limb swap on the next independent pose.
+          // Normal motion goes straight to the IK interpolator.
+          last.pending={arm};
+          return held();
+        }
+      }
+      elbows[s]={id:h.trackId,stamp,arm,body:b,trust,point:p,shoulders};
+      return arm;
+    }
+    // The two wrist-relative estimates lose the spacing between elbows
+    // when the performer's arm lengths differ from the drawing. Measure
+    // that relationship once, in the same shoulder frame for both arms.
+    function pairElbows(goals,t,aspect,local){
+      if(!goals.every(g=>g?.forearm)){pairedPose=null;return}
+      const [r,l]=elbows;
+      // One noisy elbow may still be awaiting confirmation. Do not pair
+      // it with the other elbow from a different instant, or jerk apart.
+      if(Math.abs(r.stamp-l.stamp)<.5){
+        // Projected overlap alone is ambiguous. Do not start a contact
+        // without depth or refresh a previous contact using incomplete data.
+        const [left,right]=r.body.slice(2,4);
+        if(Number.isFinite(left.world?.z-right.world?.z))
+          pairedPose={r:r.id,l:l.id,stamp:r.stamp,body:r.body};
+      }
+      if(!pairedPose||r.id!==pairedPose.r||l.id!==pairedPose.l)return;
+      const age=t-pairedPose.stamp;
+      if(age<0||age>=250)return;
+      const [a,b,left,right]=pairedPose.body;
+      const span=Math.hypot(a.x-b.x,(a.y-b.y)/aspect);
+      const gap=Math.hypot(left.x-right.x,(left.y-right.y)/aspect)/span;
+      const z=Math.abs(left.world?.z-right.world?.z);
+      const depth=ease((.22-z)/.10);
+      const quality=Math.min(...goals.map(g=>g.forearm.weight));
+      const blend=ease((.60-gap)/.30)*depth*ease(quality/.50)*ease((250-age)/120);
+      if(!(blend>0))return;
+      // Like chest contact, use the measured shoulder line as the local
+      // horizontal. This pair is not a pair of face-relative wrist vectors.
+      const dx=local?(a.x-b.x)/span:1,dy=local?(a.y-b.y)/(aspect*span):0;
+      for(const [s,e] of [right,left].entries()){
+        const x=((a.x+b.x)/2-e.x)/span,y=(e.y-(a.y+b.y)/2)/(aspect*span);
+        goals[s].elbow={x:dx*x-dy*y,y:dy*x+dx*y,blend};
+      }
+    }
+    // A hand can disappear at the ear while Pose still sees the arm.
+    // Only continue a real hand that arrived there on the same track.
+    const rear=[null,null];
+    function behind(s,h,goal,pose,t,aspect){
+      let state=rear[s];
+      if(state&&(t<state.seen||t-state.seen>4000||t-face.t>200||
+         (h&&h.trackId!==state.id)))state=rear[s]=null;
+      const rel=p=>[(p.x-face.x)/face.width,(p.y-face.y)/(face.width*aspect)];
+      const near=p=>{
+        const [x,y]=rel(p);
+        return Math.abs(x)<1.22&&y> -1.35&&y<.68;
+      };
+      if(t-face.t>200)return false;
+      if(h){
+        if(!near(h.points[0])||h.trackId==null){rear[s]=null;return false}
+        if(!state)state=rear[s]={id:h.trackId,stamp:-Infinity,confirmed:-Infinity,approached:-Infinity};
+        state.goal={...goal};state.seen=t;state.point=h.points[0];
+      }
+      if(!state)return false;
+      const b=pose?.body,age=pose?.bodyAge??0,stamp=t-age;
+      if(b?.length===6&&age>=0&&age<95&&stamp>state.stamp+.5){
+        state.stamp=stamp;
+        const a=b[1-s],e=b[3-s],w=b[5-s];
+        const ear=s?pose.head?.leftEar:pose.head?.rightEar;
+        const nose=pose.head?.nose;
+        const dist=(p,q)=>Math.hypot(p.x-q.x,(p.y-q.y)/aspect)/face.width;
+        if(a?.visibility>.5&&e?.visibility>.48&&w?.visibility>.25&&near(w)){
+          const [x,y]=rel(w),[ex,ey]=rel(e);
+          const [px,py]=rel(state.point);
+          const depth=w.world?.z-ear?.world?.z;
+          const fromNose=w.world?.z-nose?.world?.z;
+          const dz=Number.isFinite(depth)&&ear.visibility>.45?depth:fromNose-.09;
+          // Use depths from Pose alone. Hand-model Z is wrist-relative
+          // and cannot be compared to the depth of the ears.
+          const raised=(e.y-a.y)/aspect<.55*face.width&&Math.hypot(ex,ey)>.75;
+          const sideOrTop=Math.abs(px)>.34||py<-.48;
+          const gap=dist(w,state.point);
+          const recent=t-state.confirmed<230;
+          const linked=h?gap<.48:recent||t-state.seen<400&&gap<.62;
+          const occluded=!h&&t-state.approached<400&&w.visibility<.78;
+          const deep=Number.isFinite(dz)?dz>(recent ? -.045 : h ? .018 : -.01):occluded;
+          if(h&&raised&&sideOrTop&&linked)state.approached=t;
+          const reach=dist(w,e);
+          if(raised&&linked&&deep&&reach>.21&&reach<3.35&&
+             (recent||sideOrTop&&(h||t-state.approached<400))){
+            state.confirmed=stamp;
+            // The observed wrist steers a held hand. Never extrapolate
+            // fingers, pair the elbows, or trigger face contact in hiding.
+            const gain=Math.min(244,340/reach);
+            state.target={...state.goal,x:483-244*x,y:410+244*y,behindHead:true,
+              inferred:true,contact:null,forearm:{dx:(x-ex)*gain,dy:(ey-y)*gain,
+                weight:Math.min(1,e.visibility),observation:{x:e.x,y:e.y,t:stamp}}};
+          }else if(dz<-.075||!raised||h&&!linked)state.confirmed=-Infinity;
+        }else if(w?.visibility>.55&&!near(w))state.confirmed=-Infinity;
+      }
+      if(t-state.confirmed>=220)return false;
+      if(h){
+        goal.behindHead=true;
+        goal.x=483+(face.x-h.points[0].x)*244/face.width;
+        goal.y=410+(h.points[0].y-face.y)*244/(face.width*aspect);
+      }
+      return true;
+    }
+
+    function update(hands,t,aspect,gain,surface,pose,bodyRoll=0,faceCenter){
+      const goals=[null,null];
+      if(!face||t-face.t>650){rear.fill(null);return goals}
+      const scale=244*gain/face.width;
+      const c=Math.cos(bodyRoll),sn=Math.sin(bodyRoll);
+      // Pose history and occluded hands stay in camera space. Convert only
+      // the current output so a held sample follows a changing root exactly
+      // once. The supplied face surface is already in drawing coordinates.
+      function localize(g){
+        if(!bodyRoll&&!faceCenter)return;
+        const x=g.x-483,y=g.y-410;
+        g.x=(faceCenter?.[0]??483)+c*x+sn*y;
+        g.y=(faceCenter?.[1]??410)+c*y-sn*x;
+        if(!bodyRoll)return;
+        g.direction-=bodyRoll;
+        g.joints=g.joints.map(([x,y,z])=>[c*x+sn*y,c*y-sn*x,z]);
+        const f=g.forearm,u=f?.upperAxis;
+        if(f)g.forearm={...f,dx:c*f.dx+sn*f.dy,dy:c*f.dy-sn*f.dx};
+        if(u)g.forearm.upperAxis={...u,x:c*u.x+sn*u.y,y:c*u.y-sn*u.x};
+      }
+      if(shoulders)observeTorso(hands,t,aspect);
+      const project=t-face.t<200&&hands.length?faceMap(face,surface,aspect):null;
+      for(const h of hands){
+        if(h.held||h.small)continue;
+        // There is exactly one authority for handedness: HandTracking.
+        // A right wrist on the left half of the stage is still a right wrist.
+        const s=h.side==='Right'?0:h.side==='Left'?1:-1;
+        if(s<0||goals[s])continue;
+        const p=h.points[0];
+        if(p.x<0||p.y<0||p.x>1||p.y>1)continue;
+        const motion=solve[s](h,t,aspect);
+        if(!motion)continue;
+        const dx=(face.x-p.x)*scale,dy=(p.y-face.y)*scale/aspect;
+        // The arm solver enforces a radial reach from the actual shoulder.
+        // An additional rectangular clamp here used to stop wide sweeps.
+        const goal=goals[s]={x:483+dx,y:410+dy,
+          ...motion,size:h.palmPx,uncertain:h.sideUncertain,trackId:h.trackId,
+          forearm:forearm(h,s,aspect,t)};
+        const hidden=pose&&behind(s,h,goal,pose,t,aspect);
+        localize(goal);
+        if(hidden){
+          alignment[s]=null;goal.contact=null;continue;
+        }
+        const offset=alignTips(h,goal,project),last=alignment[s];
+        if(offset.primary){
+          // A finger can pass in front of the face without touching it.
+          // Reject clearly separated depths only with a matching wrist.
+          const nose=pose?.head?.nose,w=pose?.body?.[5-s];
+          if(w?.visibility>.65&&nose?.visibility>.65&&
+             Math.hypot(w.x-p.x,(w.y-p.y)/aspect)<.42*face.width){
+            const dz=w.world?.z-nose.world?.z;
+            if(Number.isFinite(dz)){
+              const near=ease((.34+dz)/.12)*ease((.21-dz)/.10);
+              offset.x*=near;offset.y*=near;offset.primary.weight*=near;
+              if(!near)offset.primary=null;
+            }
+          }
+        }
+        alignChest(h,s,goal,t,aspect,offset);
+        if(last&&last.id===h.trackId&&t>last.t&&t-last.t<180){
+          const dist=Math.hypot(offset.x-last.x,offset.y-last.y);
+          const alpha=Math.min(1-Math.exp(-(t-last.t)/36),1.55*(t-last.t)/Math.max(1,dist));
+          offset.x=last.x+(offset.x-last.x)*alpha;
+          offset.y=last.y+(offset.y-last.y)*alpha;
+        }
+        alignment[s]={...offset,t,id:h.trackId};
+        goal.x+=offset.x;goal.y+=offset.y;
+        goal.contact=offset.primary;
+      }
+      if(pose)for(let s=0;s<2;s++){
+        if(goals[s]||!rear[s])continue;
+        if(hands.some(h=>!h.held&&(h.trackId===rear[s].id||
+           Math.hypot(h.points[0].x-rear[s].point.x,(h.points[0].y-rear[s].point.y)/aspect)<.24*face.width))){
+          rear[s]=null;continue;
+        }
+        if(behind(s,null,null,pose,t,aspect)){
+          goals[s]={...rear[s].target};
+          localize(goals[s]);
+        }
+      }
+      if(pairPalms&&bodyRoll&&goals[0]&&goals[1]){
+        // PalmContact compares measured gaps with the local glove axes.
+        // Its input points are unmirrored, so the rotation sign is reversed.
+        const point=p=>{
+          if(!p)return p;
+          const x=p.x-face.x,y=(p.y-face.y)/aspect;
+          return {...p,x:face.x+c*x-sn*y,y:face.y+(c*y+sn*x)*aspect};
+        };
+        hands=hands.map(h=>({...h,points:h.points.map(point),body:h.body?.map(point)}));
+      }
+      pairPalms?.(hands,goals,t,aspect);
+      if(!goals.some(g=>g?.behindHead))pairElbows(goals,t,aspect,!!(bodyRoll||faceCenter));
+      else pairedPose=null;
+      return goals;
+    }
+    return {observe,update,get face(){return face}};
+  }
+  return {create,skeleton};
+})();
+if(typeof module!=='undefined')module.exports=HandMapping;

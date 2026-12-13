@@ -1,0 +1,21 @@
+#face-settings{display:grid;gap:14px;min-width:0}
+#face-settings .card{min-width:0}
+#face-settings h2{align-items:center}
+#face-settings label{display:grid;grid-template-columns:5em minmax(0,1fr) 3.9em;align-items:center;gap:8px;min-height:28px}
+#face-settings input[type=range]{width:100%;min-width:0;margin:0;accent-color:var(--accent)}
+#face-settings output{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#face-settings .check{display:flex;gap:6px}
+#face-settings .check input{accent-color:var(--accent);margin:0}
+#face-settings select{font:inherit;color:var(--ink);height:28px;border-radius:7px;border:1px solid var(--line);background:#fff;padding:0 6px}
+#face-settings .curve+.curve{margin-top:10px}
+#face-settings .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+#face-settings .head span{color:var(--muted);font-size:11px}
+#face-settings canvas{width:100%;height:132px;display:block;background:#f5f7f9;border-radius:9px;touch-action:none;cursor:crosshair}
+#face-settings .foot{display:grid;grid-template-columns:auto minmax(0,1fr) 2.5em auto;gap:8px;align-items:center;margin-top:4px}
+#face-settings .foot button{height:26px;padding:0 10px;font-size:12px}
+#face-settings .mic-controls,#face-settings .mic-controls label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#micMeter{position:relative;height:9px;border-radius:5px;background:var(--track);overflow:hidden;margin:8px 0 4px}
+#micMeter i{position:absolute;left:0;top:0;bottom:0;background:#1f9d6b}
+#micMeter b{position:absolute;top:0;bottom:0;width:2px;background:var(--accent)}
+#micInfo{font-variant-numeric:tabular-nums}
+#face-settings:has([data-key=enhanced]:not(:checked)) #tune .note{color:var(--accent)}

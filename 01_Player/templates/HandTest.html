@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>桑多涅 · 实时手部识别</title>
+<style>
+:root{color-scheme:light;--ink:#172932;--sub:#526571;--paper:#edf1f3;--line:#dce4e8;--red:#ae3047;--left:#007c79;--right:#965314}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 "Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1510px;margin:auto;padding:24px clamp(14px,3vw,42px)}
+header,.tools,.stat,.options,.title,.row,.meta,.actions{display:flex;align-items:center;gap:10px}
+header,.title,.stat,.meta{justify-content:space-between}header{margin-bottom:20px}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,2vw,29px);letter-spacing:.035em}h2{font-size:16px}
+.eyebrow{color:var(--red);font:700 11px/1.6 ui-monospace,monospace;letter-spacing:.15em}
+button,.file{border:1px solid #cfd9df;background:#fff;border-radius:9px;color:inherit;cursor:pointer;font:inherit;font-weight:550;padding:8px 14px;white-space:nowrap}
+button:not(:disabled):hover,.file:hover{filter:brightness(.96)}button:disabled{opacity:.46;cursor:default}
+:focus-visible,.file:focus-within{outline:3px solid #479cf6;outline-offset:3px}
+#start{background:var(--red);border-color:transparent;color:#fff;padding-inline:20px}
+#start.active{background:#263843}
+#file{position:absolute;height:1px;width:1px;opacity:0}
+.grid{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(405px,1fr);gap:16px;align-items:start}
+.stack{display:grid;gap:14px;min-width:0}
+section{background:white;border:1px solid var(--line);border-radius:17px;padding:16px 19px;min-width:0}
+.stage{padding:0;overflow:hidden}#view{aspect-ratio:16/9;position:relative;background:#101e28;isolation:isolate}
+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#video{display:none}#view.mirror canvas{transform:scaleX(-1)}
+#empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;text-align:center;padding:15px;color:#e1ecf0;background:radial-gradient(ellipse at 50% 45%,#213844,#11212c 74%)}
+#empty svg{width:clamp(55px,8vw,102px);color:#79d6c7;margin-bottom:5px}
+#empty strong{font-size:17px}#empty p{color:#aabac3;font-size:13px}
+[hidden]{display:none!important}
+#source{position:absolute;top:13px;left:14px;color:#fff;background:#142630cc;border-radius:7px;padding:4px 10px;font-size:12px}
+.stat{padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap;gap:6px}
+#status{font-weight:600}#perf,.sub,.meta{color:var(--sub);font-size:12px}
+.options{flex-wrap:wrap;gap:9px 17px;padding:12px 16px;font-size:13px}label{cursor:pointer}
+input[type=checkbox]{accent-color:var(--red);margin:0 6px 0 0;vertical-align:-1px;width:14px;height:14px}
+.actions,.tools{flex-wrap:wrap}.actions{margin:12px 0 9px}.actions button{font-size:13px;padding:6px 12px}
+.detail{padding-top:8px;color:var(--sub);font-size:13px}
+#Left{--t:var(--left)}#Right{--t:var(--right)}
+.title h2{display:flex;align-items:center;gap:9px}.side{background:var(--t);color:white;border-radius:7px;padding:2px 8px;font-size:13px}
+.state{color:var(--t)}.title small{color:var(--sub);font-size:12px;font-weight:400}
+.row{display:grid;grid-template-columns:3.4em minmax(56px,1fr) repeat(3,2.5em) 3.5em;gap:7px;font-size:13px;text-align:right;min-height:30px}
+.row>:first-child{text-align:left}.row.names{margin:8px 0 2px;font-size:12px;color:var(--sub);border-bottom:1px solid var(--line)}
+.row .meter{position:relative;background:#e9eff2;border-radius:5px;height:18px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--t);opacity:.28}
+.meter em{position:absolute;right:5px;top:0;font:550 12px/18px ui-monospace,monospace}
+.meta{margin-top:9px;padding-top:9px;border-top:1px solid var(--line);flex-wrap:wrap;gap:4px}
+.bad{color:#a43834}.guide{font-size:12px;line-height:1.75;color:var(--sub);padding:0 3px}
+#cal{color:var(--left);min-height:20px}#cal.bad{color:#a43834}
+@media(max-width:990px){.grid{grid-template-columns:1fr}.hands{grid-template-columns:1fr 1fr}.guide{grid-column:1/-1}header{align-items:start;flex-direction:column;gap:12px}}
+@media(max-width:825px){.hands{grid-template-columns:1fr}.grid,.stack{gap:12px}main{padding-top:15px}header{margin-bottom:12px}section{padding:13px}.tools{gap:7px}.tools>*{font-size:13px;padding:8px 10px}#start{padding-inline:12px}.options{gap:8px 13px}.row{gap:4px;font-size:12px}.title{flex-wrap:wrap}#empty p{font-size:11px}#empty strong{font-size:14px}.stat{font-size:12px}#source{top:8px;left:9px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><div class="eyebrow">SANDRONE &nbsp; / &nbsp; LIVE2D</div><h1>实时手部识别</h1></div>
+  <div class="tools">
+    <button id="start">开启摄像头</button>
+    <label class="file">本地视频<input id="file" type="file" accept="video/*"></label>
+    <button id="export" disabled>导出数据</button>
+  </div>
+</header>
+<div class="grid">
+<div class="stack">
+  <section class="stage">
+    <div id="view" class="mirror">
+      <video id="video" muted playsinline></video>
+      <canvas id="overlay"></canvas>
+      <div id="empty">
+        <svg viewBox="0 0 116 122" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M53 112 31 86 16 72 7 58M31 86 36 63 31 41 28 26 26 13 M53 112 36 63 54 57 55 33 55 16 55 5M54 57 73 62 77 40 80 24 82 13M73 62 89 71 97 54 103 43 109 34 M89 71 53 112" opacity=".65"/>
+          <g fill="#18333b"><circle cx="53" cy="112" r="5"/><circle cx="31" cy="86" r="3"/><circle cx="16" cy="72" r="3"/><circle cx="36" cy="63" r="4"/><circle cx="31" cy="41" r="3"/><circle cx="28" cy="26" r="3"/><circle cx="54" cy="57" r="4"/><circle cx="55" cy="33" r="3"/><circle cx="55" cy="16" r="3"/><circle cx="73" cy="62" r="4"/><circle cx="77" cy="40" r="3"/><circle cx="80" cy="24" r="3"/><circle cx="89" cy="71" r="4"/><circle cx="97" cy="54" r="3"/><circle cx="103" cy="43" r="3"/></g>
+          <g fill="currentColor"><circle cx="7" cy="58" r="4"/><circle cx="26" cy="13" r="4"/><circle cx="55" cy="5" r="4"/><circle cx="82" cy="13" r="4"/><circle cx="109" cy="34" r="4"/></g>
+        </svg>
+        <strong id="prompt">开启摄像头，把双手放进画面</strong>
+        <p>画面仅在本机处理，不读取麦克风</p>
+      </div>
+      <div id="source" hidden></div>
+    </div>
+    <div class="stat"><span id="status">等待输入</span><span id="perf">每手 21 个关键点</span></div>
+    <div class="options">
+      <label><input id="cpu" type="checkbox">CPU 模式</label>
+      <label><input id="mirror" type="checkbox" checked>镜像预览</label>
+      <label><input id="assist" type="checkbox" checked>漏手补检</label>
+      <label><input id="raw" type="checkbox">对照原始点</label>
+      <label><input id="tips" type="checkbox">只看指尖</label>
+    </div>
+  </section>
+  <section>
+    <div class="title"><h2>个人校准</h2><small>可选 · 仅本次使用</small></div>
+    <p class="detail">双手对准镜头，先伸直五指，再握拳。做好姿势后点对应按钮，保持 1.5 秒。可以单手校准。</p>
+    <div class="actions">
+      <button id="open" disabled>校准张掌</button><button id="closed" disabled>校准握拳</button>
+      <button id="reset" disabled>恢复默认</button>
+      <button id="anchor-left" disabled>单手校正为左手</button><button id="anchor-right" disabled>单手校正为右手</button>
+    </div>
+    <p id="cal" class="sub" role="status">当前使用默认弯曲范围</p>
+  </section>
+</div>
+<div class="stack hands">
+  <section id="Left"></section><section id="Right"></section>
+  <p class="guide">弯曲度从伸直到握紧为 0–100%。根、中、末为三维估算角度，拇指单独计算。捏合间距以掌宽和掌长的平均值为单位。白圈为原始点，红点表示测量不稳。镜像只改变预览方向。导出最近 20 秒的数值，不含画面。</p>
+</div>
+</div>
+</main>
+<script id="mp-bundle" type="application/octet-stream">__MP_BUNDLE__</script>
+<script id="mp-loader" type="application/octet-stream">__MP_LOADER__</script>
+<script id="mp-wasm" type="application/octet-stream">__MP_WASM__</script>
+<script id="mp-hand" type="application/octet-stream">__MP_HAND__</script>
+<script id="mp-pose" type="application/octet-stream">__MP_POSE__</script>
+<script>
+'use strict';
+__ENGINE__
+__SOLVER__
+(()=>{
+  const $=id=>document.getElementById(id),video=$('video'),canvas=$('overlay'),ctx=canvas.getContext('2d');
+  const names={Left:'左手',Right:'右手'},colors={Left:'#42f4d8',Right:'#ffbd61'};
+  const gestures={uncertain:'待确认',pending:'识别中',palm:'张掌',point:'食指指向',thumb:'竖拇指',
+    victory:'V 手势',two:'双指伸出',pinch:'捏合',fist:'握拳',free:'自由手型'};
+  const states={open:'伸直',closed:'弯曲',partial:'半弯',unknown:'不稳'};
+  const digits=['拇指','食指','中指','无名指','小指'];
+  const ui={};
+  for(const side in names){
+    const el=$(side);
+    el.innerHTML='<div class="title"><h2><span class="side">'+names[side]+'</span><span class="state"></span></h2><small></small></div>'+
+      '<div class="row names"><span>手指</span><span>弯曲度</span><span>根</span><span>中</span><span>末</span><span>状态</span></div>'+
+      digits.map(n=>'<div class="row finger"><span>'+n+'</span><span class="meter"><i></i><em></em></span><span></span><span></span><span></span><span></span></div>').join('')+
+      '<div class="meta"><span></span><span></span></div>';
+    ui[side]={name:el.querySelector('.state'),note:el.querySelector('small'),rows:[...el.querySelectorAll('.finger')],
+      meta:el.querySelectorAll('.meta span')};
+  }
+  function panels(hands){
+    for(const side in ui){
+      const u=ui[side],hand=hands.find(h=>h.side===side);
+      u.name.textContent=hand?(hand.held?'暂时丢失':gestures[hand.gesture]):'未检出';
+      u.note.textContent=!hand?'':hand.held?'保留上帧 '+Math.round(hand.age)+' ms':
+        hand.small?'请靠近镜头':hand.edge?'请完整露出手指':hand.extra?'补检命中':hand.sideUncertain?'左右待确认':'跟踪中';
+      u.rows.forEach((row,i)=>{
+        const f=hand?.fingers[i],ok=f?.reliable;
+        row.querySelector('i').style.width=(ok?100*f.curl:0)+'%';
+        row.querySelector('em').textContent=ok?Math.round(100*f.curl)+'%':'—';
+        ['base','near','far'].forEach((key,j)=>row.children[j+2].textContent=ok?Math.round(f[key])+'°':'—');
+        row.children[5].textContent=f?states[f.state]:'—';
+        row.children[5].classList.toggle('bad',!!f&&!ok);
+      });
+      u.meta[0].textContent=hand?'掌部跨度 '+Math.round(hand.palmPx)+' px':'掌部跨度 —';
+      u.meta[1].textContent='拇食指间距 '+(hand&&hand.fingers[0].reliable&&hand.fingers[1].reliable?hand.gap.toFixed(2):'—');
+    }
+  }
+  const bones=[[0,5,9,13,17,0],[0,1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16],[17,18,19,20]];
+  function draw(frame,hands){
+    const w=frame.width,h=frame.height;
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    ctx.drawImage(frame,0,0);
+    const k=Math.max(1,w/900);
+    ctx.lineWidth=2*k;ctx.lineCap='round';ctx.lineJoin='round';
+    for(const hand of hands){
+      const pts=hand.points,c=colors[hand.side];
+      ctx.globalAlpha=hand.held ? .45 : 1;
+      ctx.strokeStyle=c;
+      if(!$('tips').checked)for(const path of bones){
+        ctx.beginPath();
+        for(const j of path)ctx.lineTo(pts[j].x*w,pts[j].y*h);
+        ctx.stroke();
+      }
+      pts.forEach((p,i)=>{
+        const tip=i>0&&i%4===0;
+        if(!tip&&$('tips').checked)return;
+        const ok=i===0||hand.fingers[(i-1)>>2].reliable;
+        ctx.beginPath();ctx.arc(p.x*w,p.y*h,k*(tip?5.5:3),0,2*Math.PI);
+        ctx.fillStyle=ok?c:'#ff5268';ctx.fill();ctx.strokeStyle='#071825';ctx.lineWidth=k;ctx.stroke();
+        if($('raw').checked){
+          const r=hand.raw[i];ctx.beginPath();ctx.arc(r.x*w,r.y*h,k*(tip?7:4),0,2*Math.PI);
+          ctx.strokeStyle='white';ctx.stroke();
+        }
+      });
+      ctx.lineWidth=2*k;ctx.globalAlpha=1;
+    }
+  }
+  let engine,session=0,stream,fileUrl,busy=false,running=false,history=[],last=null,tracker=HandTracking.create();
+  let stats={},stamp=-1,lastMedia=-1,pending=null;
+  const controls=active=>{for(const id of ['open','closed','reset','anchor-left','anchor-right'])$(id).disabled=!active};
+  function stop(message='等待输入'){
+    session++;running=false;busy=false;pending=null;$('cpu').disabled=false;
+    engine?.close();engine=null;
+    stream?.getTracks().forEach(t=>t.stop());stream=null;
+    video.onended=video.onerror=null;video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+    if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=null;
+    $('start').classList.remove('active');$('start').textContent='开启摄像头';$('empty').hidden=false;
+    $('source').hidden=true;$('status').textContent=message;$('perf').textContent='每手 21 个关键点';
+    ctx.clearRect(0,0,canvas.width,canvas.height);last=null;panels([]);controls(false);
+    tracker=HandTracking.create();$('cal').textContent='当前使用默认弯曲范围';$('cal').className='sub';
+  }
+  function fail(e){
+    stop(e.name==='NotAllowedError'?'没有摄像头权限，请在浏览器中允许访问':
+      e.name==='NotFoundError'?'未找到摄像头，可选本地视频测试':'无法识别 · '+e.message);
+  }
+  function report(cal){
+    if(!cal)return;
+    const label=cal.pose==='open'?'张掌':'握拳';
+    const el=$('cal');
+    if(cal.remaining>0){el.textContent='请保持'+label+' '+(cal.remaining/1000).toFixed(1)+' 秒';return}
+    controls(true);
+    el.classList.toggle('bad',!cal.saved.length);
+    el.textContent=cal.saved.length?cal.saved.map(s=>names[s]).join('、')+'已校准'+label:'未采到稳定的'+label+'，请完整露出手掌后重试';
+  }
+  function schedule(id){
+    if(!running||session!==id)return;
+    if(video.requestVideoFrameCallback)video.requestVideoFrameCallback((now,meta)=>step(id,meta.mediaTime));
+    else requestAnimationFrame(()=>step(id,video.currentTime));
+  }
+  function step(id,mediaTime){
+    if(!running||session!==id)return;
+    schedule(id);
+    if(video.readyState<2||mediaTime===lastMedia)return;
+    if(busy){pending=mediaTime;return}
+    consume(id,mediaTime);
+  }
+  async function consume(id,mediaTime){
+    busy=true;lastMedia=mediaTime;
+    const t0=performance.now(),t=stamp=Math.max(t0,stamp+1);
+    let frame;
+    try{
+      // Preview and landmarks share the very same capture, even during fast motion.
+      frame=await createImageBitmap(video);
+      if(id!==session)return;
+      const result=await engine.detect(frame,t,{assist:$('assist').checked});
+      if(id!==session)return;
+      const {hands,calibration}=tracker.update(result.candidates,t,frame.width,frame.height);
+      draw(frame,hands);panels(hands);report(calibration);
+      const now=performance.now();
+      if(!stats.frames){stats.start=now;stats.ms=result.ms;stats.rtt=now-t0;controls(true)}
+      stats.frames++;stats.count++;
+      stats.ms+=.12*(result.ms-stats.ms);stats.rtt+=.12*(now-t0-stats.rtt);
+      if(now-stats.start>=1000){stats.fps=Math.round(1000*stats.count/(now-stats.start));stats.start=now;stats.count=0}
+      last={t,mediaTime,width:frame.width,height:frame.height,hands,ms:result.ms,base:result.base,retry:result.retry};
+      history.push(last);while(history[0].t<t-20000)history.shift();
+      $('empty').hidden=true;$('source').hidden=false;$('export').disabled=false;
+      $('source').textContent=(stream?'摄像头':'本地视频')+' · '+frame.width+' × '+frame.height;
+      const n=hands.filter(h=>!h.held).length;
+      $('status').textContent=n?'检出 '+n+' 只手 · '+21*n+' 个关键点':hands.length?'短暂丢失':'请将手掌放进画面';
+      $('perf').textContent=stats.delegate+' · '+(stats.fps||'—')+' fps · 推理 '+Math.round(stats.ms)+' ms · 处理 '+Math.round(stats.rtt)+' ms';
+      window.dispatchEvent(new CustomEvent('sandrone:hands',{detail:last}));
+    }catch(e){if(id===session)fail(e)}
+    finally{
+      frame?.close();
+      if(id===session){
+        busy=false;
+        const latest=pending;pending=null;
+        if(latest!==null&&running&&video.readyState>=2)consume(id,latest);
+      }
+    }
+  }
+  async function begin(file){
+    stop();const id=session;
+    running=true;$('cpu').disabled=true;history=[];lastMedia=-1;stats={frames:0,count:0,fps:0};$('export').disabled=true;
+    $('start').textContent='停止识别';$('start').classList.add('active');
+    $('mirror').checked=!file;$('mirror').onchange();
+    $('status').textContent=file?'正在打开本地视频':'等待摄像头权限';
+    try{
+      if(file){fileUrl=URL.createObjectURL(file);video.src=fileUrl}
+      else{
+        if(!navigator.mediaDevices?.getUserMedia)throw Error('请在 Chrome 中打开本地文件或使用 localhost');
+        const source=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+          facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+        if(id!==session){source.getTracks().forEach(t=>t.stop());return}
+        stream=source;video.srcObject=source;
+        source.getVideoTracks()[0].onended=()=>{if(id===session)stop('摄像头已断开')};
+      }
+      $('status').textContent='正在启动本地识别模型…';
+      engine=HandEngine.create();
+      const info=await engine.load($('cpu').checked?'CPU':'GPU');if(id!==session)return;
+      stats.delegate=info.delegate;
+      video.onended=()=>{if(id===session)stop('视频已结束，可导出数据')};
+      video.onerror=()=>{if(id===session)stop('无法解码该视频，请换用浏览器支持的格式')};
+      await video.play();if(id!==session)return;
+      $('status').textContent='正在识别首帧…';schedule(id);
+    }catch(e){if(id===session)fail(e)}
+  }
+  $('start').onclick=()=>running?stop('已停止识别'):begin(null);
+  $('file').onchange=()=>{const f=$('file').files[0];$('file').value='';if(f)begin(f)};
+  $('mirror').onchange=()=>$('view').classList.toggle('mirror',$('mirror').checked);
+  for(const key of ['open','closed'])$(key).onclick=()=>{
+    controls(false);$('cal').className='sub';tracker.calibrate(key,performance.now());
+  };
+  for(const side of ['Left','Right'])$('anchor-'+side.toLowerCase()).onclick=()=>{
+    const ok=tracker.anchor(side);
+    $('cal').classList.toggle('bad',!ok);
+    $('cal').textContent=ok?'已校正为'+names[side]+'，持续跟踪期间有效':'校正时只举一只手，再选它是你的左手还是右手。';
+  };
+  $('reset').onclick=()=>{tracker=HandTracking.create();$('cal').className='sub';$('cal').textContent='已恢复默认弯曲范围'};
+  $('export').onclick=()=>{
+    const data={width:canvas.width,height:canvas.height,coordinates:'unmirrored',fingerOrder:digits,frames:history};
+    const blob=new Blob([JSON.stringify(data,(k,v)=>typeof v==='number'?+v.toFixed(6):v)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='sandrone-hands-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+  };
+  window.addEventListener('pagehide',()=>stop());
+  window.HandTest={get stats(){return stats},last:()=>last};
+  panels([]);
+})();
+</script>
+</body>
+</html>

@@ -279,6 +279,7 @@ def write(model, target=TARGET):
             "hands_drag.js",
             "mesh.js",
             "airflow.js",
+            "hair_contact.js",
             "dance.js",
         )
     ]

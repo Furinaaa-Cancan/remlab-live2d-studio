@@ -10,3 +10,7 @@
 *.npz binary
 *.m4a binary
 *.mp4 binary
+
+# Keep the upstream MediaPipe distribution byte-for-byte.
+03_Assets/Vendor/mediapipe/vision_* binary
+03_Assets/Vendor/mediapipe/*.task binary

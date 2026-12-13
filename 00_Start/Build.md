@@ -16,9 +16,13 @@ python3 02_Source/dance.py
 python3 02_Source/portal.py
 ```
 
-`dance.py` 将 03_Assets 下的分件、九向数据、动作和声音打包为 `01_Player/Motion.html`。`portal.py` 将同一个运行时放进两份模板，输出 `index.html` 和 `Lookbook.html`。只改界面模板时，单独运行最后一条即可。打包会覆盖这三份生成文件。
+只改 `tracking.js`、`face_engine.js`、`face_ui.js`、`face_ui.css` 或界面模板时，从仓库根目录运行 `python3 02_Source/portal.py` 即可。它读取 `01_Player/Motion.html`，重建 `index.html`、`Lookbook.html`、`Facecap.html` 和 `FaceTest.html`。请勿并发运行多个构建。
 
-`dance.py` packs the layers, directional rig, motion and audio in 03_Assets into `01_Player/Motion.html`. Then `portal.py` embeds the same runtime in both templates and writes `index.html` and `Lookbook.html`. For template edits alone, run the last command. The build replaces the generated files.
+For changes to the face tracker, device engine, settings panel or UI templates, run only `python3 02_Source/portal.py`. It reads `01_Player/Motion.html` and rebuilds the four offline pages listed above. Run one build at a time.
+
+改动 `dance.js` 或 `expressions.js` 等播放器运行时代码时，先运行 `python3 02_Source/restitch.py` 复用已有模型并重拼 `Motion.html`，再运行 `portal.py`。分件、九向数据、动作或声音有变化时，按上面的完整流程运行 `dance.py` 和 `portal.py`。
+
+After changes to player code such as `dance.js` or `expressions.js`, run `python3 02_Source/restitch.py` to reuse the packed model, then run `portal.py`. For asset changes, use the full build above.
 
 | 位置 · Location | 修改内容 · Edit here |
 | --- | --- |
@@ -28,6 +32,25 @@ python3 02_Source/portal.py
 | `02_Source/springs.js`, `wind.py`, `airflow.js` | 弹簧、网格权重和顶点偏移 · Springs, mesh weights and displacement |
 | `02_Source/expressions.js`, `jaw.py`, `headband.py` | 表情、下巴和头饰 · Expressions, jaw and headband |
 | `02_Source/hands_drag.js`, `elbow.js`, `gloves.js` | 拖手、关节和手套 · Hand input, joints and gloves |
+| `02_Source/tracking.js`, `02_Source/face_engine.js`, `01_Player/templates/Facecap.part.html`, `03_Assets/Vendor/mediapipe/` | 摄像头面捕版 `Facecap.html` · Camera face tracking page |
+| `01_Player/templates/FaceTest.html`（同上共用识别代码） | 面部识别检测页 `FaceTest.html`，不带角色 · Face-recognition check page, no character |
+| `02_Source/face_ui.js`, `02_Source/face_ui.css` | 两页共用的曲线、眼睛、麦克风、灵敏度与本地设置 · Shared tracking controls and preferences |
+| `02_Source/face_calibration.js`、`face_profile.js`、`face_surface.js`、`face_fit_ui.js`、`face_fit.css` | 个人校准、视线、标准参数和角色定位面板 |
+| `02_Source/face_kit.py` | 从同一套代码生成[独立面捕模块](FaceTrackingKit.zip)，接入方式见[使用说明](FaceTrackingKit.md) |
+| `02_Source/tracking_tests/` | 映射测试、假设备浏览器检查和录像对比 · Mapping tests, simulated inputs and recording comparisons |
+
+在仓库根目录运行 `python3 02_Source/portal.py --hands` 可用当前面捕、手捕及渲染源码单独重建[面捕与手捕联动版](../01_Player/Live.html)。`python3 02_Source/hand_test.py` 重建独立手部检测页（本地生成 `HandTest.html`）。[操作和复测说明](HandTracking.md)
+
+单独重建[个人校准版](Tracking.md)时，在仓库根目录执行以下命令。两个播放器均从当前渲染源码与已有模型组装，不会改写舞蹈版或普通网页。RTMW3D 实验版需在重建联动版后按 [HandTracking.md](HandTracking.md) 重新打包。
+
+```sh
+python3 02_Source/portal.py --face
+python3 02_Source/portal.py --hands
+python3 02_Source/face_kit.py
+node --test 02_Source/tracking_tests/test_face*.cjs
+python3 02_Source/tracking_tests/check_face_fit.py
+python3 02_Source/tracking_tests/benchmark_arm_live.py --guide --both-hands 01_Player/Handcap.html
+```
 
 ## 检查 · Verify
 
@@ -42,29 +65,62 @@ python3 02_Source/verify_dance.py
 
 The interaction checks use Chromium with mouse and emulated touch on both pages. The arm check inspects shoulder-to-hand continuity on both sides for all 635 frames. Phone emulation cannot cover every device or browser.
 
-## 在线版 · Web build
+### 面捕回归 · Face tracking
 
-先完成打包并安装上面的测试依赖和 Chromium。在仓库根目录运行以下命令，输出到一个全新的临时目录。用终端打印的本机地址访问页面，按 Ctrl+C 结束本机预览。
+从仓库根目录开始。基础角度测试使用合成输入，增强测试需要 `raw1.json`，录像对比需要本地的 `raw1.json`、`raw2.json`。浏览器测试使用 Chromium 假摄像头和假麦克风，需要 `video/face_test.wav` 和两段 Y4M 视频。这些测试数据不在 Git 中。缺少 Y4M 时，可用 FFmpeg 从对应的本地 MP4 转换，已有文件会保留。
 
-Build the offline player and install the test tools and Chromium above. Run these commands from the repository root. Open the local URL and press Ctrl+C to stop the preview.
+Start at the repository root. The base tests use synthetic inputs. The enhanced tests require `raw1.json` and replay needs both raw JSON files. Browser checks use fake devices only and need the local WAV and Y4M files. Test media and raw recordings are excluded from Git.
 
 ```sh
+cd 02_Source/tracking_tests
+node test_tracking.cjs ../tracking.js
+node test_enhanced.cjs ../tracking.js
+for clip in raw1.json raw2.json
+do
+  node ab_eval.cjs "$clip" baselines/tracking.v3.js ../tracking.js
+  node diag2.cjs "$clip" baselines/tracking.v3.js ../tracking.js
+done
+for stem in face_test face_test2
+do
+  if [ ! -f "video/$stem.y4m" ]
+  then
+    ffmpeg -nostdin -n -i "video/$stem.mp4" -pix_fmt yuv420p "video/$stem.y4m"
+  fi
+done
+python3 check_panel.py
+python3 check_head_pose.py
+python3 check_curves.py
+python3 check_microphone.py
+python3 check_facetest.py
+python3 check_facetest.py video/face_test2.y4m
+cd ../..
+```
+
+`check_curves.py` 逐页检查相同输入下的曲线响应、眼睛同步、两种音频口型、隐藏时停止采集和刷新后恢复设置。`check_microphone.py` 模拟延迟授权、拒绝、音频恢复超时及断开重试，包含一次 15 秒的实际超时。`check_facetest.py` 对两页分别检查 Worker 与主线程，检测页另验 JSON 导出。结果说明见 [Tracking.md](Tracking.md)。
+
+`check_head_pose.py` 读取 WebGL 旋转和位移，检查中性角度、左右歪头、手动微调和退出面捕后恢复原姿势。性能复测可在仓库根目录运行 `python3 02_Source/tracking_tests/benchmark_face.py`，也可以依次附上两个版本的 `01_Player` 目录。测试期间请避免并行运行其他性能测试。100% 表示一个逻辑核心，计入 Chromium 的 GPU 进程使用的 CPU 时间。
+
+## 实时捕捉网页版 · Live capture on GitHub Pages
+
+[在线体验](https://furinaaa-cancan.github.io/sandrone-live2d/) · [分层浏览](https://furinaaa-cancan.github.io/sandrone-live2d/layers/) · [公开版单文件](../01_Player/Live.html) · [发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
+
+从仓库根目录重建。前两条命令生成本地联动版和只保留站姿的公开版。只预览已提交的版本时，从第三条开始即可。
+
+Run the first two commands after changing the tracking code or character. To preview the committed release, start at the third command.
+
+```sh
+python3 02_Source/portal.py --hands
+python3 02_Source/site_capture.py --export
 out="$(mktemp -d)"
-python3 02_Source/site_build.py "$out"
+python3 02_Source/site_capture.py --dist "$out/dist"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 ```
 
-[构建脚本](../02_Source/site_build.py)在首页内嵌首帧预览，将无损纹理、网格和手套压进带哈希的模型文件。舞曲和三句语音各自按需加载。首次打开时，检查右侧面板在加载完成后出现，试拖手、播放、按住无风、点播一句再停止。
+打开 [localhost:8080](http://localhost:8080/)。点击开启摄像头之后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
 
-The [builder](../02_Source/site_build.py) embeds a poster in the page and packs lossless textures, meshes and gloves into a hashed model file. Music and three voice clips load on demand. Check that the controls appear when the poster clears. Test dragging, dance playback, wind suspension and a single spoken line.
+提交 `01_Player/Live.html` 到 `main` 后，在 Actions 里手动运行 **Publish the interactive demo**。工作流只读取公开版、[构建脚本](../02_Source/site_capture.py)和分层浏览页。二维网格、服装和头发都在浏览器端渲染。
 
-### GitHub Pages
-
-[打开互动页](https://furinaaa-cancan.github.io/sandrone-live2d/)　·　[查看发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
-
-确认 `01_Player/index.html` 已更新并推送到 `main`。在 Actions 选择 **Publish the interactive demo**，点击 **Run workflow**，选择 `main`。工作流先从离线版构建首页、模型和四段音频，再把分层浏览器放到 `layers/`，把 README 使用的七段录屏放到 `media/`。这些资源按链接单独打开。发布后检查拖手、参数、声音、图层切换和视频播放。
-
-Commit the updated offline player to `main` and push. Under Actions, select **Publish the interactive demo** and choose **Run workflow** on `main`. The workflow builds the player, model and four audio clips. It adds the standalone layer viewer under `layers/` and seven README videos under `media/`. They load on separate visits. Check dragging, controls, audio, layer toggles and video playback after deployment.
+Open [localhost:8080](http://localhost:8080/) and check both the camera and the layer viewer. The camera starts only after a click. The build serves six same-origin vision assets and keeps the spoken lines. It excludes the dance, music, test recordings and calibration profiles. Commit `01_Player/Live.html` to `main`, then manually run **Publish the interactive demo**.
 
 ## 导出 · Record
 

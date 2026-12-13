@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>桑多涅 · 面部识别检测</title>
+<!-- 由 02_Source/portal.py 生成：MediaPipe、tracking.js、face_engine.js、face_ui.js 与样式内嵌，离线可用。 -->
+<style>
+:root{color-scheme:light;--ink:#1a2530;--muted:#5d6b78;--paper:#e9eef2;--card:#fff;--line:#e3e8ec;--accent:#b93341;--track:#dce2e7;
+ --c1:#2f6fd6;--c2:#1f9d6b;--c3:#d64545;--c4:#8a4fd6;--c5:#e08a1e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:13px/1.5 "Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
+button{font:inherit;cursor:pointer;border:0;border-radius:9px;height:32px;padding:0 13px;background:#fff;color:var(--ink);box-shadow:0 1px 3px #1a25301a}
+button:hover{color:var(--accent)}
+button[aria-pressed=true],button.primary{background:var(--accent);color:#fff}
+button:disabled{opacity:.45;pointer-events:none}
+header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:14px 18px}
+header h1{font-size:18px;margin:0 8px 0 0;letter-spacing:.04em}
+header h1 small{font-size:12px;color:var(--muted);font-weight:500;margin-left:8px;letter-spacing:0}
+.seg{display:inline-flex;background:#fff;border-radius:9px;box-shadow:0 1px 3px #1a25301a;overflow:hidden}
+.seg button{box-shadow:none;border-radius:0;height:32px}
+#status{flex:1 1 260px;color:var(--muted)}
+#status b{color:var(--ink)}
+#status .ok{color:#1f9d6b}#status .warn{color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:0 18px 18px;align-items:start}
+.card{background:var(--card);border-radius:14px;padding:12px 14px;box-shadow:0 2px 10px #1a253010}
+.card h2{font-size:13px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.card h2 span{font-weight:400;color:var(--muted);font-size:11.5px}
+#view{position:relative;background:#14202a;border-radius:14px;overflow:hidden;aspect-ratio:16/9}
+#view video,#view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#view.mirror video,#view.mirror canvas{transform:scaleX(-1)}
+#view .empty[hidden]{display:none}
+#view .empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0bd;text-align:center;padding:20px}
+#chart{width:100%;height:170px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}
+.legend label{display:flex;gap:5px;align-items:center;cursor:pointer;color:var(--muted)}
+.legend i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.left{display:grid;gap:14px}
+.right{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:5.2em 1fr 3.4em;align-items:center;gap:8px;height:22px}
+.row .name{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .num{text-align:right;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:8px;background:var(--track);border-radius:4px;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;left:0;background:var(--accent);border-radius:4px}
+.bar.mid::before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#9aa8b4}
+.bar.mid i{background:var(--c1)}
+.two{display:grid;grid-template-columns:1fr 112px;gap:12px;align-items:center}
+#gaze{width:112px;height:112px;border-radius:12px;background:var(--paper);position:relative}
+#gaze::before,#gaze::after{content:"";position:absolute;background:#c7d0d7}
+#gaze::before{left:50%;top:8px;bottom:8px;width:1px}#gaze::after{top:50%;left:8px;right:8px;height:1px}
+#gaze i{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--accent);left:50%;top:50%}
+#gaze span{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:10.5px;color:var(--muted)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.grid2 .row{grid-template-columns:9.6em 1fr 2.6em;height:19px;font-size:11.5px}
+.grid2 .bar{height:6px}
+.hi .bar i{background:var(--c5)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted)}.kv dd{margin:0}
+__UI_STYLE__
+.note{font-size:11.5px;color:var(--muted);margin:6px 0 0}
+@media (max-width:980px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+ <h1>面部识别检测<small>桑多涅 · MediaPipe 面部 478 点＋52 项表情</small></h1>
+ <button id="toggle" class="primary" disabled>开启摄像头</button>
+ <button id="calibrate" disabled>重新校准</button>
+ <span class="seg" role="group" aria-label="叠加显示">
+  <button data-mesh="contour" aria-pressed="true">轮廓</button><button data-mesh="all" aria-pressed="false">全部点</button><button data-mesh="off" aria-pressed="false">关</button>
+ </span>
+ <button id="mirror" aria-pressed="true">镜像</button>
+ <button id="export" disabled title="下载最近 20 秒的识别数值（点坐标和表情系数，不含画面）">导出 20 秒数据</button>
+ <a href="Facecap.html" style="color:var(--muted)">打开面捕版 ↗</a>
+ <div id="status">载入识别模型…</div>
+</header>
+<main>
+ <div class="left">
+  <div id="view" class="mirror"><video id="video" playsinline muted></video><canvas id="overlay"></canvas>
+   <div class="empty" id="empty">点「开启摄像头」开始。画面只在本机浏览器里处理，不上传。</div></div>
+  <div class="card">
+   <h2>最近 10 秒 <span>数值越平稳、跟手越快越好</span></h2>
+   <canvas id="chart"></canvas>
+   <div class="legend" id="legend"></div>
+  </div>
+  <div class="card">
+   <h2>MediaPipe 原始表情系数（52 项）<span>超过 0.5 的高亮；Left/Right 指你自己的左右</span></h2>
+   <div class="grid2" id="blend"></div>
+  </div>
+ </div>
+ <div class="right">
+  <div class="card">
+   <h2>驱动桑多涅的数值 <span id="calState">未开始</span></h2>
+   <div class="two"><div id="head"></div><div id="gaze"><i></i><span>视线</span></div></div>
+   <div id="face" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+   <h2>几何测量 <span>增强算法用到的中间量</span></h2>
+   <dl class="kv" id="geo"></dl>
+  </div>
+  <div id="face-settings"></div>
+  <div class="card">
+   <h2>性能</h2>
+   <dl class="kv" id="perf"></dl>
+   <p class="note">检测建议：正脸、左右转头、抬头低头、歪头、慢眨眼和快眨眼、单眼眨、说话、张大嘴、嘟嘴、笑、挑眉、皱眉、用手挡一下脸。</p>
+  </div>
+ </div>
+</main>
+<script id="mp-bundle" type="application/octet-stream">__MP_BUNDLE__</script>
+<script id="mp-loader" type="application/octet-stream">__MP_LOADER__</script>
+<script id="mp-wasm" type="application/octet-stream">__MP_WASM__</script>
+<script id="mp-face" type="application/octet-stream">__MP_FACE__</script>
+<script>
+__TRACKING__
+__ENGINE__
+__UI__
+</script>
+<script type="module">
+'use strict';
+const $=q=>document.querySelector(q);
+const toggle=$('#toggle'),status=$('#status'),video=$('#video'),cv=$('#overlay'),view=$('#view');
+const FORCE=new URLSearchParams(location.search).get('facecap')||'';
+const engine=FaceEngine.create({bytes:FaceEngine.inlined,force:FORCE,onError:e=>{stop();say('<b class="warn">识别出错</b>：'+(e.message||e))}});
+const stats=engine.stats;
+let lastSay=0,tracker=null,stream=null,running=false,mesh='contour',latest=null,out=null,lastSeen=0,startedAt=0;
+const say=h=>{status.innerHTML=h};
+
+// ---- static rows --------------------------------------------------------
+function row(parent,name,mid=false){
+  const r=document.createElement('div');r.className='row';
+  r.innerHTML=`<span class="name" title="${name}">${name}</span><div class="bar${mid?' mid':''}"><i></i></div><span class="num">–</span>`;
+  parent.append(r);const i=r.querySelector('i'),n=r.querySelector('.num');
+  return (v,text,lo=0,hi=1)=>{
+    if(!Number.isFinite(v)){i.style.width='0';n.textContent='–';return}
+    if(mid){const k=Math.max(-1,Math.min(1,v/hi));i.style.left=(k<0?50+50*k:50)+'%';i.style.width=Math.abs(50*k)+'%'}
+    else{i.style.left='0';i.style.width=Math.max(0,Math.min(1,(v-lo)/(hi-lo)))*100+'%'}
+    n.textContent=text??v.toFixed(2);
+    r.classList.toggle('hi',!mid&&v>.5);
+  };
+}
+const HEAD=[['yaw','左右转头',30],['pitch','抬头低头',30],['roll','歪头',15]];
+const headRows=Object.fromEntries(HEAD.map(([k,n])=>[k,row($('#head'),n,true)]));
+const FACE=[['mouth','张嘴'],['blink','闭眼'],['wink','眨单眼'],['smile','微笑'],['laugh','眯眼笑'],['pout','嘟嘴'],
+  ['u','圆口'],['wow','惊讶'],['lidup','睁大眼'],['brow_up','挑眉'],['brow_worry','皱眉'],['cheek','脸颊']];
+const faceRows=Object.fromEntries(FACE.map(([k,n])=>[k,row($('#face'),n)]));
+let blendRows=null;
+function buildBlend(names){
+  const box=$('#blend');box.textContent='';
+  blendRows=Object.fromEntries(names.filter(n=>n!=='_neutral').map(n=>[n,row(box,n)]));
+}
+
+// ---- chart ---------------------------------------------------------------
+const SERIES=[['yaw','左右转头',v=>v.yaw/30,'--c1'],['pitch','抬头低头',v=>v.pitch/30,'--c2'],
+  ['mouth','张嘴',v=>v.face.mouth,'--c3'],['blink','闭眼',v=>v.face.blink,'--c4'],['smile','微笑',v=>v.face.smile,'--c5']];
+const shown=new Set(SERIES.map(s=>s[0]));const hist=[];
+for(const [k,n,,c] of SERIES){
+  const l=document.createElement('label');l.innerHTML=`<input type="checkbox" checked><i style="background:var(${c})"></i>${n}`;
+  l.querySelector('input').onchange=e=>{e.target.checked?shown.add(k):shown.delete(k)};$('#legend').append(l);
+}
+function clearCanvas(c){
+  const w=Math.round(c.clientWidth*devicePixelRatio),h=Math.round(c.clientHeight*devicePixelRatio);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const g=c.getContext('2d');g.clearRect(0,0,w,h);
+  return {w,h,g};
+}
+function drawChart(now){
+  const {w,h,g}=clearCanvas($('#chart'));
+  const css=getComputedStyle(document.documentElement),span=10000,y=v=>h/2-v*(h/2-6*devicePixelRatio);
+  g.strokeStyle='#e3e8ec';g.lineWidth=1;g.beginPath();g.moveTo(0,h/2);g.lineTo(w,h/2);g.stroke();
+  for(let s=1;s<10;s++){const x=w-s*w/10;g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}
+  while(hist.length&&now-hist[0].t>span)hist.shift();
+  for(const [k,,f,c] of SERIES){
+    if(!shown.has(k))continue;
+    g.strokeStyle=css.getPropertyValue(c).trim();g.lineWidth=1.6*devicePixelRatio;g.beginPath();let pen=false;
+    for(const p of hist){const x=w-(now-p.t)/span*w;if(!p.v){pen=false;continue}
+      const yy=y(f(p.v));pen?g.lineTo(x,yy):g.moveTo(x,yy);pen=true}
+    g.stroke();
+  }
+}
+
+// ---- overlay ---------------------------------------------------------------
+const OUTLINE=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,10];
+const LIPS_O=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185,61];
+const LIPS_I=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191,78];
+const EYE_R=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246,33];
+const EYE_L=[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466,263];
+const BROW_R=[70,63,105,66,107],BROW_L=[300,293,334,296,336];
+function overlay(points,mat){
+  const {w,h,g}=clearCanvas(cv);
+  if(!points||mesh==='off')return;
+  // object-fit:contain mapping of the video into the canvas.
+  const vw=video.videoWidth||16,vh=video.videoHeight||9,k=Math.min(w/vw,h/vh),ox=(w-vw*k)/2,oy=(h-vh*k)/2;
+  const P=i=>[ox+points[i].x*vw*k,oy+points[i].y*vh*k],d=devicePixelRatio;
+  if(mesh==='all'){g.fillStyle='#7fd3ffcc';for(let i=0;i<Math.min(468,points.length);i++){const [x,y]=P(i);g.fillRect(x-.9*d,y-.9*d,1.8*d,1.8*d)}}
+  g.lineWidth=1.4*d;g.strokeStyle='#ffffffc8';
+  for(const line of [OUTLINE,LIPS_O,LIPS_I,EYE_R,EYE_L,BROW_R,BROW_L]){
+    g.beginPath();line.forEach((i,j)=>{const [x,y]=P(i);j?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+  }
+  // Irises: centre and radius from the four rim points.
+  for(const [c,a,b] of [[468,469,471],[473,474,476]]){
+    if(!points[c])continue;const [x,y]=P(c),[x1,y1]=P(a),[x2,y2]=P(b),r=Math.hypot(x1-x2,y1-y2)/2;
+    g.strokeStyle='#ff6b7a';g.beginPath();g.arc(x,y,r,0,7);g.stroke();g.fillStyle='#ff6b7a';g.beginPath();g.arc(x,y,2*d,0,7);g.fill();
+  }
+  // Head direction: the face's forward axis from the transformation matrix.
+  if(mat){
+    const [nx,ny]=P(1),[ax,ay]=P(234),[bx,by]=P(454),len=Math.hypot(ax-bx,ay-by)*.55;
+    const fx=mat[8],fy=-mat[9];
+    g.strokeStyle='#ffd34d';g.lineWidth=3*d;g.beginPath();g.moveTo(nx,ny);g.lineTo(nx+fx*len,ny+fy*len);g.stroke();
+    g.fillStyle='#ffd34d';g.beginPath();g.arc(nx+fx*len,ny+fy*len,4*d,0,7);g.fill();
+  }
+}
+
+// ---- data capture for export -------------------------------------------------
+const ring=[];
+function keep(result,t){
+  const L=result.faceLandmarks?.[0],B=result.faceBlendshapes?.[0]?.categories,M=result.facialTransformationMatrixes?.[0];
+  ring.push({t,lm:L?L.flatMap(p=>[+p.x.toFixed(5),+p.y.toFixed(5),+p.z.toFixed(5)]):null,
+    bs:B?B.map(c=>[c.categoryName,+c.score.toFixed(4)]):null,m:M?Array.from(M.data,v=>+v.toFixed(6)):null});
+  while(ring.length&&t-ring[0].t>20000)ring.shift();
+}
+$('#export').onclick=()=>{
+  if(!ring.length)return;
+  const t0=ring[0].t,frames=ring.map(f=>({...f,t:+(f.t-t0).toFixed(1)}));
+  const data={note:'桑多涅面部识别检测导出：只有识别出的点坐标、表情系数和头部矩阵，不含画面。',
+    created:new Date().toISOString(),w:video.videoWidth,h:video.videoHeight,tune:{...tune},
+    stats:{ms:+stats.ms.toFixed(2),rtt:+stats.rtt.toFixed(2),fps:stats.fps,delegate:stats.delegate,mode:stats.mode},frames};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  a.download=`面部识别_${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}.json`;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+};
+
+// ---- per result ----------------------------------------------------------------
+function onResult(result,t){
+  latest=result;keep(result,t);settings.sample(t);
+  out=tracker.update(result,t);settings.drawCurves();
+  if(result.faceLandmarks?.[0])lastSeen=t;
+  if(!blendRows&&result.faceBlendshapes?.[0])buildBlend(result.faceBlendshapes[0].categories.map(c=>c.categoryName));
+  hist.push({t:performance.now(),v:out&&out.present?out:null});
+  paint();
+}
+// Overlay each new result once. Numeric readouts and the history plot
+// need fewer updates than the landmark overlay or the recording.
+let lastPanel=-Infinity;
+function paint(){
+  const r=latest,now=performance.now();
+  overlay(r?.faceLandmarks?.[0],r?.facialTransformationMatrixes?.[0]?.data);
+  if(now-lastPanel<65)return;
+  lastPanel=now;
+  drawChart(now);
+  if(out){
+    for(const [k,,lim] of HEAD)headRows[k](out[k],out[k].toFixed(1)+'°',0,lim);
+    for(const [k] of FACE)faceRows[k](out.face[k]);
+    const gi=$('#gaze i');gi.style.left=50+out.gazeX/2.2+'%';gi.style.top=50-out.gazeY/2.2+'%';
+    // The character sees the mirrored image, so screen-right is the subject's own left.
+  }
+  if(blendRows&&r?.faceBlendshapes?.[0])for(const c of r.faceBlendshapes[0].categories)blendRows[c.categoryName]?.(c.score);
+  const D=tracker?.debug?.();
+  if(D){
+    const f=(v,n=3)=>Number.isFinite(v)?v.toFixed(n):'–',rel=(v,b)=>b>0?` （平时 ${f(b)}，${f(100*v/b,0)}%）`:'';
+    $('#geo').innerHTML=[
+      ['眼睑比 左眼',D.geo.ear?f(D.raw.earL)+rel(D.raw.earL,D.off.earL):'–'],
+      ['眼睑比 右眼',D.geo.ear?f(D.raw.earR)+rel(D.raw.earR,D.off.earR):'–'],
+      ['虹膜偏移 横 / 竖',D.geo.iris?`${f(D.geo.ix)} / ${f(D.geo.iy)}`:'–'],
+      ['内唇间距 / 嘴宽',f(D.raw.lip)+rel(D.raw.lip,D.off.lip)],
+      ['嘴宽 / 脸宽',D.geo.mw?f(D.raw.mw)+rel(D.raw.mw,D.off.mw):'–'],
+      ['原始转头 / 抬头 / 歪头',`${f(D.raw.yaw,1)}° / ${f(D.raw.pitch,1)}° / ${f(D.raw.roll,1)}°`],
+      ['校准的正脸',`${f(D.off.yaw,1)}° / ${f(D.off.pitch,1)}° / ${f(D.off.roll,1)}°`],
+      ['表情自适应上限',Object.entries(D.peak).map(([k,v])=>`${k} ${f(v,2)}`).join('，')]
+    ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('#calState').textContent=tracker.calibrating?'校准中：正对屏幕、自然表情':tracker.calibrated?'已校准':'未校准';
+  }
+  const lost=!(r?.faceLandmarks?.[0]);
+  $('#perf').innerHTML=[
+    ['识别耗时',stats.ms.toFixed(1)+' ms'],['取帧到出结果',stats.rtt.toFixed(1)+' ms'],['识别帧率',stats.fps+' 帧/秒'],
+    ['运行方式',`${stats.delegate||'–'} · ${stats.mode==='worker'?'后台线程':stats.mode==='main'?'主线程':'–'}`],
+    ['摄像头',video.videoWidth?`${video.videoWidth}×${video.videoHeight}`:'–'],
+    ['没看到脸',lost?`${((now-lastSeen)/1000).toFixed(1)} 秒`:'–']
+  ].map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('');
+  if(now-lastSay>250){lastSay=now;say(`${tracker?.calibrating?'<b>校准中</b>：正对屏幕、自然表情 1.5 秒':lost?'<b class="warn">没看到脸</b>':'<b class="ok">跟随中</b>'}　识别 ${stats.ms.toFixed(1)} ms · ${stats.fps} 帧/秒`)}
+}
+
+// ---- start / stop ----------------------------------------------------------------
+async function start(){
+  toggle.disabled=true;say('请求摄像头…');
+  try{stream=await FaceEngine.camera()}
+  catch(e){toggle.disabled=false;say(e.name==='NotAllowedError'?'<b class="warn">没有摄像头权限</b>，请在浏览器地址栏允许后重试':'<b class="warn">打不开摄像头</b>：'+e.name);return}
+  video.srcObject=stream;await video.play();$('#empty').hidden=true;
+  tracker=Tracking.create({aspect:(video.videoWidth||16)/(video.videoHeight||9)});tracker.tune(tune);
+  latest=null;out=null;hist.length=0;ring.length=0;startedAt=lastSeen=performance.now();
+  running=true;toggle.textContent='关闭摄像头';toggle.setAttribute('aria-pressed','true');toggle.disabled=false;
+  $('#calibrate').disabled=false;$('#export').disabled=false;
+  engine.start(video,onResult);
+}
+function stop(){
+  running=false;engine.stop();settings.drawCurves();
+  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;$('#empty').hidden=false;
+  toggle.textContent='开启摄像头';toggle.setAttribute('aria-pressed','false');$('#calibrate').disabled=true;
+  overlay(null);say('摄像头已关闭。仍可导出最近 20 秒的识别数据。');
+}
+toggle.onclick=()=>running?stop():start();
+$('#calibrate').onclick=()=>tracker?.calibrate();
+$('#mirror').onclick=e=>{e.target.setAttribute('aria-pressed',String(view.classList.toggle('mirror')))};
+for(const b of document.querySelectorAll('[data-mesh]'))b.onclick=()=>{mesh=b.dataset.mesh;
+  for(const x of document.querySelectorAll('[data-mesh]'))x.setAttribute('aria-pressed',String(x===b))};
+
+const settings=FaceSettings.mount($('#face-settings'),()=>running?tracker:null);
+const {tune,mic}=settings;
+window.addEventListener('pagehide',()=>{if(running)stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+window.FaceTest={start,stop,stats,tune,mic,last:()=>out,debug:()=>tracker?.debug(),get running(){return running}};
+
+if(!navigator.mediaDevices?.getUserMedia)say('<b class="warn">这个浏览器不支持摄像头</b>（需要 https 或本机打开）。');
+else try{await engine.load();toggle.disabled=false;say('模型已载入。点<b>开启摄像头</b>开始检测。')}
+catch(e){console.error(e);say('<b class="warn">识别模型载入失败</b>：'+(e.message||e))}
+</script>
+</body>
+</html>

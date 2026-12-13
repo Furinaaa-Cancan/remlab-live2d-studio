@@ -1,0 +1,228 @@
+<!-- Additional controls and a second worker for the combined camera player. -->
+<style>
+#hand-bar{display:flex;align-items:center;gap:14px;background:#fffffff2;padding:12px var(--pad);
+ font-size:13px;color:var(--muted);border-top:1px solid var(--line);flex-wrap:wrap}
+#hand-toggle{padding:8px 14px;border-radius:9px;background:#eef2f5;color:var(--ink)}
+#hand-toggle[aria-pressed=true]{background:var(--accent);color:white}
+#hand-bar b{font-weight:600;color:var(--ink)}
+#hand-state{font-size:12px}
+#hand-bar .meter{display:inline-flex;align-items:flex-end;gap:2px;height:20px;vertical-align:middle}
+#hand-bar .meter i{width:5px;height:3px;background:#c9d2db;border-radius:3px}
+#hand-bar .meter.active i{background:#19867b}
+#hand-bar .meter.active.warn i{background:#b3771b}
+#hand-bar .meter i.missing{background:#c9d2db}
+#hand-bar .correct{position:relative}
+#hand-bar .correct button,#hand-wide{background:#edf1f3;color:var(--ink);padding:6px 9px;border-radius:7px}
+#hand-wide[aria-pressed=true]{background:var(--accent);color:white}
+#hand-bar .correct button:disabled{opacity:.55}
+#hand-assignment{position:absolute;bottom:calc(100% + 15px);left:50%;transform:translateX(-50%);padding:12px;border-radius:10px;background:white;box-shadow:0 3px 18px #21313e26;width:216px;z-index:6}
+#hand-assignment p{margin:0 0 8px;line-height:1.5;font-size:12px}
+#hand-assignment div{display:flex;gap:8px}
+#hand-assignment div button{flex:1}
+@media(max-width:1270px){#hand-state{display:none}}
+@media(max-width:550px){#hand-bar{padding-inline:8px!important;gap:6px!important}#hand-bar .meter i{width:3px}#hand-assignment{left:auto;right:-40px;transform:none}#hand-bar .correct button{padding:6px 7px}#hand-bar label{font-size:11px}#hand-gain{width:44px!important}}
+#hand-bar label{margin-left:auto;display:flex;align-items:center;gap:8px}
+#hand-bar output{min-width:3.2em;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
+#hand-gain{width:clamp(74px,9vw,145px);accent-color:var(--accent);--to:var(--accent)}
+#cam-view{aspect-ratio:16/9}
+#cam{max-height:calc(100dvh - var(--safe) - 150px)}
+#cam-status{font-size:12px}
+#b-poses{display:none}
+@media(max-width:1050px){#hand-bar{font-size:12px;gap:9px}#hand-toggle{padding:6px 10px}#hand-state{display:none}}
+@media(max-width:555px){#hand-bar{padding:7px 12px;gap:7px}#hand-bar label{gap:3px}#hand-bar output{display:none}#hand-gain{width:58px}}
+</style>
+<div id="hand-bar" class="quiet">
+  <button id="hand-toggle" aria-pressed="true" disabled>手捕开</button>
+  <span>左手 <b id="hand-left" class="meter" title="拇指到小指的弯曲度"></b></span>
+  <span>右手 <b id="hand-right" class="meter" title="拇指到小指的弯曲度"></b></span>
+  <div class="correct">
+    <button id="hand-correct" aria-expanded="false" disabled>校正左右</button>
+    <div id="hand-assignment" hidden>
+      <p id="assign-tip">只举起一只手，指定它是你的哪只手。持续跟踪期间有效。</p>
+      <div><button id="assign-left">这是左手</button><button id="assign-right">这是右手</button></div>
+    </div>
+  </div>
+  <button id="hand-wide" aria-pressed="false" title="固定取景，给横伸的双臂和高举的手指留出空间">双臂全景</button>
+  <span id="hand-state">开启摄像头后，正对镜头举手</span>
+  <label>幅度 <input id="hand-gain" type="range" min="55" max="135" step="5" value="100"><output id="hand-percent">100%</output></label>
+</div>
+<script id="mp-hand" type="application/octet-stream">__MP_HAND__</script>
+<script>
+__HAND_ENGINE__
+__HAND_TRACKING__
+__HAND_CAPTURE__
+window.Handcap=(()=>{
+  'use strict';
+  const $=id=>document.getElementById(id),s=window.Sand;
+  document.querySelector('.preview').append($('hand-bar'));
+  const toggle=$('hand-toggle'),gain=$('hand-gain'),note=$('hand-state');
+  const wide=$('hand-wide');
+  wide.onclick=()=>{
+    const on=wide.getAttribute('aria-pressed')!=='true';
+    wide.setAttribute('aria-pressed',String(on));s.wideArms(on);
+  };
+  s.onchange(state=>{if(state.close)wide.setAttribute('aria-pressed','false')});
+  for(const id of ['hand-left','hand-right'])$(id).innerHTML='<i></i>'.repeat(5);
+  const correct=$('hand-correct'),assign=$('hand-assignment');
+  function assignment(open){
+    correct.setAttribute('aria-expanded',String(open));assign.hidden=!open;
+    $('assign-tip').textContent='只举起一只手，指定它是你的哪只手。持续跟踪期间有效。';
+  }
+  correct.onclick=()=>assignment(assign.hidden);
+  for(const side of ['Left','Right']){
+    $('assign-'+side.toLowerCase()).onclick=()=>{
+      if(!tracker?.anchor(side)){
+        $('assign-tip').textContent='需要画面里有且只有一只手。请让另一只手离开画面再试。';return;
+      }
+      s.trackHands(null);mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());assignment(false);
+    };
+  }
+  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false;
+  let count=0,fps=0,since=0,backend='';
+  const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
+  gain.oninput=()=>{
+    $('hand-percent').textContent=gain.value+'%';
+    gain.style.setProperty('--pct',((+gain.value-55)/.8)+'%');
+  };
+  gain.oninput();
+  function observed(h,t){
+    if(mapping&&video)mapping.observe(h,t,video.videoWidth/video.videoHeight);
+  }
+  function overlay(g,w,h){
+    if(!latest||!video)return;
+    const vw=video.videoWidth,vh=video.videoHeight,k=Math.max(w/vw,h/vh);
+    const x=p=>(w-vw*k)/2+p.x*vw*k,y=p=>(h-vh*k)/2+p.y*vh*k;
+    g.save();
+    g.lineCap=g.lineJoin='round';
+    const joint=(p,r)=>{
+      g.beginPath();g.arc(x(p),y(p),r*devicePixelRatio,0,2*Math.PI);g.fill();
+    };
+    for(const hand of latest.hands){
+      if(hand.held)continue;
+      const p=hand.points;
+      g.lineWidth=1.25*devicePixelRatio;g.strokeStyle=hand.side==='Right'?'#ffc86d':'#5afadb';
+      g.fillStyle=g.strokeStyle;
+      // The raw body candidate may have failed the wrist or limb checks.
+      const s=hand.side==='Right'?0:1,e=latest.goals[s]?.forearm?.observation;
+      if(e&&latest.t-e.t<95){
+        // Only connect joints that passed validation in the same observation.
+        const shoulder=Math.abs(latest.t-hand.bodyAge-e.t)<.5&&hand.body?.[1-s];
+        g.beginPath();g.moveTo(x(p[0]),y(p[0]));g.lineTo(x(e),y(e));
+        if(shoulder)g.lineTo(x(shoulder),y(shoulder));
+        g.stroke();joint(e,2.2);
+        if(shoulder)joint(shoulder,2.2);
+      }
+      g.beginPath();g.moveTo(x(p[0]),y(p[0]));
+      for(const i of [5,9,13,17,0])g.lineTo(x(p[i]),y(p[i]));
+      for(let j=1;j<=17;j+=4){
+        g.moveTo(x(p[j===1?0:j]),y(p[j===1?0:j]));
+        for(let n=j;n<=j+3;n++)g.lineTo(x(p[n]),y(p[n]));
+      }
+      g.stroke();
+      p.forEach((point,i)=>joint(point,i===0?1.9:i%4===0?1.55:1));
+    }
+    g.restore();
+  }
+  function meter(side,hand){
+    const el=$('hand-'+side);
+    el.classList.toggle('active',!!hand);
+    el.classList.toggle('warn',!!hand?.sideUncertain);
+    for(let i=0;i<5;i++){
+      const f=hand?.fingers[i],bar=el.children[i];
+      bar.classList.toggle('missing',!f?.reliable);
+      bar.style.height=(f?.reliable?6+14*f.curl:3)+'px';
+    }
+  }
+  function report(goals,t){
+    count++;
+    if(t-since>1000){fps=Math.round(1000*count/(t-since));count=0;since=t}
+    for(const side of ['Left','Right']){
+      meter(side.toLowerCase(),latest.hands.find(h=>!h.held&&h.side===side));
+    }
+    const hands=goals[0]&&goals[1]?'双手':goals[0]?'本人右手':goals[1]?'本人左手':'';
+    const status=goals.some(g=>g?.inferred)?'脑后 · 保持手型':
+      goals.some(g=>g?.behindHead)?'脑后':goals.some(g=>g?.uncertain)?'待确认':'逐指跟随';
+    const prompt=!mapping.face||t-mapping.face.t>650?'请正对镜头':
+      !hands?'请举手':hands+' · '+status;
+    show(note,prompt+(fps?' · '+fps+' 帧/秒':''));
+  }
+  function clear(){
+    epoch++;ready=false;
+    engine?.close();engine=null;
+    latest=null;mapping=null;tracker=null;
+    s.trackHands(null);
+    meter('left');meter('right');assignment(false);correct.disabled=true;
+  }
+  async function launch(){
+    if(!video||!enabled)return;
+    const id=++epoch;
+    const source=video,task=HandEngine.create();
+    engine=task;tracker=HandTracking.create();mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());
+    note.textContent='载入双手识别…';
+    let busy=false,pending=false,last=-1;
+    function fail(e){
+      if(id!==epoch)return;
+      clear();note.textContent='手捕启动失败，面捕仍可用';console.error(e);
+    }
+    async function detect(){
+      if(id!==epoch||source.readyState<2||source.currentTime===last)return;
+      if(busy){pending=true;return}
+      busy=true;last=source.currentTime;
+      const t=performance.now();
+      try{
+        const r=await task.detect(source,t);
+        if(id!==epoch)return;
+        const w=source.videoWidth,h=source.videoHeight;
+        const sample=tracker.update(r.candidates,t,w,h);
+        const body=s.bodyPose();
+        const goals=mapping.update(sample.hands,t,w/h,+gain.value/100,s.faceSurface(),r,body?.rootRoll,body?.faceCenter);
+        latest={hands:sample.hands,goals,t,ms:r.ms};
+        s.trackHands(goals);
+        report(goals,t);
+      }catch(e){fail(e)}
+      finally{
+        busy=false;
+        if(pending&&id===epoch){pending=false;detect()}
+      }
+    }
+    function loop(){
+      if(id!==epoch)return;
+      if(source.requestVideoFrameCallback)source.requestVideoFrameCallback(loop);
+      else requestAnimationFrame(loop);
+      detect();
+    }
+    try{
+      const info=await task.load();
+      if(id!==epoch)return;
+      ready=true;correct.disabled=false;backend=info.delegate;count=0;fps=0;since=performance.now();
+      loop();
+    }catch(e){fail(e)}
+  }
+  function start(v){
+    video=v;
+    $('cam-view').style.aspectRatio=v.videoWidth+'/'+v.videoHeight;
+    if(enabled)launch();
+  }
+  function stop(){
+    clear();video=null;note.textContent='已停止';
+  }
+  toggle.onclick=()=>{
+    enabled=!enabled;
+    toggle.setAttribute('aria-pressed',String(enabled));
+    toggle.textContent=enabled?'手捕开':'手捕关';
+    if(!enabled){clear();note.textContent='已关闭手部跟随'}
+    else if(video)launch();
+    else note.textContent='请开启摄像头';
+  };
+  s.ready.then(()=>{
+    toggle.disabled=false;
+    s.pose(634);
+    const handGroup=$('b-pose-group');
+    handGroup.querySelector('summary').textContent='手部跟随';
+    handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
+    $('cam').setAttribute('aria-label','面部与手部识别');
+  });
+  return {start,stop,observe:observed,overlay,last:()=>latest,get ready(){return ready},
+    get stats(){return {fps,backend}}};
+})();
+</script>

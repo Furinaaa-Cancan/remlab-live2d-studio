@@ -1,0 +1,3 @@
+# Recordings and videos are local test data, not source.
+raw*.json
+video/

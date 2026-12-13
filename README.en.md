@@ -4,7 +4,9 @@
 
 <p align="center"><strong>103</strong> parts + 1 background · <strong>9</strong> poses · <strong>13</strong> controls</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>Try it live ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4">60 s tour</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html">Offline HTML</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>Live tracking ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/layers/">Explore layers ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/raw/refs/heads/main/01_Player/Live.html">Download the offline tracker</a></p>
+
+**Live tracking**　Choose 开启摄像头, face forward and keep both shoulders in view for about 1.5 seconds. The preview shows outlines and joints. Tracking runs locally in your browser. Camera frames stay on your device and the microphone starts off. [Hands and body](00_Start/HandTracking.md) · [Face calibration](00_Start/Tracking.md)
 
 <p align="center">
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
@@ -12,7 +14,7 @@
 
 <p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
 
-**Drag the face to turn the head, or a glove to pose an arm.** Enable 松手保留位置 (hold pose) to position both hands. On phones in portrait mode, the controls sit below the character. [Controls](00_Start/Controls.md) · [Panel video](https://furinaaa-cancan.github.io/sandrone-live2d/media/Studio.mp4)
+**Drag the face to turn the head, or a glove to pose an arm.** Enable 松手保留位置 (hold pose) to position both hands. On phones in portrait mode, the controls sit below the character. [Controls](00_Start/Controls.md) · [Panel video](04_Media/Studio.mp4)
 
 This interactive portrait runs in a browser using WebGL 2. No Cubism installation is required.
 
@@ -46,31 +48,31 @@ This interactive portrait runs in a browser using WebGL 2. No Cubism installatio
 
 ## Motion and interaction
 
-Jump to [head turns](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=12), [hand placement](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=20) or [wind comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=35) in the tour. The timestamps on each plate refer to the individual clips.
+Jump to [head turns](07_Promo/03_Preview/Feature-tour.mp4#t=12), [hand placement](07_Promo/03_Preview/Feature-tour.mp4#t=20) or [wind comparison](07_Promo/03_Preview/Feature-tour.mp4#t=35) in the tour. The timestamps on each plate refer to the individual clips.
 
 ### Head turns across nine poses
 
 [![Three yaw samples by three pitch samples](00_Start/Figures/Nine.jpg)](00_Start/Figures/Nine.jpg)
 
-**Fig. 4　Four-corner interpolation.** Sampling yaw and pitch at −30°, 0° and +30° gives nine poses. Drag up and right to blend the center, right, up and upper-right poses. Watch the far eye narrow and the headdress and jaw turn together. [Watch the 8 s capture](https://furinaaa-cancan.github.io/sandrone-live2d/media/Nine.mp4)
+**Fig. 4　Four-corner interpolation.** Sampling yaw and pitch at −30°, 0° and +30° gives nine poses. Drag up and right to blend the center, right, up and upper-right poses. Watch the far eye narrow and the headdress and jaw turn together. [Watch the 8 s capture](07_Promo/03_Preview/Nine.mp4)
 
 ### Placing both hands
 
 [![Two press, lift and release sequences with the pointer marked in red](00_Start/Figures/VideoHands.jpg)](00_Start/Figures/VideoHands.jpg)
 
-**Fig. 5　Press, lift, release.** The red ring marks a held pointer. Lift the hand on screen right, release it and move the other hand. Both hands keep their poses after the cursor moves away. [Watch the 9 s capture](https://furinaaa-cancan.github.io/sandrone-live2d/media/Hands.mp4)
+**Fig. 5　Press, lift, release.** The red ring marks a held pointer. Lift the hand on screen right, release it and move the other hand. Both hands keep their poses after the cursor moves away. [Watch the 9 s capture](07_Promo/03_Preview/Hands.mp4)
 
 ### Wind at matching frames
 
 [![Matching frames at 0% and 150% wind show hair and ribbon movement](00_Start/Figures/VideoWind.jpg)](00_Start/Figures/VideoWind.jpg)
 
-**Fig. 6　No wind above, 150% below.** Each column shows the same frame. The hair tips and ribbons near the waist sweep left, draw back and swing right. Rebound stays at the same setting in both rows. [Watch the comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
+**Fig. 6　No wind above, 150% below.** Each column shows the same frame. The hair tips and ribbons near the waist sweep left, draw back and swing right. Rebound stays at the same setting in both rows. [Watch the comparison](04_Media/Wind.mp4)
 
 ### Trackmaker hand dance
 
 [![V signs, hands near the face, fists and open palms](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
-**Fig. 7　Four moments in the dance.** Follow the shoulders, elbows, wrists and belt through V signs, hands by the cheeks, clenched fists and open palms. The motion spans 635 frames at 60 fps, about 10.58 seconds. [Watch the full dance](https://furinaaa-cancan.github.io/sandrone-live2d/media/Sandrone.mp4)
+**Fig. 7　Four moments in the dance.** Follow the shoulders, elbows, wrists and belt through V signs, hands by the cheeks, clenched fists and open palms. The motion spans 635 frames at 60 fps, about 10.58 seconds. [Watch the full dance](04_Media/Sandrone.mp4)
 
 **Voice and lip sync**　Click 听语音 to hear one line and 停止 to interrupt. The player stays silent when idle. The preview uses two recorded lines for the opening and tea invitation. Seventeen new lines are currently subtitled. [Storyboard, script and edit notes](07_Promo/README.md)
 
@@ -143,7 +145,7 @@ The [joint and glove data](03_Assets/Motion/) come from the Trackmaker hand danc
 
 Raising the arms exposed old outlines and garment edges hidden by the sleeves. At build time [arm_parts.py](02_Source/arm_parts.py) merges skin layers 096, 097 and 098, cleans up the outlines and separates shoulder and torso surfaces with about 28 px of overlap under the bodice. It reconstructs both side seams from the alpha edge of layer 082. [elbow.js](02_Source/elbow.js) joins the sleeves during bends. The PSD retains the original parts.
 
-[wrist_stabilize.py](02_Source/wrist_stabilize.py) corrects isolated wrist flips. [glove_pack.py](02_Source/glove_pack.py) solves visibility offline and traces 2D gloves. [hands_drag.js](02_Source/hands_drag.js) solves the elbow and wrist from the shoulder, reach and drag target, preserving the finger pose for that frame. Fast drags use intermediate steps and rotate the wrist around the point caught on the palm or fingertip, within the arm’s reach. The glove outline keeps open finger gaps separate while sealing tiny holes inside a fist. See the [drag demo](https://furinaaa-cancan.github.io/sandrone-live2d/media/Drag.mp4) and [wind comparison](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4).
+[wrist_stabilize.py](02_Source/wrist_stabilize.py) corrects isolated wrist flips. [glove_pack.py](02_Source/glove_pack.py) solves visibility offline and traces 2D gloves. [hands_drag.js](02_Source/hands_drag.js) solves the elbow and wrist from the shoulder, reach and drag target, preserving the finger pose for that frame. Fast drags use intermediate steps and rotate the wrist around the point caught on the palm or fingertip, within the arm’s reach. The glove outline keeps open finger gaps separate while sealing tiny holes inside a fist. See the [drag demo](04_Media/Drag.mp4) and [wind comparison](04_Media/Wind.mp4).
 
 </details>
 
@@ -163,9 +165,9 @@ The [dialogue manifest](03_Assets/Voice/lines.json) lists three Mandarin charact
 
 The [Studio template](01_Player/templates/Studio.html) wraps the motion player. Save [index.html](01_Player/index.html) and open it in a browser with WebGL 2. It includes the model, motion and audio and runs without Cubism. [Lookbook](01_Player/Lookbook.html) has a collapsible panel. [Motion](01_Player/Motion.html) supports slow playback.
 
-For the web build, [site_build.py](02_Source/site_build.py) packs the compressed model separately. The page displays the initial pose while the [loader](02_Source/site_boot.js) restores the meshes and gloves. The controls appear when the model is ready. The music and three voice clips load on demand. Follow the [build notes](00_Start/Build.md) to test locally. Run the [Pages workflow](.github/workflows/pages.yml) manually to publish from the main branch.
+The [web build](02_Source/site_capture.py) turns [Live.html](01_Player/Live.html) into a live face, finger, arm and torso tracker. All tracking assets load from this site. Follow the [build notes](00_Start/Build.md) to test locally, then run the [Pages workflow](.github/workflows/pages.yml) on main.
 
-The browser receives the runtime layers, geometry, voice and music. Visitors can save those assets. The original PSDs, build scripts and earlier drafts stay out of the public deployment. Check permissions for replacement assets before publishing.
+The browser receives the runtime layers, geometry, and voice clips. Visitors can save those assets. The original PSDs, build scripts and earlier drafts stay out of the public deployment. Check permissions for replacement assets before publishing.
 
 </details>
 

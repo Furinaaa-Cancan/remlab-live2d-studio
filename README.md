@@ -4,7 +4,9 @@
 
 <p align="center"><strong>103</strong> 个部件 + 1 层背景 · <strong>9</strong> 个朝向 · <strong>13</strong> 项参数</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>在线体验 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4">60 秒预演</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html">下载离线版</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>实时捕捉 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/layers/">分层浏览 ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/raw/refs/heads/main/01_Player/Live.html">下载实时版 HTML</a></p>
+
+**实时捕捉**　点「开启摄像头」，面对镜头，让双肩入镜约 1.5 秒。左侧只显示骨架和轮廓。识别在浏览器内完成，摄像头画面不会上传，麦克风默认关闭。[手部与身体跟随](00_Start/HandTracking.md) · [五官定位与校准](00_Start/Tracking.md)
 
 <p align="center">
   <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
@@ -12,7 +14,7 @@
 
 <p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
 
-**拖脸转头，拖白手套摆姿势。** 打开「松手保留位置」，就能先后摆好两只手。手机竖屏时，控制面板在人物下方。[查看操作指南](00_Start/Controls.md) · [看面板录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Studio.mp4)
+**拖脸转头，拖白手套摆姿势。** 打开「松手保留位置」，就能先后摆好两只手。手机竖屏时，控制面板在人物下方。[查看操作指南](00_Start/Controls.md) · [看面板录屏](04_Media/Studio.mp4)
 
 这张互动立绘由 WebGL 2 实时渲染。浏览器可直接运行，无需安装 Cubism。
 
@@ -46,31 +48,31 @@
 
 ## 动作与交互实录
 
-预演里可以直接跳到[转头](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=12)、[拖手](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=20)和[风力对照](https://furinaaa-cancan.github.io/sandrone-live2d/media/Feature-tour.mp4#t=35)。下方组图的时间以各自的源视频为准。
+预演里可以直接跳到[转头](07_Promo/03_Preview/Feature-tour.mp4#t=12)、[拖手](07_Promo/03_Preview/Feature-tour.mp4#t=20)和[风力对照](07_Promo/03_Preview/Feature-tour.mp4#t=35)。下方组图的时间以各自的源视频为准。
 
 ### 四角合成与九向转头
 
 [![横转与俯仰各取三个角度的九向对照](00_Start/Figures/Nine.jpg)](00_Start/Figures/Nine.jpg)
 
-**图 4　四角插值。** 左右转头和抬头低头各取 −30°、0°、+30°，一共九个姿态。向右上方拖动时，播放器会混合正面、正右、正上和右上四个姿态。观察远侧眼睛如何变窄，以及发箍和下巴如何跟着转动。 [看 8 秒录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Nine.mp4)
+**图 4　四角插值。** 左右转头和抬头低头各取 −30°、0°、+30°，一共九个姿态。向右上方拖动时，播放器会混合正面、正右、正上和右上四个姿态。观察远侧眼睛如何变窄，以及发箍和下巴如何跟着转动。 [看 8 秒录屏](07_Promo/03_Preview/Nine.mp4)
 
 ### 鼠标拖动双手
 
 [![两组按住、抬手、松开的连续画面，红圈标出鼠标按住的位置](00_Start/Figures/VideoHands.jpg)](00_Start/Figures/VideoHands.jpg)
 
-**图 5　按住、抬起、松开。** 红圈表示鼠标按住。上排先抬起画面右侧的手，松开后再拖另一只。最后一格鼠标已经离开，两只手仍停在新位置。 [看 9 秒拖手录屏](https://furinaaa-cancan.github.io/sandrone-live2d/media/Hands.mp4)
+**图 5　按住、抬起、松开。** 红圈表示鼠标按住。上排先抬起画面右侧的手，松开后再拖另一只。最后一格鼠标已经离开，两只手仍停在新位置。 [看 9 秒拖手录屏](07_Promo/03_Preview/Hands.mp4)
 
 ### 同一动作下的风力对照
 
 [![无风和 150% 风力在相同三个时刻的发梢和缎带对照](00_Start/Figures/VideoWind.jpg)](00_Start/Figures/VideoWind.jpg)
 
-**图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)
+**图 6　上排无风，下排 150% 风力。** 同一列对应同一帧。看腰侧的红缎带和发梢，它们先向左扬起，收回后再甩向右边。两组保持相同的回弹设置。 [看风力对照视频](04_Media/Wind.mp4)
 
 ### Trackmaker 手势舞
 
 [![比 V、贴脸、握拳和张手四个瞬间](00_Start/Figures/VideoDance.jpg)](00_Start/Figures/VideoDance.jpg)
 
-**图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](https://furinaaa-cancan.github.io/sandrone-live2d/media/Sandrone.mp4)
+**图 7　手势舞的四个瞬间。** 从比 V 到贴脸、握拳、张手，留意肩、肘、手腕与腰带如何一起移动。整段动作共 635 帧，60 fps，约 10.58 秒。 [看完整手势舞](04_Media/Sandrone.mp4)
 
 **语音与口型**　点左上角「听语音」试听一句，再点「停止」可打断。空闲时保持安静。预演的开场和茶会邀请用了两句原声，17 句新增旁白暂用字幕。[分镜、口播与剪辑说明](07_Promo/README.md)
 
@@ -143,7 +145,7 @@
 
 抬臂后旧袖子遮住的衣缘和静止手臂残线会露出来。[arm_parts.py](02_Source/arm_parts.py) 在打包时先合并 096、097、098 的肩胸肤色，修掉残线，再分给肩和躯干，衣身下保留约 28 px 交叠。沿 082 的透明边界重画两侧衣缘。[elbow.js](02_Source/elbow.js) 处理屈肘时袖子的衔接。这些修复在打包时应用，原 PSD 仍保留分件。
 
-[wrist_stabilize.py](02_Source/wrist_stabilize.py) 修正孤立的翻腕帧，[glove_pack.py](02_Source/glove_pack.py) 离线计算遮挡并描出二维手套。[hands_drag.js](02_Source/hands_drag.js) 按肩点、臂长和拖动目标反求肘腕，保留当前帧的指型。快速拖动按路径分步求解，围绕按下时的指尖或掌心转动手腕，同时限制手臂伸展范围。手套外轮廓保留张开的指缝，握拳内部的小缺口单独闭合。可对照 [拖手演示](https://furinaaa-cancan.github.io/sandrone-live2d/media/Drag.mp4) 和 [风力对照](https://furinaaa-cancan.github.io/sandrone-live2d/media/Wind.mp4)。
+[wrist_stabilize.py](02_Source/wrist_stabilize.py) 修正孤立的翻腕帧，[glove_pack.py](02_Source/glove_pack.py) 离线计算遮挡并描出二维手套。[hands_drag.js](02_Source/hands_drag.js) 按肩点、臂长和拖动目标反求肘腕，保留当前帧的指型。快速拖动按路径分步求解，围绕按下时的指尖或掌心转动手腕，同时限制手臂伸展范围。手套外轮廓保留张开的指缝，握拳内部的小缺口单独闭合。可对照 [拖手演示](04_Media/Drag.mp4) 和 [风力对照](04_Media/Wind.mp4)。
 
 </details>
 
@@ -163,9 +165,9 @@
 
 [Studio 模板](01_Player/templates/Studio.html)与动作页合成离线版。把 [index.html](01_Player/index.html) 保存到本机，用支持 WebGL 2 的浏览器打开即可。模型、动作和声音已内嵌，无需安装 Cubism。[画册版](01_Player/Lookbook.html)可收起面板，[动作预览](01_Player/Motion.html)适合逐段慢放。
 
-在线版用 [site_build.py](02_Source/site_build.py) 单独打包。首页先显示真实起始姿势，同时加载压缩后的模型。[加载脚本](02_Source/site_boot.js)还原网格和手套数据，模型就绪后显示参数面板。舞曲和三段语音按需请求。按[构建说明](00_Start/Build.md)在本机核对后，手动运行 [Pages 发布工作流](.github/workflows/pages.yml)。推送代码不会自动发布。
+网页版使用 [site_capture.py](02_Source/site_capture.py) 从 [Live.html](01_Player/Live.html) 打包。首页提供面部、手指、手臂和上半身实时跟随，识别资源从本站加载。按[构建说明](00_Start/Build.md)在本机核对后，手动运行 [Pages 发布工作流](.github/workflows/pages.yml)。
 
-网页会把运行时的图层、几何、录音和音乐发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
+网页会把运行时的图层、几何、台词录音发给浏览器，访客可以保存这些内容。站点不包含原始 PSD、工程脚本和历史试稿。更换素材后，发布前请确认对应的使用权限。
 
 </details>
 

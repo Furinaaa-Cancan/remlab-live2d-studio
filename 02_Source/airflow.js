@@ -7,7 +7,7 @@ function motionField(layer){
   const gpu=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,gpu);
   gl.bufferData(gl.ARRAY_BUFFER,z.byteLength,gl.DYNAMIC_DRAW);
   const rigid=layer.modes.map(key=>['breath','turn','rise','sway'].includes(key));
-  return (values,gain=1)=>{
+  return (values,gain=1,contact)=>{
     z.fill(0);
     for(let k=0,base=0;k<layer.modes.length;k++,base+=z.length){
       const c=values[layer.modes[k]]*(rigid[k]?1:gain)/512;
@@ -15,6 +15,7 @@ function motionField(layer){
       if(!c)continue;
       for(let j=0;j<z.length;j++)z[j]+=c*raw[base+j];
     }
+    contact?.(z);
     gl.bindBuffer(gl.ARRAY_BUFFER,gpu);
     gl.bufferSubData(gl.ARRAY_BUFFER,0,z);
     gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0);

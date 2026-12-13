@@ -50,23 +50,33 @@ const HandDrag=(()=>{
   function restore(h,end,t){
     const k=t*t*(3-2*t);
     const a=h.angle+k*wrap(atan2(end[1]-h.ay,end[0]-h.ax)-h.angle);
-    const ex=h.ax+h.upper*cos(a),ey=h.ay+h.upper*sin(a);
+    const upper=h.upper+(h.releaseUpper-h.upper)*(1-k);
+    const ex=h.ax+upper*cos(a),ey=h.ay+upper*sin(a);
     const [x,y,u,v]=h.released;
     const start=atan2(v-y,u-x);
     const swing=wrap(atan2(end[3]-end[1],end[2]-end[0])-start);
     const b=start+k*swing;
     const q=(1-k)*hypot(v-y,u-x)+k*hypot(end[3]-end[1],end[2]-end[0]);
-    h.pose=[ex,ey,...reachable(h,ex+q*cos(b),ey+q*sin(b)),end[4],end[5]];
+    h.pose=[ex,ey,...reachable(h,ex+q*cos(b),ey+q*sin(b)),h.released[4],end[5]];
     // Unwind the wrist relative to the returning forearm. Independent
     // shortest arcs can send palm and sleeve in opposite directions.
     h.turn=h.releaseTurn+k*(swing-wrap(h.releaseTurn+swing));
   }
 
-  function create({canvas,model,hit}){
+  function create({canvas,model,hit,liveHit}){
     const slots=[null,null];
     let n=-1,crop,root,latest=-1;
     const reset=()=>{slots.fill(null);latest=-1};
-    const holding=h=>!!h&&!h.released&&!h.fixed;
+    const holding=h=>!!h&&!h.released&&!h.fixed&&!h.camera;
+    // The measured 3D palm is authoritative in live mode. A user dragging
+    // a captured hand and the fade back to rest can still rotate it.
+    function joints(s){
+      const h=slots[s];
+      if(!h?.live)return null;
+      if(h.camera&&!h.released)return h.live.joints;
+      const a=h.palm+h.turn-h.live.direction,c=cos(a),b=sin(a);
+      return h.live.joints.map(([x,y,z])=>[c*x-b*y,b*x+c*y,z]);
+    }
     function front(){
       if(latest<0)return -1;
       return holding(slots[latest])||!holding(slots[1-latest])?latest:1-latest;
@@ -79,6 +89,10 @@ const HandDrag=(()=>{
       return arms.map((pose,s)=>{
         const h=slots[s];
         if(!h)return pose;
+        if(h.camera&&!h.released){
+          if(now-h.seen>170)release(h,now);
+          else follow(h,s,now);
+        }
         if(h.released){
           const t=clamp((now-h.time)/300,0,1);
           if(t===1){
@@ -105,19 +119,15 @@ const HandDrag=(()=>{
       // Prefer visible ink over the other glove's enlarged touch target.
       for(const extra of [0,pad])for(const s of [top,1-top]){
         const h=slots[s];
-        if(holding(h))continue;
+        if(holding(h)||h?.camera&&h.live.behindHead)continue;
         const [,,wx,wy,k]=h?h.pose:arms[s];
         const dx=x-wx,dy=y-wy,a=h?h.turn:0,c=cos(a),b=sin(a);
-        if(hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
+        if(h?.live?liveHit(s,dx,dy,extra):hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
         if(extra&&hypot(dx,dy)<20*k+extra)return s;
       }
       return -1;
     }
-    function down(e){
-      if(n<0||e.button>0)return false;
-      const p=point(e),s=pick(p);
-      if(s<0)return false;
-      const old=slots[s],base=old?old.pose:model.arms[n][s],turn=old?old.turn:0;
+    function joint(s,base,turn){
       const [ax,ay]=model.anchors[s][0],[ex,ey,wx,wy]=base;
       const initial=atan2(ey-ay,ex-ax),upper=hypot(ex-ax,ey-ay),q=hypot(wx-ex,wy-ey);
       // Same working limits as the retargeted sleeves. Preserve the rare
@@ -126,10 +136,305 @@ const HandDrag=(()=>{
       const reach=Math.max(hypot(wx-ax,wy-ay),Math.min(593,upper+long-4));
       const forearm=atan2(wy-ey,wx-ex),palm=model.palmAngles?.[n][s]??forearm;
       const bend=wrap(palm+turn-forearm);
+      return {ax,ay,initial,angle:initial,upper,short,long,q,reach,
+        base,pose:base,turn,startTurn:turn,bend,palm};
+    }
+    function down(e){
+      if(n<0||e.button>0)return false;
+      const p=point(e),s=pick(p);
+      if(s<0)return false;
+      const old=slots[s],base=old?old.pose:model.arms[n][s],turn=old?old.turn:0;
       latest=s;
-      slots[s]={id:e.pointerId,ax,ay,initial,angle:initial,upper,short,long,q,reach,
-        base,pose:base,turn,startTurn:turn,bend,palm,px:p[0],py:p[1],gx:p[0]-wx,gy:p[1]-wy};
+      slots[s]={...joint(s,base,turn),live:old?.live,id:e.pointerId,
+        px:p[0],py:p[1],gx:p[0]-base[2],gy:p[1]-base[3]};
       return true;
+    }
+    // Targets are in the same drawing coordinates as the pointer solver.
+    // Do not take a hand from a mouse/touch drag, a pin, or its return.
+    function track(goals,now=performance.now()){
+      if(!goals){
+        for(let s=0;s<2;s++)if(slots[s]?.camera)slots[s]=null;
+        if(!slots[latest])latest=slots.findIndex(Boolean);
+        return;
+      }
+      if(n<0)return;
+      const frontBefore=latest;
+      // On a corrected identity an old arm must not linger as a second
+      // copy of the same hand through the normal 170 + 300 ms release.
+      for(let s=0;s<2;s++){
+        const other=slots[1-s];
+        if(goals[s]?.trackId!=null&&other?.camera&&other.live.trackId===goals[s].trackId){
+          slots[1-s]=null;latest=s;
+        }
+      }
+      for(let s=0;s<2;s++){
+        const goal=goals[s],old=slots[s];
+        if(!goal||(old&&!old.camera))continue;
+        if(!old||old.released){
+          const base=model.arms[n][s];
+          const h=joint(s,base,0);
+          h.reach=cameraReach;
+          h.camera=true;h.last=now;h.turn=wrap(goal.direction-h.palm);
+          if(old){
+            h.pose=old.pose;h.angle=atan2(h.pose[1]-h.ay,h.pose[0]-h.ax);
+          }
+          slots[s]=h;
+        }
+        const h=slots[s];
+        h.pair=null;
+        h.goal=goal;h.live=goal;h.seen=now;
+        if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
+      }
+      if(goals[0]?.elbow&&goals[1]?.elbow&&slots.every(h=>h?.camera&&!h.released)){
+        joinElbows();
+        // Do not reverse the sleeve overlay on tiny palm-size fluctuations.
+        if(frontBefore>=0&&goals[frontBefore].size*1.16>=goals[1-frontBefore].size)latest=frontBefore;
+      }
+    }
+    // Nominal drawn lengths at full lateral extension. At the outer edge
+    // of the stage allow limited extra reach, shared between both segments.
+    const upperLength=288,lowerLength=346;
+    const upperMin=85,upperMax=350,lowerMin=68,lowerMax=425;
+    // Keep a small bend at maximum reach to avoid a straight-arm singularity.
+    const normalReach=upperLength+lowerLength-2,cameraReach=upperMax+lowerMax-2;
+
+    function limits(d){
+      const extension=clamp((d-normalReach)/(cameraReach-normalReach),0,1);
+      const hi=upperLength+extension*(upperMax-upperLength);
+      const max=lowerLength+extension*(lowerMax-lowerLength);
+      return [hi,max];
+    }
+
+    // arm_parts._elbow paints a round 56-unit cap on each sleeve. Let
+    // their antialiased edges overlap slightly, not their entire centres.
+    const elbowContact=2*(56-3);
+    function joinElbows(){
+      const [r,l]=slots,span=hypot(r.ax-l.ax,r.ay-l.ay);
+      const cx=(r.ax+l.ax)/2,cy=(r.ay+l.ay)/2;
+      const targets=slots.map(h=>{
+        const {x,y,elbow}=h.goal,[wx,wy]=reachable(h,x,y);
+        const [hi,max]=limits(hypot(wx-h.ax,wy-h.ay));
+        return {h,wx,wy,hi,max,x:cx+span*elbow.x,y:cy+span*elbow.y};
+      });
+      const gapX=targets[0].x-targets[1].x,gapY=targets[0].y-targets[1].y;
+      const chord=Math.sqrt(Math.max(0,elbowContact**2-gapY**2));
+      if(Math.abs(gapX)<chord){
+        // A clearly crossed pose can continue through contact. Fade the
+        // separation smoothly when the elbow order reverses.
+        const k=clamp(1+gapX/chord,0,1);
+        const shift=(chord-gapX)*.5*k*k*(3-2*k);
+        targets[0].x+=shift;targets[1].x-=shift;
+      }
+      // Translate the pair together to fit the two reachable regions.
+      // Keep both wrist targets fixed. If the regions don't intersect,
+      // leave each elbow at its own nearest physically permitted point.
+      let dx=0,dy=0;
+      for(let i=0;i<10;i++){
+        let sx=0,sy=0;
+        for(const {h,wx,wy,x,y,hi,max} of targets){
+          const [u,v]=cameraArm(h,wx,wy,x+dx,y+dy,hi,max);
+          h.pair={x:u,y:v,blend:h.goal.elbow.blend};
+          sx+=u-x;sy+=v-y;
+        }
+        if(hypot(sx/2-dx,sy/2-dy)<.01)break;
+        dx=sx/2;dy=sy/2;
+      }
+    }
+
+    function elbowPole(h,s,x,y,arm){
+      const weight=arm?.weight||0;
+      const dx=x-h.ax,dy=y-h.ay,drop=Math.max(0,dy);
+      const [hi,max]=limits(hypot(dx,dy));
+      // When pose evidence is absent, hang the elbow below the shoulder
+      // with a slight outward bend. Palm roll never steers the sleeve.
+      let tx=h.ax+dx*.46+(s?-1:1)*(upperLength*.38+drop*.22);
+      let ty=h.ay+dy*.46+upperLength*.79-drop*.31;
+      if(weight){
+        let px=x+arm.dx,py=y+arm.dy;
+        const fore=hypot(arm.dx,arm.dy);
+        if(Number.isFinite(arm.lower)&&fore>.001){
+          const scale=clamp(arm.lower*lowerLength,lowerMin,lowerLength)/fore;
+          px=x+scale*arm.dx;py=y+scale*arm.dy;
+        }
+        const a=px-h.ax,b=py-h.ay,span=hypot(a,b);
+        if(Number.isFinite(arm.upper)&&span>.001){
+          const scale=clamp(arm.upper*upperLength,upperMin,upperLength)/span;
+          const bias=Number.isFinite(arm.lower) ? .5 : 1;
+          px+=bias*(scale-1)*a;
+          py+=bias*(scale-1)*b;
+        }
+        if(arm.upperAxis){
+          // Solve on the observed shoulder ray. Face gain and contact
+          // corrections can move the wrist independently of the shoulder.
+          // Combine both projected lengths along the ray, then intersect
+          // it with the forearm's reachable annulus around the fixed wrist.
+          const {x:u,y:v,confidence}=arm.upperAxis;
+          const along=dx*u+dy*v,perp=dx*v-dy*u;
+          const measured=Number.isFinite(arm.upper)?arm.upper*upperLength:span;
+          const estimate=(2*measured+a*u+b*v)/3;
+          const far=Math.sqrt(Math.max(0,max*max-perp*perp));
+          let r=clamp(estimate,along-far,along+far);
+          if(Math.abs(perp)<lowerMin){
+            const near=Math.sqrt(lowerMin*lowerMin-perp*perp);
+            if(Math.abs(r-along)<near)r=along+(r>=along?near:-near);
+          }
+          r=clamp(r,upperMin,hi);
+          px+=confidence*(h.ax+u*r-px);
+          py+=confidence*(h.ay+v*r-py);
+        }
+        tx+=weight*(px-tx);ty+=weight*(py-ty);
+      }
+      if(h.pair){
+        tx+=h.pair.blend*(h.pair.x-tx);
+        ty+=h.pair.blend*(h.pair.y-ty);
+      }
+      const [px,py]=cameraArm(h,x,y,tx,ty,hi,max);
+      return [px,py,hi,max];
+    }
+
+    // The projected segments can shorten independently. Find the nearest
+    // feasible elbow to the small step from the current pose. A closest point
+    // lies on one bounding circle or an intersection of two of them.
+    function cameraArm(h,x,y,ex,ey,hi,max){
+      const ax=h.ax,ay=h.ay,dx=x-ax,dy=y-ay,d=hypot(dx,dy);
+      const lo=upperMin,min=lowerMin;
+      const u=hypot(ex-ax,ey-ay),f=hypot(ex-x,ey-y);
+      if(u>=lo&&u<=hi&&f>=min&&f<=max)return [ex,ey];
+      if(u<lo||u>hi){
+        const a=u>.001?atan2(ey-ay,ex-ax):h.angle,r=clamp(u,lo,hi);
+        const p=ax+r*cos(a),q=ay+r*sin(a),len=hypot(p-x,q-y);
+        if(len>=min&&len<=max)return [p,q];
+      }
+      if(f<min||f>max){
+        const a=f>.001?atan2(ey-y,ex-x):atan2(h.pose[1]-h.pose[3],h.pose[0]-h.pose[2]);
+        const r=clamp(f,min,max);
+        const p=x+r*cos(a),q=y+r*sin(a),len=hypot(p-ax,q-ay);
+        if(len>=lo&&len<=hi)return [p,q];
+      }
+      let best=Infinity,result;
+      for(const r of [lo,hi])for(const l of [min,max]){
+        if(r+l<d||Math.abs(r-l)>d)continue;
+        const along=(r*r+d*d-l*l)/(2*d);
+        const height=Math.sqrt(Math.max(0,r*r-along*along));
+        for(const side of [height,-height]){
+          const p=ax+(along*dx-side*dy)/d,q=ay+(along*dy+side*dx)/d;
+          const cost=(p-ex)**2+(q-ey)**2;
+          if(cost<best){best=cost;result=[p,q]}
+        }
+      }
+      return result;
+    }
+
+    // In shoulder-to-wrist coordinates a change of elbow side crosses the
+    // X axis. Find a crossing outside both joints with both sleeves in reach.
+    // Three intervals are possible: behind the shoulder, between, or beyond.
+    function crossing(h,x,y,ex,ey,tx,ty,hi,max){
+      const ux=x-h.ax,uy=y-h.ay,d=hypot(ux,uy);
+      if(d<.001)return [tx,ty];
+      const a=ux/d,b=uy/d;
+      const py=(ey-h.ay)*a-(ex-h.ax)*b,qy=(ty-h.ay)*a-(tx-h.ax)*b;
+      if(py*qy>=0)return [tx,ty];
+      const px=(ex-h.ax)*a+(ey-h.ay)*b,qx=(tx-h.ax)*a+(ty-h.ay)*b;
+      const mid=px+(qx-px)*py/(py-qy);
+      if(Math.abs(mid)>=upperMin&&Math.abs(mid-d)>=lowerMin)return [tx,ty];
+      let waypoint,best=Infinity;
+      for(const [lo,up] of [
+        [Math.max(-hi,d-max),-upperMin],
+        [Math.max(upperMin,d-max),Math.min(hi,d-lowerMin)],
+        [d+lowerMin,Math.min(hi,d+max)]
+      ]){
+        if(lo>up)continue;
+        const margin=Math.min(4,(up-lo)/2);
+        const at=clamp(mid,lo+margin,up-margin);
+        const cost=hypot(at-px,py)+hypot(at-qx,qy);
+        if(cost<best){best=cost;waypoint=at}
+      }
+      // Aim just past the line so a damped approach actually changes sides.
+      const over=4*Math.sign(qy);
+      return [h.ax+a*waypoint-b*over,h.ay+b*waypoint+a*over];
+    }
+
+    // A straight spring aimed through a minimum-radius circle loses its
+    // tangential component and can get stuck on the wrong side. Deflect
+    // the step along the nearest tangent until the goal comes into view.
+    function steer(h,s,x,y,ex,ey,tx,ty,hi,max){
+      [tx,ty]=crossing(h,x,y,ex,ey,tx,ty,hi,max);
+      const dx=tx-ex,dy=ty-ey,d=hypot(dx,dy);
+      if(d<.001)return [tx,ty];
+      const heading=atan2(dy,dx);
+      let left=0,right=0;
+      for(const [cx,cy,r] of [[h.ax,h.ay,upperMin],[x,y,lowerMin]]){
+        const a=cx-ex,b=cy-ey,q=hypot(a,b);
+        if(q<.001||q*q-r*r>d*d)continue;
+        const offset=wrap(atan2(b,a)-heading);
+        const arc=Math.asin(Math.min(1,r/q));
+        if(Math.abs(offset)>=arc)continue;
+        left=Math.min(left,offset-arc);
+        right=Math.max(right,offset+arc);
+      }
+      const turn=Math.abs(left+right)<.015?(s?left:right):left+right>0?left:right;
+      const step=Math.min(d,61);
+      return [ex+step*cos(heading+turn),ey+step*sin(heading+turn)];
+    }
+
+    // Exact critically damped spring step for a fixed target over dt.
+    function approach(p,v,target,rate,dt){
+      const offset=p-target,delta=(v+rate*offset)*dt,k=Math.exp(-rate*dt);
+      return [target+(offset+delta)*k,(v-rate*delta)*k];
+    }
+
+    function follow(h,s,now){
+      const dt=clamp((now-h.last)/1000,0,.08);
+      if(!dt)return;
+      h.last=now;
+      const g=h.goal,arm=g.forearm;
+      const [wx,wy]=reachable(h,g.x,g.y);
+      let [ex,ey]=h.pose;
+      let [x,y]=h.wrist??h.pose.slice(2,4);
+      // Camera wrists are independent end effectors. A tray palm can turn
+      // over or point at the camera without pulling its sleeve sideways.
+      const v=h.velocity??=[0,0,0,0];
+      const steps=Math.ceil(dt*120),step=dt/steps;
+      let maxForearm;
+      for(let i=0;i<steps;i++){
+        [x,v[2]]=approach(x,v[2],wx,38,step);
+        [y,v[3]]=approach(y,v[3],wy,38,step);
+        const [px,py,hi,max]=elbowPole(h,s,x,y,arm);
+        maxForearm=max;
+        const [tx,ty]=steer(h,s,x,y,ex,ey,px,py,hi,max);
+        const [a,vx]=approach(ex,v[0],tx,22,step);
+        const [b,vy]=approach(ey,v[1],ty,22,step);
+        const [u,w]=cameraArm(h,x,y,a,b,hi,max);
+        // A small radial change near tangent circles can move their
+        // intersection by a large angle. Bound tangential and radial
+        // speeds separately, preserving the upper-arm projection.
+        const before=hypot(ex-h.ax,ey-h.ay),after=hypot(u-h.ax,w-h.ay);
+        const delta=1220*step;
+        const r=clamp(after,before-delta,before+delta);
+        const start=atan2(ey-h.ay,ex-h.ax);
+        const angle=start+clamp(wrap(atan2(w-h.ay,u-h.ax)-start),-delta/r,delta/r);
+        const elbowX=h.ax+cos(angle)*r,elbowY=h.ay+sin(angle)*r;
+        v[0]=vx+(elbowX-a)/step;
+        v[1]=vy+(elbowY-b)/step;
+        ex=elbowX;ey=elbowY;
+      }
+      h.wrist=[x,y];
+      h.angle=atan2(ey-h.ay,ex-h.ax);
+      // During acquisition the target may move through the elbow. Respect
+      // the cuff radius and move around the elbow instead of flipping.
+      const [a,b,p,q]=h.pose;
+      const previous=hypot(p-a,q-b),start=atan2(q-b,p-a);
+      const span=hypot(x-ex,y-ey);
+      const r=clamp(clamp(span,lowerMin,maxForearm),previous-2000*dt,previous+2000*dt);
+      const swing=wrap(atan2(y-ey,x-ex)-start),angleLimit=dt*Math.min(18,2400/r);
+      const fore=start+clamp(swing,-angleLimit,angleLimit);
+      [x,y]=reachable(h,ex+r*cos(fore),ey+r*sin(fore));
+      h.pose=[ex,ey,x,y,h.base[4],h.base[5]];
+      h.turn=wrap(g.direction-h.palm);
+      const projected=clamp(hypot(x-ex,y-ey)/lowerLength,0,1);
+      const facing=Math.sqrt(1-projected*projected);
+      const aim=Number.isFinite(arm?.facing)?facing+.55*arm.weight*(arm.facing-facing):facing;
+      h.facing=aim+((h.facing??aim)-aim)*Math.exp(-dt/.052);
     }
     function owner(e){return slots.find(h=>holding(h)&&h.id===e.pointerId)}
     function move(e){
@@ -192,9 +497,10 @@ const HandDrag=(()=>{
       }
       Object.assign(h,chosen,{px:x,py:y});
     }
-    function release(h){
+    function release(h,now=performance.now()){
       h.fixed=false;
-      h.released=h.pose;h.releaseTurn=h.turn;h.time=performance.now();
+      h.releaseUpper=hypot(h.pose[0]-h.ax,h.pose[1]-h.ay);
+      h.released=h.pose;h.releaseTurn=h.turn;h.time=now;
     }
     function unpin(){
       for(const h of slots)if(h&&h.fixed)release(h);
@@ -215,7 +521,9 @@ const HandDrag=(()=>{
       return [a,d,0,u,v,0,root[6]+(root[0]-a)*x+(root[3]-u)*y,
                           root[7]+(root[1]-d)*x+(root[4]-v)*y,1];
     }
-    return {frame,gloveRoot,down,move,up,reset,unpin,turn:s=>slots[s]?.turn??0,
+    return {frame,gloveRoot,down,move,up,reset,unpin,track,joints,facing:s=>slots[s]?.facing,turn:s=>slots[s]?.turn??0,
+            cameraGoal:s=>slots[s]?.camera&&!slots[s].released?slots[s].goal:null,
+            behindHead:s=>!!(slots[s]?.camera&&slots[s].live?.behindHead),
             hover:e=>n<0?-1:pick(point(e)),
             get fixed(){return slots.some(h=>h?.fixed)},get held(){return slots.some(holding)},get active(){return latest>=0},get front(){return front()}};
   }

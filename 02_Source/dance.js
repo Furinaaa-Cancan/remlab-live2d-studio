@@ -6,7 +6,7 @@ const stage=$('#stage');
 const canvas=stage?stage.querySelector('canvas'):$('canvas'),seek=$('#seek'),sound=$('#sound'),play=$('#play');
 const gl=canvas.getContext('webgl2',{alpha:!!stage,premultipliedAlpha:true,depth:false,antialias:true});
 const meshes=new Map(), byName=new Map();
-const frames=model.poses.length, audio=new Audio(model.sound);
+const frames=model.poses.length, audio=model.sound?new Audio(model.sound):new Audio();
 const stops=[['横扫',61],['抬臂',90],['比 V',132],['屈肘',153],['点指',239],['贴脸',317],['双拳',419],['张手',495],['收拳',598]];
 let face,hands,program,loc,flow,playing=true,ready=false,index=0,mode='auto',zoom=false;
 let speed=1,lastTime=0,pos=0,drag=null,release=null,live=true;
@@ -40,11 +40,36 @@ function resetParams(){
  params=defaults;breeze=params.wind/100;
 }
 const clampAngle=a=>Math.max(-30,Math.min(30,a));
+// A live face (camera tracking) replaces the frame's head angles. The
+// sliders stay additive so the user can still trim an offset.
+let tracked=null,trackClock=0,trackGaze=[0,0];
 function faceAngles(x,y){
+ if(tracked)return [clampAngle(tracked.yaw+params.yaw),clampAngle(tracked.pitch+params.pitch)];
  return [clampAngle(x+params.yaw),clampAngle(y+params.pitch)];
 }
 
-let crop,armDrag,headPointer=null,wrists=[];
+let crop,armDrag,liveGloves,skins,headPointer=null,wrists=[];
+let surface,facePoints=null,faceGuide=null,wideArms=false;
+const torso=typeof TorsoTracking==='undefined'?null:TorsoTracking.create();
+let bodyFrame=null;
+function resetBody(){
+ torso?.reset();bodyFrame=null;
+}
+function followBody(n,now){
+ if(!tracked||!torso?.calibrated)return null;
+ const motion=torso.sample(now);
+ if(!motion.confidence)return null;
+ // Compose at the collar, not at the top left of the artwork. The head,
+ // sockets, spring supports and gloves must all inherit this same root.
+ const base=model.root[n],[a,b]=base,{x,y,roll,turn,scale,lean}=motion;
+ const c=scale*Math.cos(roll),s=scale*Math.sin(roll),A=a*c-b*s,B=a*s+b*c;
+ const root=[A,B,0,-B,A,0,
+   base[6]+x+483*(a-A)-641*(b-B),base[7]+y+483*(b-B)+641*(a-A),1];
+ const spine=model.spine[n].slice();
+ spine[0]+=.45*lean;spine[2]+=lean;
+ return {n,root,spine,turn:Math.max(-.39,Math.min(.39,model.turn[n]+turn)),
+   pose:{...motion,rootRoll:Math.atan2(B,A)}};
+}
 let breeze=1,calm=false,world,substeps=0,previousDrive,interacting=false;
 const speech=stage&&document.querySelector('#b-voice')
  ? voicePlayer(model.lines)
@@ -68,6 +93,7 @@ void main(){
    xy.x+=draft*loose*(1.-smoothstep(73.,170.,abs(xy.x-482.)));
  }
  if(part>0.5){
+   hem=vec3(0.);
    float follow=part>1.5?1.-smoothstep(454.,860.,xy.y):1.;
    vec2 v=xy-vec2(483.,531.);
    vec2 spin=mat2(head.x,head.y,-head.y,head.x)*v;
@@ -97,9 +123,15 @@ out vec4 frag;
 uniform sampler2D img;
 in vec2 tex,world;
 uniform int skin;
+uniform vec3 sleevePlane;
 uniform vec4 sockets[2];
+${Elbow.lining}
 void main(){
- vec4 base=texture(img,tex);
+ vec4 base=SleeveLining(texture(img,tex));
+ float depth=dot(sleevePlane,vec3(world,1.));
+ float edge=max(.6,fwidth(depth)*.65);
+ float cover=smoothstep(-edge,edge,depth);
+ base*=cover;
  if(skin==0){frag=base;return;}
  float x=min(world.x,963.-world.x);
  if((skin==1 && x>382.)||world.y<544.)discard;
@@ -124,7 +156,7 @@ void main(){
  vec3 col=mix(tissue,light,h);
  vec3 ink=mix(vec3(.33,.137,.118),vec3(.48,.24,.21),t);
  col=mix(ink,col,smoothstep(2.-aa,2.+aa,d));
- frag=vec4(col*alpha,alpha);
+ frag=vec4(col*alpha,alpha)*cover;
 }`;
 
 function setup(){
@@ -142,8 +174,9 @@ function setup(){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  for(let j=0;j<5;j++) gl.enableVertexAttribArray(j);
- loc=Object.fromEntries(['img','crop','head','factor','bone','part','draft','skin','sockets[0]','root','spine','turn','garment'].map(n=>[n,gl.getUniformLocation(p,n)]));
+ loc=Object.fromEntries(['img','crop','head','factor','bone','part','draft','skin','sockets[0]','root','spine','turn','garment','sleevePlane'].map(n=>[n,gl.getUniformLocation(p,n)]));
  gl.uniform1i(loc.img,0);
+ gl.uniform3f(loc.sleevePlane,0,0,1);
  return p;
 }
 const identity=[1,0,0,0,1,0,0,0,1];
@@ -155,8 +188,8 @@ function bone(a,b,p,q,width){
  return [A,B,0,C,D,0,p[0]-A*a[0]-C*a[1],p[1]-B*a[0]-D*a[1],1];
 }
 
-function drive(n,shift,arms=model.arms[n]){
- const root=model.root[n],base=shift||model.poses[n];
+function drive(n,shift,arms=model.arms[n],root=model.root[n]){
+ const base=shift||model.poses[n];
  const [x,y]=faceAngles(base[0],base[1]);
  const dx=root[0]*483+root[3]*641+root[6]-483;
  const dy=root[1]*483+root[4]*641+root[7]-641;
@@ -238,8 +271,9 @@ function floatAir(n,shift,dt){
  substeps+=dt*120;
  const count=Math.floor(substeps);
  if(!count)return false;
- const arms=armDrag.active?armDrag.frame(n,crop,model.root[n]):model.arms[n];
- const next=drive(n,shift,arms);
+ const root=bodyFrame?.root??model.root[n];
+ const arms=armDrag.active?armDrag.frame(n,crop,root):model.arms[n];
+ const next=drive(n,shift,arms,root);
  stepAir(world,previousDrive,next,count);
  previousDrive=next;substeps-=count;
  return true;
@@ -248,15 +282,26 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  if(!ready)return;
  const [ax,ay,spin,tx,ty]=model.poses[n];
  const current=thumbnail?defaults:params;
- const roll=spin+current.roll*Math.PI/180;
+ // A tracked angle is in screen space. Cancel the body's rotation and
+ // discard the dance frame's local head tilt and sway while tracking.
+ const capture=tracked&&!thumbnail,body=capture&&bodyFrame?.n===n?bodyFrame:null;
+ const root=body?.root??model.root[n];
+ const roll=capture?(tracked.roll+current.roll)*Math.PI/180-Math.atan2(root[1],root[0])
+                   :spin+current.roll*Math.PI/180;
+ if(body)body.pose.faceCenter=[483+121*Math.sin(roll),531-121*Math.cos(roll)];
  const [x,y]=thumbnail?[ax,ay]:faceAngles(shift?shift[0]:ax,shift?shift[1]:ay);
+ // Contact uses an expression-independent projection. A blink in response
+ // to a touch must not move its own trigger zone.
+ const contactPoints=capture&&liveGloves?surface.project(x,y,roll):null;
  const u=1+x/30,v=1-y/30,col=Math.min(1,Math.floor(u)),row=Math.min(1,Math.floor(v)),a=row*3+col;
  const ids=[a,a+1,a+3,a+4], ratio=thumbnail?1.25:canvas.width/canvas.height;
- const root=model.root[n];
- const h=near?697:1240;
+ // A fixed wide shot accommodates the full arm span without changing
+ // camera scale mid-gesture. Keep the lower crop at the artwork hem.
+ const wide=wideArms&&surface&&!near&&!thumbnail;
+ const h=near?697:wide?Math.max(1510,2490/ratio):1240;
  const faceX=root[0]*483+root[3]*410+root[6];
  const faceY=root[1]*483+root[4]*410+root[7];
- crop=[(near?faceX:481)-ratio*h/2,near?faceY-344:-110,ratio*h,h];
+ crop=[(near?faceX:481)-ratio*h/2,near?faceY-344:1130-h,ratio*h,h];
  const arms=thumbnail?model.arms[n]:armDrag.frame(n,crop,root);
  if(stage&&!thumbnail){
    wrists=arms.map(([,,x,y])=>[(root[0]*x+root[3]*y+root[6]-crop[0])/crop[2],
@@ -273,17 +318,32 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  gl.useProgram(program);
  gl.uniform4fv(loc.crop,crop);
  gl.uniformMatrix3fv(loc.root,false,root);
- gl.uniform4fv(loc.spine,model.spine[n]);
- gl.uniform1f(loc.turn,model.turn[n]);
+ gl.uniform4fv(loc.spine,body?.spine??model.spine[n]);
+ gl.uniform1f(loc.turn,body?.turn??model.turn[n]);
  gl.uniform2f(loc.factor,u-col,v-row);
- gl.uniform4f(loc.head,Math.cos(roll),Math.sin(roll),tx,ty);
+ const head=[Math.cos(roll),Math.sin(roll),capture?0:tx,capture?0:ty];
+ gl.uniform4fv(loc.head,head);
  if(stage&&!thumbnail){
-   const talking=speech?.sample();
-   face.update(n,talking&&expr==='auto'?'neutral':expr,x,y,attention.sample,current,talking);
+   if(tracked){
+     // Gaze rides on the tuning sliders; the lagged copy drives the
+     // jelly-eye highlight so a quick glance still leaves an overshoot.
+     const live={...tracked.face,clock:trackClock,
+       touch:contactPoints&&surface.touch.sample(contactPoints,arms,armDrag.cameraGoal,performance.now()),
+       lagX:(trackGaze[0]-tracked.gazeX)*.095,lagY:(trackGaze[1]-tracked.gazeY)*.057};
+     const tune={...current,gazeX:current.gazeX+tracked.gazeX,gazeY:current.gazeY+tracked.gazeY};
+     face.update(n,'live',x,y,null,tune,null,live);
+   }else{
+     const talking=speech?.sample();
+     face.update(n,talking&&expr==='auto'?'neutral':expr,x,y,attention.sample,current,talking);
+   }
  }
  else face.update(n,expr,x,y);
- function paint(name,matrix=identity,front=0){
-   Elbow.bind(gl,program,name,air,current.cloth/100);
+ if(surface&&!thumbnail){
+   facePoints=surface.project(x,y,roll,capture?0:tx,capture?0:ty,face.landmarks);
+   faceGuide?.(facePoints,root,crop);
+ }
+ function paint(name,matrix=identity,front=0,shape=null){
+   Elbow.bind(gl,program,name,air,current.cloth/100,shape);
    gl.uniform1i(loc.skin,front?1+front:name==="肩部"?1:0);
    const layer=byName.get(name);
    const {texture,points,step,mesh,scope}=layer;
@@ -293,7 +353,8 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
    gl.uniform1f(loc.part,headPart);gl.uniformMatrix3fv(loc.bone,false,matrix);
    if(layer.flow){
      const gain=(name==='上身'?current.cloth:name==='缎带'?current.ribbon:current.hair)/100;
-     layer.flow(air,gain);
+     layer.flow(air,gain,layer.bend&&(
+       offsets=>layer.bend(offsets,ids,u-col,v-row,head,arms,model.anchors,depths)));
    }
    else {gl.disableVertexAttribArray(5);gl.vertexAttrib2f(5,0,0)}
    gl.bindTexture(gl.TEXTURE_2D,face.get(name)||texture);
@@ -312,40 +373,76 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  const across=[arms[0][0]<model.anchors[0][0][0],arms[1][0]>model.anchors[1][0][0]];
  const top=thumbnail||armDrag.front<0?Number(arms[0][5]>=arms[1][5]):armDrag.front;
  const order=[1-top,top];
- function limb(s,upper){
+ const behind=s=>!thumbnail&&armDrag.behindHead(s);
+ const depths=arms.map((arm,s)=>behind(s)?{upper:0,lower:0}:
+   HairContact.depth(arm,model.anchors[s][0],s?-1:1));
+ function limb(s,upper,cloth=true,glove=false){
    const suffix=s?'L':'R';
    const [A,,E,,W]=model.anchors[s];
    const [ex,ey,wx,wy,scale,z]=arms[s];
    const elbow=[ex,ey],wrist=[wx,wy];
+   const joints=!thumbnail&&liveGloves&&armDrag.joints(s);
    if(upper){
-     paint(upper+suffix,bone(A,E,A,elbow,1));
+     Elbow.textile(gl,joints,()=>paint(upper+suffix,bone(A,E,A,elbow,1)));
      return;
    }
-   const breadth=.96+Math.max(-.04,Math.min(.13,(.69-z)*.45));
+   const span=Math.max(1,Math.hypot(wx-ex,wy-ey)),rest=Math.hypot(W[0]-E[0],W[1]-E[1]);
+   const facing=joints?(armDrag.facing(s)??Math.sqrt(Math.max(0,1-(span/rest)**2))):0;
+   const shape=joints?Elbow.profile(rest,span,facing):null;
+   const breadth=shape?.breadth??(.96+Math.max(-.04,Math.min(.13,(.69-z)*.45)));
    const mat=bone(E,W,elbow,wrist,breadth);
-   paint('宽袖'+suffix,mat);
-   paint('袖口'+suffix,mat);
-   hands.draw(s,n,wx,wy,scale,crop,thumbnail?root:armDrag.gloveRoot(s),mat,thumbnail?0:armDrag.turn(s));
+   if(cloth){
+     Elbow.textile(gl,joints,()=>{
+       paint('宽袖'+suffix,mat,0,shape);
+       paint('袖口'+suffix,mat,0,shape);
+     });
+   }
+   if(!glove)return;
+   if(joints){
+     // The glove clips against the painted edge using its local tangent.
+     const k=rest*shape.tip/span;
+     const edge=shape.blend?bone(E,W,[wx+(ex-wx)*k,wy+(ey-wy)*k],wrist,breadth):mat;
+     liveGloves.draw(s,skins[s].deform(joints),wx,wy,crop,root,edge);
+   }else{
+     hands.draw(s,n,wx,wy,scale,crop,thumbnail?root:armDrag.gloveRoot(s),mat,thumbnail?0:armDrag.turn(s));
+   }
+ }
+ function upperSleeve(s){
+   // Keep lining, skin and folded lip together on whichever side of
+   // the hair the arm occupies. The red lining belongs behind the skin.
+   limb(s,'上臂内衬');
+   paint('肩部',identity,s+1);
+   limb(s,'上臂');
  }
  for(const [name] of byName){
    if(name==='肩部')continue;
    if(name==='上身'){
      // The rear lip wraps behind the skin, the folded front lip over it.
-     for(const s of order)if(!across[s])limb(s,'上臂内衬');
+     for(const s of order)if(!across[s]&&depths[s].upper<1)limb(s,'上臂内衬');
      paint('肩部');
-     for(const s of order)if(!across[s])limb(s,'上臂');
+     for(const s of order)if(!across[s]&&depths[s].upper<1)limb(s,'上臂');
    }
-   if(name==='长发')for(const s of order)if(across[s]){
-     limb(s,'上臂内衬');
-     paint('肩部',identity,s+1);
+   if(name==='长发')for(const s of order){
+     // The shoulder seam only selects the bodice underlay. It must
+     // never flip a whole lock behind the upper arm in a single frame.
+     if(across[s]&&depths[s].upper<1)upperSleeve(s);
+     if(depths[s].lower<1)limb(s,false,true,behind(s));
    }
    if(!/^(上臂|宽袖|袖口)/.test(name))paint(name);
  }
- // During the cross-body sweep the near upper arm travels in front
- // of the bodice. Blend out the root into the same shoulder underlay.
- for(const s of order){
-   if(across[s])limb(s,'上臂');
-   limb(s,false);
+ // Transitioning cloth already has an opaque backing below the hair.
+ // Draw the glove exactly once, keeping raised hands in front of the face.
+ for(const s of order)if(!behind(s)){
+   const {upper,lower}=depths[s];
+   const [ex,ey,wx,wy]=arms[s],sign=s?-1:1;
+   if(upper>0){
+     if(upper<1)gl.uniform3fv(loc.sleevePlane,HairContact.plane(model.anchors[s][0],[ex,ey],upper,sign));
+     upperSleeve(s);
+     if(upper<1)gl.uniform3f(loc.sleevePlane,0,0,1);
+   }
+   if(lower>0&&lower<1)gl.uniform3fv(loc.sleevePlane,HairContact.plane([ex,ey],[wx,wy],lower,sign));
+   limb(s,false,lower>0,true);
+   if(lower>0&&lower<1)gl.uniform3f(loc.sleevePlane,0,0,1);
  }
 }
 function label(n){
@@ -418,10 +515,18 @@ function idleLook(now,dt){
    a.at=at;a.sample={dx:a.x,dy:a.y,blink:blink*blink*(3-2*blink),phase:a.time};
  }
 }
+let renderedSample=null;
 function tick(now){
  if(!live)return;
  requestAnimationFrame(tick);
  if(document.hidden){lastTime=now;return}
+ // Facecap receives one new pose per camera frame. Skip duplicate draws
+ // and texture uploads, keeping wind and cloth moving through camera gaps.
+ // Playback and pointer interaction keep the display's full refresh rate.
+ if(!playing&&!drag&&!release&&!armDrag.active&&!interacting&&document.getElementById('cam')){
+   if(!bodyFrame&&tracked===renderedSample&&now-lastTime<(tracked?50:32))return;
+ }
+ renderedSample=tracked;
  const dt=Math.min(.25,Math.max(0,now-lastTime)/1000);lastTime=now;
  if(interacting&&!armDrag.active){
    interacting=false;
@@ -437,10 +542,16 @@ function tick(now){
    h=release.from.map((a,i)=>a+(model.poses[n][i]-a)*k);
    if(f===1)release=null;
  }
- if(stage)idleLook(now,dt);
+ if(stage&&!tracked)idleLook(now,dt);
+ if(tracked){
+   trackClock+=dt;
+   const k=1-Math.exp(-dt/.09);
+   trackGaze[0]+=(tracked.gazeX-trackGaze[0])*k;trackGaze[1]+=(tracked.gazeY-trackGaze[1])*k;
+ }
+ bodyFrame=followBody(n,now);
  const drift=floatAir(n,h,dt);
  if(n!==index)show(n,h);
- else if(drift||h||interacting)render(n,mode,zoom,h);
+ else if(drift||h||interacting||tracked)render(n,mode,zoom,h);
  if(stage)notifyState();
 }
 function button(container,label,id,click){
@@ -525,10 +636,15 @@ async function init(){
  for(const l of layers)byName.set(l.name,l);
  face=await Expressions.create(gl,model.layers,model.reference);
  hands=Gloves.create(gl,model.gloves);
- armDrag=HandDrag.create({canvas,model,hit:hands.hit});
+ if(stage&&typeof FaceSurface!=='undefined')surface=FaceSurface.create(model.layers);
+ if(model.gloveRig){
+   skins=model.gloveRig.map(side=>GloveSkin.create(side));
+   liveGloves=LiveGloves.create(gl,model.gloveRig,model.anchors);
+ }
+ armDrag=HandDrag.create({canvas,model,hit:hands.hit,liveHit:liveGloves?.hit});
  audio.loop=true;
  if(stage)sizeStage();else ui();
- pointerControl();ready=true;jump(132);lastTime=performance.now();
+ pointerControl();ready=true;jump(Math.min(132,frames-1));lastTime=performance.now();
  if(!stage)$('#failure').hidden=true;
  requestAnimationFrame(tick);
 }
@@ -548,7 +664,7 @@ const listeners=new Set();
 function state(){
  return {params,playing,calm,sound:audible,pin:pinned,frame:index,face:mode,wind:Math.round(breeze*100),
          voice:!!speech?.text,subtitle:speech?.text??'',
-         close:zoom,rate:speed,held:!!armDrag?.held,fixed:!!armDrag?.fixed};
+         close:zoom,rate:speed,held:!!armDrag?.held,fixed:!!armDrag?.fixed,tracking:!!tracked};
 }
 let prev=null;
 function notifyState(){
@@ -561,6 +677,7 @@ function notifyState(){
 // advancing the clock or resizing the visible drawing buffer.
 const thumbnails=new Map();
 function preview(n,expr='auto'){
+ n=Math.min(n,frames-1);
  const key=n+'-'+expr;
  if(thumbnails.has(key))return thumbnails.get(key);
  const target=document.createElement('canvas');
@@ -584,6 +701,16 @@ if(stage){
  window.Sand={
    ready:started,controls,set:setParam,resetParams,state,preview,wrists:()=>wrists,play:setPlaying,sound:music,pin:setPin,
    reset(){armDrag.unpin()},
+   handRest:()=>model.gloveRig.map(side=>side.joints),
+   shoulders:()=>model.anchors.map(([point])=>point.slice()),
+   pairPalms:()=>PalmContact.create(model.gloveRig,GloveSkin),
+   faceSurface:()=>facePoints,
+   observeBody(pose,t,aspect){if(tracked)torso?.observe(pose,t,aspect)},
+   bodyPose:()=>bodyFrame?.pose??null,
+   resetBody,
+   faceGuide(fn){faceGuide=fn;if(ready&&fn)render(index,mode,zoom,drag)},
+   handJoints:s=>armDrag.joints(s),
+   trackHands(goals){if(!goals)surface?.touch.reset();armDrag.track(goals)},
    pose(n){jump(Math.min(frames-1,Math.max(0,Math.round(n))))},
    face(id){if(Expressions.modes.some(x=>x.id===id)){mode=id;show(index)}},
    wind(value){setParam('wind',value)},
@@ -593,7 +720,17 @@ if(stage){
      notifyState();
    },
    calm(on){calm=!!on;notifyState()},
-   close(on){zoom=on;show(index)},
+   // Feed one tracking sample: {yaw,pitch,roll,gazeX,gazeY,face:{...}},
+   // or null to hand the head back to the dance frame.
+   track(sample){
+     if(!sample){surface?.touch.reset();resetBody()}
+     if(sample&&!tracked){setPlaying(false);drag=null;headPointer=null;release=null;speech?.stop();trackGaze=[sample.gazeX,sample.gazeY]}
+     const was=!!tracked;tracked=sample||null;
+     if(was&&!tracked)show(index);
+     if(was!==!!tracked)notifyState();
+   },
+   wideArms(on){wideArms=!!on;if(on)zoom=false;show(index);notifyState()},
+   close(on){zoom=on;if(on)wideArms=false;show(index);notifyState()},
    rate(value){speed=value;audio.playbackRate=speed},
    onchange(cb){listeners.add(cb);if(ready)cb(state());return ()=>listeners.delete(cb)}
  };

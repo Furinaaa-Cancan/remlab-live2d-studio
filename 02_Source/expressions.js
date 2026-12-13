@@ -1,4 +1,4 @@
-// 60 fps Trackmaker 手势舞面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
+// 面部动作只依赖当前帧，可乱序拖动和离线逐帧导出。
 // 05 原画 36…53 / 58…62 在打包时存入 reference.eyes；眉、腮红、闭口直接读当前网格。
 const Expressions = (() => {
   'use strict';
@@ -19,31 +19,84 @@ const Expressions = (() => {
     return mix(track[n],track[Math.min(n+1,track.length-1)],u-n);
   }
 
-  function pose(ref,t,mode,x,y) {
-    const auto = mode==='auto';
-    const key = k => read(ref[k],t);
-    const cue = (a,b,c,d) => gate(t,a,b,c,d);
+  // The contact detector owns attack and release. React to this frame
+  // alone so seeking, replay and loss of tracking cannot leave a wink stuck.
+  // Screen left is 眼R / 眉R, screen right is 眼L / 眉L.
+  function react(p,touch) {
+    if(!touch)return p;
+    const read=k=>clamp(touch[k]||0);
+    const nose=read('nose'),chin=read('chin'),forehead=read('forehead');
+    const cheek=Math.max(read('leftCheek'),read('rightCheek'));
+    if(!Math.max(cheek,read('leftEye'),read('rightEye'),nose,chin,forehead))return p;
+    p.smile+=(1-p.smile)*Math.max(.84*cheek,.48*chin);
+    p.wide+=(1-p.wide)*.82*forehead;
+    p.touch=['left','right'].map(side=>{
+      const blush=read(side+'Cheek'),eye=read(side+'Eye');
+      return {
+        blush,
+        squint:Math.max(eye,.44*blush,.76*nose,.16*chin),
+        joy:Math.max(.32*blush,.24*chin),
+        browY:Math.max(4*eye,3.6*nose,1.5*blush)-5.4*forehead-1.5*chin,
+        tilt:.05*blush+.05*chin-.115*nose
+      };
+    });
+    p.sulk=nose;
+    return p;
+  }
+
+  // In the mirrored player the performer's left is screen left (眼R/眉R).
+  // Tracking already synchronises ordinary blinks. Wink affects the shape
+  // of the closing lash, never which eye gets closed.
+  function winkAt(p,side) {
+    if(!p.lids)return side?0:p.wink;
+    return Math.max(0,Math.min(p.wink,p.lids[side]-p.lids[1-side]));
+  }
+  function eyelid(p,side) {
+    const wink=winkAt(p,side),base=p.lids?.[side]??Math.max(p.close,wink);
+    const touch=p.touch?.[side];
+    return {
+      c:base+(1-base)*(touch?.squint||0),
+      happy:clamp(.94*p.laugh+wink+(touch?.joy||0))
+    };
+  }
+
+  function pose(ref,t,mode,x,y,live=null) {
+    // 'live' reads the same face-capture channels from a camera tracker,
+    // already normalised to 0..1, and drops every scripted dance cue.
+    const L = mode==='live' && !!live, auto = mode==='auto' || L;
+    const key = k => L ? (live[k]||0) : read(ref[k],t);
+    const cue = (a,b,c,d) => L ? 0 : gate(t,a,b,c,d);
+    function pair(left,right,common){
+      if(!L)return null;
+      const a=live[left],b=live[right];
+      if(!Number.isFinite(a)&&!Number.isFinite(b))return null;
+      return [clamp(Number.isFinite(a)?a:key(common)),clamp(Number.isFinite(b)?b:key(common))];
+    }
+    const lids=pair('blinkLeft','blinkRight','blink');
+    const brows=pair('browLeft','browRight','brow_up');
+    const corners=pair('smileLeft','smileRight','smile');
     // 双 V、手套碰颊、张掌等落点。面捕的半闭量保留为眯眼，完整版闭合留给重音。
-    const wink = auto ? cue(123,130,139,149) : +(mode==='wink');
+    const wink = L ? clamp(key('wink')) : auto ? cue(123,130,139,149) : +(mode==='wink');
     const pout = auto ? key('pout') : +(mode==='pout');
-    const smile = auto ? clamp(key('smile')*1.26) :
+    const smile = L ? clamp((corners&&!Number.isFinite(live.smile)?
+      (corners[0]+corners[1])/2:key('smile'))*1.1) : auto ? clamp(key('smile')*1.26) :
       ({smile:1,laugh:1,wink:1,jelly:.7})[mode] || 0;
-    const wow = auto ? clamp(cue(86,101,112,124)*.78 + cue(539,552,562,578)*.84
+    const wow = L ? clamp(key('wow')+.35*key('u')) : auto ? clamp(cue(86,101,112,124)*.78 + cue(539,552,562,578)*.84
         + key('u')*2) * (.74+.26*key('wow')/.55) : +(mode==='wow');
-    const laugh = auto ? clamp(key('laugh')*2.4 + cue(197,204,213,220)*.3) :
+    const laugh = L ? clamp(key('laugh')) : auto ? clamp(key('laugh')*2.4 + cue(197,204,213,220)*.3) :
       +(mode==='laugh') + .27*wink;
     const cheek = auto ? key('cheek') : .85*pout+.35*laugh;
-    const brow = auto ? key('brow_up')*4 : 0;
-    const worry = auto ? key('brow_worry')*3 : .72*pout;
+    const brow = L ? key('brow_up') : auto ? key('brow_up')*4 : 0;
+    const worry = L ? key('brow_worry') : auto ? key('brow_worry')*3 : .72*pout;
     const open = auto ? clamp(key('mouth')*1.05+.09*key('laugh')) :
       ({smile:.24,laugh:.84,wink:.51,wow:.83,jelly:0})[mode] || 0;
-    const jelly = auto ? clamp(.38+.47*cheek+.25*wink+.28*wow+cue(470,485,534,556)*.5) :
+    const jelly = auto ? clamp(.38+.47*cheek+.25*(lids?0:wink)+.28*wow+cue(470,485,534,556)*.5) :
       mode==='jelly' ? 1 : mode==='neutral' ? .17 : .53;
     const shut = auto ? key('blink') : 0;
     // 落眼快、睁眼稍慢。第二次贴颊在 419 和 445 帧各自合眼，二者中间能睁开。
     const blink = Math.max(cue(69,74,76,83),cue(268,273,275,282),
       auto ? 0 : Math.max(cue(407,412,413,421),cue(588,592,593,601)));
-    const close = auto ? Math.max(blink,.39*shut+.61*lift(.63,.88,shut),
+    const close = L ? clamp(shut) : auto ? Math.max(blink,.39*shut+.61*lift(.63,.88,shut),
       cue(199,205,211,219),cue(340,345,347,355)*.64) : Math.max(blink,+(mode==='laugh'));
     // 跟视手势并轻微反向补偿转头。高光取滞后视线，变向时有短暂余振。
     function look(f) {
@@ -53,17 +106,23 @@ const Expressions = (() => {
               1.8*g(3,10,24,43)-2.1*g(83,92,99,110)+1.9*g(159,170,192,215)
               +1.6*g(287,305,317,330)-1.6*g(475,488,501,524)+1.4*g(580,596,608,627)];
     }
-    const [gx,gy] = look(t), [lx,ly] = look(t-5);
+    const [gx,gy] = L ? [0,0] : look(t), [lx,ly] = L ? [live.lagX||0,live.lagY||0] : look(t-5);
+    // Idle drift follows the live clock, not the (frozen) frame number.
+    if (L) t = (live.clock||0)*60;
     let recoil = 0;
-    for (const at of (auto ? [26,77,142,160,213,249,276,319,349,423,451,500,565,596] :
+    if (!L) for (const at of (auto ? [26,77,142,160,213,249,276,319,349,423,451,500,565,596] :
                            [26,77,142,213,276,349,414,500,565,594])) recoil += wave(t-at);
     const radius = .45+.7*jelly;
-    return {t,smile,wow,pout,wink,laugh,open,cheek,brow,worry,jelly,close,
+    const p={t,smile,wow,pout,wink,laugh,open,cheek,brow,worry,jelly,close,
       wide:clamp(wow+.25*jelly+(auto ? .54*key('lidup') : 0)),
       dx:gx-.096*x+.54*Math.sin(.077*t)+.31*Math.cos(.132*t),
       dy:gy+.053*y+.36*Math.cos(.093*t)-.83*pout,
       hx:radius*(.81*(lx-gx)+1.46*Math.sin(.126*t)+1.86*recoil),
       hy:radius*(.8*(ly-gy)+1.29*Math.sin(.161*t+.87)+2.87*recoil), recoil};
+    if(lids)p.lids=lids;
+    if(brows)p.brows=brows;
+    if(corners)p.smileBias=corners[0]-corners[1];
+    return L?react(p,live.touch):p;
   }
 
   function surface(w,h) {
@@ -150,17 +209,38 @@ const Expressions = (() => {
       const low=(bottom[x-1]||bottom[x])*.25 + bottom[x]*.5 + (bottom[x+1]||bottom[x])*.25;
       return {top:open-Y, shut:shut-Y, squeeze, arc, edge, low};
     });
+    // The painted pupils are slightly off the scaling pivots. Measure their
+    // alpha centroids once and apply both nested Canvas transforms each frame.
     const cx=side?49:82, cy=side?43:47;
-    function jellyIris(p) {
+    const pupilImage=flat(48+2*side);
+    let px=0,py=0,total=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const a=pupilImage[(y*w+x)*4+3];
+      px+=a*(x+.5);py+=a*(y+.5);total+=a;
+    }
+    px=px/total-cx;py=py/total-cy-2;
+    const topLine=new Float32Array(w),bottomLine=new Float32Array(w);
+    let pupilXY;
+    function landmark(role,x){
+      if(role==='pupil')return pupilXY;
+      if(role==='upper')return [x,topLine[Math.floor(x)]];
+      if(role==='lower')return [x,bottomLine[Math.floor(x)]];
+    }
+    function jellyIris(p,show) {
       const {t,dx,dy,hx,hy,recoil,jelly,wide}=p;
       const bob=recoil*(.45+jelly), expand=.016*Math.sin(t*.11)+.029*jelly;
+      const tx=cx+dx,ty=cy+dy+.58*bob;
+      const sx=1+expand-.028*bob,sy=1+expand+.055*bob+.043*wide;
+      const pupil=1+.083*p.pout+.09*jelly-.11*p.wow+.026*Math.sin(t*.084)-.037*bob;
+      // Closed eyes still have a gaze target, hidden behind the eyelids.
+      pupilXY=[tx+sx*pupil*px,ty+sy*(2+pupil*py)];
+      if(!show)return null;
       iris.clearRect(0,0,w,h); iris.save();
-      iris.translate(cx+dx,cy+dy+.58*bob);
-      iris.scale(1+expand-.028*bob,1+expand+.055*bob+.043*wide);
+      iris.translate(tx,ty);
+      iris.scale(sx,sy);
       iris.translate(-cx,-cy);
       put(iris,49+2*side);
       iris.globalCompositeOperation='source-atop';
-      const pupil=1+.083*p.pout+.09*jelly-.11*p.wow+.026*Math.sin(t*.084)-.037*bob;
       iris.save(); iris.translate(cx,cy+2); iris.scale(pupil,pupil);
       iris.translate(-cx,-cy-2); put(iris,48+2*side); iris.restore();
       // 上下两组原画反光沿相反方向轻弹，同一光源，两眼亮峰稍有先后。
@@ -187,9 +267,8 @@ const Expressions = (() => {
       return iris.getImageData(0,0,w,h).data;
     }
     return p => {
-      const wink=side ? 0 : p.wink;
-      const c=Math.max(p.close,wink), happy=clamp(.94*p.laugh+wink);
-      const show=1-lift(.81,.983,c), ir=show>0 ? jellyIris(p) : null;
+      const {c,happy}=eyelid(p,side);
+      const show=1-lift(.81,.983,c), ir=jellyIris(p,show);
       const d=frame.data;
       d.fill(0);
       for(let x=7;x<125;x++){
@@ -201,6 +280,9 @@ const Expressions = (() => {
         const swap=lift(.53,.85-.12*edge,c);
         const rim=c*Math.min(10,Math.max(0,low-shut-3))+joy*.94;
         const lowAlpha=1-lift(.49,.92,c);
+        // Both eyelids meet on the closed lash when the aperture fades out.
+        topLine[x]=line+.5;
+        bottomLine[x]=line+.5+show*Math.max(0,low-rim-line);
         // 交叠睫线的中段保持实色，眼角逐渐从朝上过渡为朝下。
         const topOpacity=1-lift(.28,1,swap), shutOpacity=lift(0,.71,swap);
         for (let y=3;y<h-1;y++) {
@@ -228,56 +310,115 @@ const Expressions = (() => {
         }
       }
       ctx.putImageData(frame,0,0);
+      return landmark;
     };
+  }
+
+  function mouthChannels(p) {
+    // 只接管嘴形。停顿时连惊讶的附加开口和嘟嘴也淡出，保留眼眉表情。
+    const speech=p.speech, weight=speech ? clamp(speech.weight) : 0;
+    const base=clamp((p.open+.18*p.wow)*(1-p.pout));
+    const e=weight ? mix(base,clamp(speech.open),weight) : base;
+    const a=lift(.107-.055*weight,.167+.085*weight,e);
+    // Reuse the closed pout only during a pause. It does not feed back
+    // into the captured p.pout, which would shrink the spoken aperture.
+    const sulk=p.sulk&&!weight ? .78*p.sulk*(1-lift(.01,.105,e)) : 0;
+    const k=Math.max(lift(.01,.88,p.pout*(1-weight)),sulk);
+    return {weight,e,a,k};
   }
 
   function mouthPainter(ctx,parts,closed) {
     const {width:w,height:h}=ctx.canvas;
     const art=surface(w,h);
-    for (const id of [62,61,60,59,58]) {
+    // Read the supplied artwork once. Coordinates below include the half
+    // texel offset only when converting a sampled row to Canvas coordinates.
+    function outline(src){
+      return Array.from({length:w},(_,x)=>{
+        let lo=h, hi=0;
+        for (let y=0;y<h;y++) if (src[(y*w+x)*4+3]>92) {
+          lo=Math.min(lo,y); hi=y;
+        }
+        return {mid:(lo+hi)*.5, half:Math.max(1,(hi-lo+1)*.5), visible:lo<=hi};
+      });
+    }
+    art.drawImage(closed,0,0);
+    const seam=outline(pixels(art)), left=seam.findIndex(c=>c.visible);
+    let right=w-1;
+    while(right>0&&!seam[right].visible)right--;
+    function put(id){
       const part=parts[id];
       art.drawImage(part.image,part.x-447,part.y-475);
     }
+    // The inner edges of the two ink strokes are asymmetric. Sample them
+    // separately before compositing the teeth, tongue and mouth interior.
+    const [upper,lower]=[58,59].map(id=>{
+      art.clearRect(0,0,w,h);put(id);
+      return outline(pixels(art))[39];
+    });
+    art.clearRect(0,0,w,h);
+    for (const id of [62,61,60,59,58])put(id);
     const source=pixels(art), frame=art.createImageData(w,h), rgba=new Float32Array(4);
     // 在原画上下唇之间取纵向曲线，使笑口到圆口的变化只有一条轮廓。
-    const lip=Array.from({length:w},(_,x)=>{
-      let lo=h, hi=0;
-      for (let y=0;y<h;y++) if (source[(y*w+x)*4+3]>92) {
-        lo=Math.min(lo,y); hi=y;
-      }
-      return {mid:(lo+hi)*.5, half:Math.max(1,(hi-lo+1)*.5)};
-    });
+    const lip=outline(source);
     return p => {
       const pulse=.5+.5*Math.sin(.18*p.t);
-      // 只接管嘴形。停顿时连惊讶的附加开口和嘟嘴也淡出，保留眼眉表情。
-      const speech=p.speech, weight=speech ? clamp(speech.weight) : 0;
-      const base=clamp((p.open+.18*p.wow)*(1-p.pout));
-      const e=weight ? mix(base,clamp(speech.open),weight) : base;
+      const speech=p.speech,{weight,e,a,k}=mouthChannels(p);
       const smile=weight ? mix(p.smile,clamp(.11+.37*p.smile+.62*speech.wide),weight) : p.smile;
       const round=lift(.23,.68,p.wow);
       const oval=(weight ? mix(round,clamp(speech.round),weight) : round)*lift(.12,.32,e);
       // 同为圆唇，开口较小的「乌」比「哦」更收拢。
       const narrow=weight*(1-lift(.24,.56,e));
-      const a=lift(.107-.055*weight,.167+.085*weight,e), k=lift(.01,.88,p.pout*(1-weight));
+      const cx=w*.5,cy=h*.5+p.cheek*.87+p.recoil*.55;
+      const sx=mix(.74+.26*smile,mix(.365+.022*pulse,.54,weight)-.18*narrow,oval);
+      // Shear about the centre so asymmetric smiles keep the central speech
+      // aperture intact. Fade it out on rounded vowels and pursed lips.
+      const tilt=.09*(p.smileBias||0)*(1-oval)*(1-k);
+      // Blend the three painted shapes with their actual draw opacities.
+      // At a closed seam the two inner lip points share the same position.
+      const marks={},opacity=1-a+a*(1-k);
+      function add(role,x,y,alpha){
+        const xy=marks[role]??=[0,0];
+        xy[0]+=alpha*x/opacity;xy[1]+=alpha*(y+tilt*(x-cx))/opacity;
+      }
+      function middle(y,half,alpha,top=y,bottom=y,base=y+half){
+        add('outerTop',cx,y-half,alpha);add('innerTop',cx,top,alpha);
+        add('innerBottom',cx,bottom,alpha);add('outerBottom',cx,base,alpha);
+      }
       ctx.clearRect(0,0,w,h);
       ctx.save();
-      ctx.translate(w*.5,h*.5+p.cheek*.87+p.recoil*.55);
-      ctx.scale(mix(.74+.26*smile,mix(.365+.022*pulse,.54,weight)-.18*narrow,oval),1);
+      ctx.translate(cx,cy);
+      if(tilt)ctx.transform(1,tilt,0,1,0,0);
+      ctx.scale(sx,1);
       if(a<1 && k<.15) {
-        ctx.globalAlpha=(1-a)*(1-lift(0,.15,k));
+        const alpha=(1-a)*(1-lift(0,.15,k));
+        ctx.globalAlpha=alpha;
         const scaleY=.48+.52*smile;
         ctx.drawImage(closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
+        const y=x=>cy+(seam[x].mid+.5-h*.5)*scaleY;
+        const mid=Math.floor(cx);
+        middle(y(mid),seam[mid].half*scaleY,alpha);
+        add('left',cx+(left+.5-cx)*sx,y(left),alpha);
+        add('right',cx+(right+.5-cx)*sx,y(right),alpha);
       }
       if(a>0) {
         // 逐列弯曲上下唇，开到一半仍保留上扬的嘴角。窄口惊讶保留牙齿和舌尖。
         const sy=.15+.79*e-.09*weight*(1-e);
         const d=frame.data; d.fill(0);
+        let first,lastX,lastY;
         for (let x=0;x<w;x++) {
           const u=(x-39)/30, bend=(1-e)*(.56+.44*smile)*(4.2-10.8*u*u);
           const {mid,half}=lip[x];
           const center=mix(25+bend+1.45*e+(mid-31)*sy,26,oval);
           const stretch=mix(sy,(6.6+7.4*e-2*narrow)*Math.sqrt(clamp(1-u*u))/half,oval);
           if(stretch<.01)continue;
+          if(lip[x].visible){
+            // art is drawn one pixel right, centred on source column 39.
+            const y=cy+center+.5-h*.5;
+            if(!first)first=[cx+(x+1.5-cx)*sx,y];
+            lastX=cx+(x+1.5-cx)*sx;lastY=y;
+            if(x===39)middle(y,half*stretch,a*(1-k),
+              y+(upper.mid+upper.half-mid)*stretch,y+(lower.mid-lower.half-mid)*stretch);
+          }
           for (let y=0;y<h;y++) {
             rgba[0]=rgba[1]=rgba[2]=rgba[3]=0;
             over(rgba,source,w,x,mid+(y-center)/stretch,1);
@@ -287,15 +428,24 @@ const Expressions = (() => {
         art.putImageData(frame,0,0);
         ctx.globalAlpha=a*(1-k);
         ctx.drawImage(art.canvas,-w*.5+1,-h*.5);
+        add('left',...first,a*(1-k));
+        add('right',lastX,lastY,a*(1-k));
       }
       ctx.restore();
       if(k>0) {
         // 收口至小猫嘴的过程中，嘴角、唇峰和下唇影沿同一条曲线运动。
-        ctx.save(); ctx.translate(w*.5,h*.5+.88*pulse*k);
-        ctx.globalAlpha=lift(0,.15,k)*(1-a);
+        const y=h*.5+.88*pulse*k,alpha=lift(0,.15,k)*(1-a);
+        ctx.save(); ctx.translate(cx,y);
+        if(tilt)ctx.transform(1,tilt,0,1,0,0);
+        ctx.globalAlpha=alpha;
         const width=mix(20+7*smile,14*(.93+.09*pulse),k);
         const mid=mix(3,-1.7,k), corner=mix(-3.3,-2.2,k);
         ctx.lineWidth=1.82+.38*k; ctx.lineCap='round'; ctx.lineJoin='round';
+        add('left',cx-width,y+corner,alpha);
+        add('right',cx+width,y+corner-.4,alpha);
+        // At full pout the lower lip is the short quadratic stroke at y≈8.4.
+        middle(y+mid,ctx.lineWidth/2,alpha,y+mid,y+mid,
+          y+mix(mid+ctx.lineWidth/2,8.4,k));
         ctx.strokeStyle='#9f534b';
         ctx.beginPath(); ctx.moveTo(-width,corner);
         ctx.bezierCurveTo(-.9*width,1+2.8*k,-.3*width,3+1.4*k,0,mid);
@@ -304,19 +454,26 @@ const Expressions = (() => {
         ctx.beginPath(); ctx.moveTo(-4,7.6); ctx.quadraticCurveTo(-1,9.1,3.4,7.7);ctx.stroke();
         ctx.restore();
       }
+      return role=>marks[role];
     };
   }
 
   function browPainter(ctx,img,side) {
     const {width:w,height:h}=ctx.canvas;
+    const i=side<0?0:1;
     return p => {
-      const wink=side<0?p.wink:0;
+      const wink=winkAt(p,i),blink=p.lids?p.lids[i]-wink:p.close;
       ctx.clearRect(0,0,w,h); ctx.save();
-      const up=5.8*p.wow+2*p.brow+1.8*p.laugh+1.3*p.cheek;
-      ctx.translate(w*.5-side*p.worry*2.5,h*.5-up+3.4*wink+2.7*p.close
+      const up=5.8*p.wow+2*(p.brows?.[i]??p.brow)+1.8*p.laugh+1.3*p.cheek;
+      const touch=p.touch?.[i];
+      const dy=touch?Math.max(up-11,touch.browY):0;
+      ctx.translate(w*.5-side*(p.worry*2.5+(p.sulk||0)*2),h*.5-up+dy+3.4*wink+2.7*blink
                     +.59*Math.sin(.12*p.t+side));
-      ctx.rotate(side*(.115*p.worry+.04*p.laugh-.062*wink+.05*p.pout));
+      ctx.rotate(side*(.115*p.worry+.04*p.laugh-.062*wink+.05*p.pout+(touch?.tilt||0)));
+      const {a,b,c,d,e,f}=ctx.getTransform();
       ctx.drawImage(img,-w*.5,-h*.5); ctx.restore();
+      return (role,x,y)=>role==='brow' ?
+        [e+a*(x-w*.5)+c*(y-h*.5),f+b*(x-w*.5)+d*(y-h*.5)] : null;
     };
   }
   function cheekPainter(ctx,img) {
@@ -325,12 +482,21 @@ const Expressions = (() => {
       const lift=p.cheek*1.2+p.laugh;
       ctx.clearRect(0,0,w,h); ctx.drawImage(img,0,-lift);
       ctx.globalAlpha=clamp(.59*p.cheek+.25*p.laugh+.13*p.wink);
-      ctx.drawImage(img,0,-lift); ctx.globalAlpha=1;
+      ctx.drawImage(img,0,-lift);
+      // Both cheeks occupy a single texture with a clear gap in the middle.
+      if(p.touch)for(let side=0;side<2;side++){
+        const {blush}=p.touch[side];
+        if(!blush)continue;
+        const half=w/2,x=side*half;
+        ctx.globalAlpha=.86*blush;
+        ctx.drawImage(img,x,0,half,h,x,-lift-2.5*blush,half,h);
+      }
+      ctx.globalAlpha=1;
     };
   }
 
   async function create(gl,layers,reference) {
-    const parts={}, textures=new Map(), paints=[];
+    const parts={}, textures=new Map(), paints=[], landmarks={};
     await Promise.all(Object.entries(reference.eyes).map(async ([id,part]) => {
       parts[id]={x:part.x,y:part.y,image:await decode(part.image)};
     }));
@@ -352,7 +518,7 @@ const Expressions = (() => {
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       textures.set(name,tex);
       const redraw=p=>{
-        paint(p);
+        landmarks[name]=paint(p);
         gl.bindTexture(target,tex);
         gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas);
       };
@@ -361,23 +527,28 @@ const Expressions = (() => {
     }
     let last;
     return {
+      landmarks,
       get: name=>textures.get(name),
-      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null,speech=null) {
-        const same=last && frame===last.frame && mode===last.mode && x===last.x
+      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null,speech=null,live=null) {
+        const same=!live && last && frame===last.frame && mode===last.mode && x===last.x
           && y===last.y && attention===last.attention && tuning===last.tuning;
         if(same&&!speech&&!last.spoke)return;
-        const p=pose(reference,frame,mode,x,y);
+        const p=pose(reference,frame,mode,x,y,live);
         p.speech=speech;
+        function closure(v){
+          if(attention)v=Math.max(v,attention.blink);
+          return tuning?v+tuning.blink/100*(1-v):v;
+        }
+        p.close=closure(p.close);
+        if(p.lids)p.lids=p.lids.map(closure);
         if(attention){
           p.dx+=attention.dx;p.dy+=attention.dy;
-          p.close=Math.max(p.close,attention.blink);
           p.hx+=.55*Math.sin(attention.phase*2.3);
           p.hy+=.75*Math.sin(attention.phase*2.7);
         }
         if(tuning){
           p.dx+=tuning.gazeX*.095;
           p.dy+=tuning.gazeY*.057;
-          p.close+=tuning.blink/100*(1-p.close);
           p.open=clamp(p.open+tuning.mouth/100);
           p.jelly=clamp(p.jelly*tuning.jelly/100);
         }

@@ -35,7 +35,7 @@ async function loadTexture(src){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.texStorage2D?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
  if(gl.texStorage2D)gl.generateMipmap(gl.TEXTURE_2D);
- return {texture,width:image.naturalWidth,height:image.naturalHeight};
+ return {texture,width:image.naturalWidth,height:image.naturalHeight,image};
 }
 async function loadLayer(layer,shared){
  const raster=shared||await loadTexture(layer.image);
@@ -45,7 +45,9 @@ async function loadLayer(layer,shared){
  const str=atob(layer.poses),data=new Uint8Array(str.length);
  for(let i=0;i<data.length;i++)data[i]=str.charCodeAt(i);
  const {nx,ny,scope}=layer;
- const res={name:layer.name,texture,blink,blinkFrames:layer.blinkFrames,points:buffer(withAxes(new Float32Array(data.buffer),nx*ny*2)),scope,step:nx*ny*8,mesh:grid(nx,ny,width,height)};
+ const vertices=data instanceof Float32Array?data:new Float32Array(data.buffer);
+ const res={name:layer.name,texture,blink,blinkFrames:layer.blinkFrames,points:buffer(withAxes(vertices,nx*ny*2)),scope,step:nx*ny*8,mesh:grid(nx,ny,width,height)};
+ if(layer.name==='长发')res.bend=HairContact.bind(layer,vertices,raster.image);
  res.introduced=!!layer.introduced;
  if(layer.field)res.flow=motionField(layer);
  if(layer.before)res.before=await loadLayer(layer.before,layer.before.image?null:raster);

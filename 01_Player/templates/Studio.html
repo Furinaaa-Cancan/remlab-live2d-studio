@@ -330,10 +330,11 @@ function choices(target,list,fn){
    el(target).append(b);return [b,id];
  });
 }
-const poseButtons=choices('#b-poses',stills,n=>s.pose(n));
+const poseButtons=go?choices('#b-poses',stills,n=>s.pose(n)):[];
+if(!go)faces[0][1]='自动';
 const faceButtons=choices('#b-faces',faces,id=>s.face(id));
 function pressed(b,v){b.setAttribute('aria-pressed',String(v))}
-function title(b,t){b.title=t;b.setAttribute('aria-label',t)}
+function title(b,t){if(b){b.title=t;b.setAttribute('aria-label',t)}}
 clean.onclick=()=>{
  const hide=main.classList.toggle('clean');
  pressed(clean,hide);title(clean,hide?'显示操作':'纯享模式');
@@ -511,40 +512,43 @@ function update(v){
  }
  if(last.calm!==v.calm)showCalm(v.calm);
  if(last.fixed!==v.fixed)reset.classList.toggle('fixed',v.fixed);
- if(last.frame!==v.frame){
+ if(film&&last.frame!==v.frame){
    fill(film,v.frame);el('#b-at').value=(v.frame/60).toFixed(2);
  }
- if(last.playing!==v.playing){
+ if(go&&last.playing!==v.playing){
    pressed(go,v.playing);title(go,v.playing?'暂停舞蹈':'播放舞蹈');
  }
  if(last.playing!==v.playing||!v.playing&&last.frame!==v.frame)
    poseButtons.forEach(([b,n])=>pressed(b,!v.playing&&v.frame===n));
  if(last.pin!==v.pin)pressed(pin,v.pin);
- if(last.sound!==v.sound){pressed(audio,v.sound);title(audio,v.sound?'关闭音乐':'开启音乐')}
+ if(audio&&last.sound!==v.sound){pressed(audio,v.sound);title(audio,v.sound?'关闭音乐':'开启音乐')}
  if(last.close!==v.close){
    pressed(zoom,v.close);zoom.querySelector('b').textContent=v.close?'全景':'特写';
    zoom.querySelector('path').setAttribute('d','M15 15L21 21M7 10H13'+(v.close?'':'M10 7V13'));
  }
- if(last.rate!==v.rate){rate.textContent=v.rate+'×';rate.setAttribute('aria-label','播放速度 '+v.rate+' 倍')}
+ if(rate&&last.rate!==v.rate){rate.textContent=v.rate+'×';rate.setAttribute('aria-label','播放速度 '+v.rate+' 倍')}
  if(last.face!==v.face)faceButtons.forEach(([b,id])=>pressed(b,id===v.face));
  updateParams(v);
  last=v;
 }
 s.ready.then(()=>{
  el('#b-loading').remove();
- go.disabled=false;voice.disabled=false;
+ voice.disabled=false;
  voice.onclick=()=>s.voice(!s.state().voice);
  el('#stage canvas').setAttribute('aria-label','桑多涅，拖动手套可摆姿势，拖动脸部可转头');
- go.onclick=()=>s.play(!s.state().playing);
- audio.onclick=()=>s.sound(!s.state().sound);
  zoom.onclick=()=>s.close(!s.state().close);
  reset.onclick=()=>s.reset();
  pin.onclick=()=>s.pin(!s.state().pin);
- film.oninput=()=>s.pose(+film.value);
- rate.onclick=()=>{const r=s.state().rate;s.rate(r===1 ? .5 : r===.5 ? .25 : 1)};
+ if(go){
+   go.disabled=false;
+   go.onclick=()=>s.play(!s.state().playing);
+   audio.onclick=()=>s.sound(!s.state().sound);
+   film.oninput=()=>s.pose(+film.value);
+   rate.onclick=()=>{const r=s.state().rate;s.rate(r===1 ? .5 : r===.5 ? .25 : 1)};
+ }
  document.addEventListener('keydown',ev=>{
    if(ev.key==='Escape'&&main.classList.contains('clean'))clean.click();
-   if(ev.code==='Space'&&!ev.repeat&&!ev.target.closest('input,button,summary')){ev.preventDefault();go.click()}
+   if(go&&ev.code==='Space'&&!ev.repeat&&!ev.target.closest('input,button,summary')){ev.preventDefault();go.click()}
  });
  s.onchange(update);
 }).catch(error=>{title(go,'载入失败');console.error(error)});

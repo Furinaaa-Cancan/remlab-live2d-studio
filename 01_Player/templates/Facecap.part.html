@@ -1,0 +1,273 @@
+<!-- 面捕版附加层：由 02_Source/portal.py 插到 Studio 页面末尾。占位符在构建时替换。 -->
+<style>
+__UI_STYLE__
+__FIT_STYLE__
+#cam{position:absolute;left:var(--pad);top:calc(var(--safe) + 64px);z-index:5;width:212px;display:flex;flex-direction:column;gap:8px;
+ max-height:calc(100dvh - var(--safe) - 154px);
+ background:#ffffffd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px;padding:12px;
+ box-shadow:0 6px 24px #1a25301a;font-size:12.5px;color:var(--muted)}
+#cam>*{flex:none}
+#cam .row{display:flex;gap:6px}
+#cam #cam-tools button{padding:0 3px;white-space:nowrap}
+#cam button{flex:1;height:32px;border-radius:9px;background:#eef2f5;font-weight:500;color:var(--ink)}
+#cam button:hover{color:var(--accent)}
+#cam button[aria-pressed=true]{background:var(--accent);color:white}
+#cam button:disabled{opacity:.45;pointer-events:none}
+#cam-view{position:relative;width:100%;aspect-ratio:4/3;border-radius:9px;overflow:hidden;background:#1a2530}
+#cam-video{display:none!important}
+#cam-dots{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+#cam-status{line-height:1.45;min-height:2.9em}
+#cam-status b{color:var(--ink);font-weight:600}
+#cam .privacy{font-size:11px;opacity:.8}
+/* Keep the camera controls and status visible while scrolling the settings. */
+#cam #cam-tune{flex:0 1 auto;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0}
+#cam-tune summary{position:sticky;top:0;z-index:1;background:#f9fbfc;font-size:13px;height:28px;letter-spacing:0;color:var(--ink)}
+#cam-tune:has(#micToggle[aria-pressed=true]) summary::before{content:'开麦中';order:1;margin-left:9px;color:var(--accent);font-size:11px}
+#cam-tune summary::after{order:2}
+#cam #face-settings{gap:10px;padding:4px 0 10px}
+#cam #face-settings section+section{border-top:1px solid var(--line);padding-top:10px}
+#cam-tune h2{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--ink);margin:0 0 6px}
+#cam #face-settings label{grid-template-columns:4.1em minmax(0,1fr) 3.65em;gap:5px;min-height:26px}
+#cam-tune input[type=range]{height:26px;--to:var(--accent)}
+#cam-tune output{color:var(--ink);font-size:11.5px}
+#cam-tune .note{font-size:11px;line-height:1.45;margin:5px 0 0}
+#cam #face-settings .curve{margin:0}
+#cam #face-settings canvas{height:100px}
+#cam #face-settings .foot{gap:4px;font-size:12px}
+#cam #face-settings .foot button{padding:0 6px;font-size:11.5px}
+#cam-tune .mic-controls button{flex-basis:100%}
+#cam-tune .mic-controls label{width:100%;justify-content:space-between}
+main.clean #cam{display:none}
+/* Phones: the portrait is small, so keep only a pill button. Calibration
+   runs automatically; the preview and status would cover her face. */
+@media (max-width:555px),(max-height:690px){
+ #cam{width:auto;left:10px;top:calc(var(--safe) + 76px);padding:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ #cam button{height:28px;padding:0 12px;font-size:12px;background:#ffffffd9;box-shadow:0 2px 10px #1a253014}
+ #cam-view,#cam-tools,#cam-status,#cam .privacy,#cam-tune{display:none!important}
+}
+</style>
+<section id="fit-panel" class="quiet" aria-label="面部定位" hidden>
+ <div class="fit-head"><h2>面部定位</h2><button id="fit-close" type="button" aria-label="关闭面部定位">×</button></div>
+ <div class="fit-body">
+  <div class="fit-title"><h3>个人校准</h3><span id="fit-badge">快速模式</span></div>
+  <p>正对镜头，让五官完整入镜。眼镜反光时可先摘下，校准后再戴回。</p>
+  <div class="fit-monitor">
+   <canvas id="fit-video" width="640" height="360" aria-label="面部定位轮廓" hidden></canvas>
+   <div id="fit-empty">
+    <svg viewBox="0 0 76 70" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+     <path d="M5 21V8h13M58 8h13v13M5 49v13h13M58 62h13V49" opacity=".6"/>
+     <path d="M18 29Q18 10 38 10T58 29C58 49 45 60 38 60S18 49 18 29Z"/>
+     <path d="M23 29q6-4 11-1M42 28q5-3 11 1M32 46q6 3 12 0M38 34l-1 5h2"/>
+     <g fill="currentColor"><circle cx="29" cy="33" r="1.4"/><circle cx="47" cy="33" r="1.4"/></g>
+    </svg>
+    <span>开启摄像头后显示五官轮廓</span>
+   </div>
+  </div>
+  <ol id="fit-steps"><li>正脸</li><li>闭眼</li><li>张嘴</li><li>抬眉</li><li>微笑</li></ol>
+  <p id="fit-message" role="status"></p>
+  <div class="fit-actions">
+   <button id="fit-start" class="fit-primary" disabled>开启摄像头</button>
+   <button id="fit-basic" hidden>仅保存前三步</button>
+   <button id="fit-clear" hidden>清除校准</button>
+  </div>
+  <div id="fit-scale" hidden></div>
+  <div class="fit-files">
+   <button id="fit-save" disabled>导出个人档案</button>
+   <button id="fit-load">导入档案</button>
+   <input id="fit-file" type="file" accept=".json,application/json" hidden>
+  </div>
+  <p class="fit-privacy">档案仅包含校准数值，可在其他角色上复用。</p>
+  <div class="fit-title fit-sub"><h3>五点视线</h3><button id="fit-gaze" disabled>校准视线</button></div>
+  <p id="fit-gaze-help">完成个人校准后，依次注视屏幕上的五个圆点。</p>
+  <div class="fit-title fit-sub"><h3>五官定位</h3><button id="fit-points" aria-pressed="false">显示定位点</button></div>
+  <div id="fit-groups" role="group" aria-label="定位区域">
+    <button data-zone="all" aria-pressed="true">全部</button>
+    <button data-zone="eyes" aria-pressed="false">眼眉</button>
+    <button data-zone="nose" aria-pressed="false">鼻部</button>
+    <button data-zone="lips" aria-pressed="false">嘴唇</button>
+    <button data-zone="face" aria-pressed="false">轮廓</button>
+  </div>
+  <p class="fit-key"><i></i>表情跟随点　<i></i>头部参考点</p>
+  <div class="fit-title fit-sub"><h3>表情响应</h3><span id="fit-presence">等待面捕</span></div>
+  <div id="fit-bars"></div>
+  <p class="fit-privacy">左右按本人区分。单眼眨动不明显时，可在「灵敏度」中调低左右同步。</p>
+ </div>
+</section>
+<dialog id="gaze-stage" aria-label="五点视线校准">
+ <div id="gaze-tip"><b>看向圆点</b><p role="status"></p></div>
+ <div id="gaze-target" aria-hidden="true"></div>
+ <button id="gaze-cancel" type="button">取消</button>
+</dialog>
+<!-- Input for the trackers only. Both visible previews draw landmarks. -->
+<video id="cam-video" hidden aria-hidden="true" playsinline muted disablepictureinpicture disableremoteplayback></video>
+<div id="cam" role="group" aria-label="摄像头面捕">
+ <div class="row">
+  <button id="cam-toggle" aria-pressed="false" disabled>开启摄像头</button>
+ </div>
+ <div id="cam-view" hidden><canvas id="cam-dots" aria-label="镜像骨架预览"></canvas></div>
+ <div class="row" id="cam-tools" hidden>
+  <button id="cam-calibrate">重新校准</button>
+  <button id="body-toggle" aria-pressed="true" title="用双肩跟随上半身，重新开启时会校准坐姿">身体开</button>
+  <button id="cam-show" aria-pressed="true" aria-controls="cam-view" title="显示或隐藏骨架预览">骨架</button>
+ </div>
+ <details id="cam-tune">
+  <summary>灵敏度</summary>
+  <div id="face-settings"></div>
+ </details>
+ <div id="cam-status">载入识别模型…</div>
+ <div class="privacy">仅显示骨架，音视频只在本机处理。</div>
+</div>
+<script id="mp-bundle" type="application/octet-stream">__MP_BUNDLE__</script>
+<script id="mp-loader" type="application/octet-stream">__MP_LOADER__</script>
+<script id="mp-wasm" type="application/octet-stream">__MP_WASM__</script>
+<script id="mp-face" type="application/octet-stream">__MP_FACE__</script>
+<script id="mp-pose" type="application/octet-stream">__MP_POSE__</script>
+<script>
+__TRACKING__
+__CALIBRATION__
+__FACE_PROFILE__
+__ENGINE__
+__UI__
+__FIT_UI__
+</script>
+<script type="module">
+'use strict';
+const $=q=>document.querySelector(q),s=window.Sand;
+const toggle=$('#cam-toggle'),status=$('#cam-status'),video=$('#cam-video'),dots=$('#cam-dots');
+const view=$('#cam-view'),tools=$('#cam-tools'),showBtn=$('#cam-show');
+// The standing frame supplies the neutral rig for camera offsets.
+const REST_FRAME=__REST_FRAME__;
+const neutral={yaw:0,pitch:0,roll:0,gazeX:0,gazeY:0,face:{}};
+const say=html=>{status.innerHTML=html};
+// Test switches: ?facecap=main skips the worker, ?facecap=module skips the classic worker,
+// ?facecap=failworker makes the worker fail on purpose (exercises the fallback).
+const FORCE=new URLSearchParams(location.search).get('facecap')||'';
+const engine=FaceEngine.create({bytes:FaceEngine.inlined,force:FORCE,
+  onError:e=>{running&&stop();say('<b>识别模型载入失败</b>：'+(e.message||e))}});
+const stats=engine.stats;
+let tracker=null,stream=null,running=false,last=null,raw=null;
+const bodyBtn=$('#body-toggle');
+let bodyOn=true,outline=null;
+const bodyEngine=FaceEngine.create({bytes:FaceEngine.inlined,pose:true,onError:bodyError});
+function bodyError(e){
+  console.error('身体识别不可用',e);
+  bodyOn=false;bodyBtn.disabled=true;bodyBtn.textContent='身体不可用';
+  bodyBtn.setAttribute('aria-pressed','false');restartBody();
+}
+function restartBody(){
+  bodyEngine.stop();s.resetBody();outline=null;
+  if(running&&bodyOn)bodyEngine.start(video,onBody);
+}
+bodyBtn.onclick=()=>{
+  bodyOn=!bodyOn;
+  bodyBtn.setAttribute('aria-pressed',String(bodyOn));bodyBtn.textContent=bodyOn?'身体开':'身体关';
+  restartBody();
+};
+function onBody(result,t){
+  const pts=result.landmarks?.[0],world=result.worldLandmarks?.[0];
+  if(!pts){outline=null;return}
+  const point=i=>({...pts[i],world:world?.[i]});
+  const body=[point(11),point(12)],hips=[point(23),point(24)];
+  s.observeBody({body,hips},t,video.videoWidth/video.videoHeight);
+  outline=body.every(p=>p.visibility>=.5)?{body,hips,t}:null;
+}
+
+function overlay(points){
+  const w=Math.round(dots.clientWidth*devicePixelRatio),h=Math.round(dots.clientHeight*devicePixelRatio);
+  if(dots.width!==w||dots.height!==h){dots.width=w;dots.height=h}
+  if(!w||!h)return;
+  const g=dots.getContext('2d');g.clearRect(0,0,w,h);
+  const vw=video.videoWidth||4,vh=video.videoHeight||3,k=Math.max(w/vw,h/vh);
+  FaceFitUI.contour(g,points,(w-vw*k)/2,(h-vh*k)/2,vw*k,vh*k,devicePixelRatio);
+  if(outline&&performance.now()-outline.t<200){
+    const {body,hips}=outline;
+    const at=p=>[w/2+(p.x-.5)*vw*k,h/2+(p.y-.5)*vh*k];
+    g.save();g.strokeStyle='#9ec9f8';g.lineWidth=1.5*devicePixelRatio;
+    g.beginPath();g.moveTo(...at(body[0]));g.lineTo(...at(body[1]));
+    if(hips.every(p=>p.visibility>=.5)){
+      g.lineTo(...at(hips[1]));g.lineTo(...at(hips[0]));g.closePath();
+    }
+    g.stroke();g.restore();
+  }
+  window.Handcap?.overlay(g,w,h);
+}
+
+function onResult(result,t){
+  settings.sample(t);
+  window.Handcap?.observe(result.faceLandmarks?.[0],t);
+  const out=tracker.update(result,t);
+  fitting.sample(result,t,out);
+  settings.drawCurves();
+  // Raw scores for debugging and tuning (window.Facecap.raw()).
+  const cats=result.faceBlendshapes?.[0]?.categories;
+  raw=cats||null;
+  if(out){last=out;s.track(tracker.calibrated?out:neutral)}
+  if(!view.hidden)overlay(result.faceLandmarks?.[0]);
+  if(stats.frames%10===0)report(out);
+}
+function report(out){
+  const lost=!out||!out.present;
+  const state=tracker.calibrating?'<b>校准中</b>：正对屏幕、自然表情':lost?'<b>没看到脸</b>，保持后回正':'<b>跟随中</b>';
+  const body=!bodyOn?'':!outline?' · 请露出双肩':s.bodyPose()?' · 身体跟随':' · 双肩校准中';
+  say(`${state}${body}<br>识别 ${stats.ms.toFixed(1)} ms · ${stats.fps} 帧/秒 · ${stats.delegate}${stats.mode==='main'?' · 主线程':''}`);
+}
+
+async function start(){
+  toggle.disabled=true;say('请求摄像头…');
+  try{stream=await FaceEngine.camera()}
+  catch(e){
+    toggle.disabled=false;
+    say(e.name==='NotAllowedError'?'<b>没有摄像头权限</b>，请在浏览器地址栏允许后重试':'<b>打不开摄像头</b>：'+e.name);
+    return;
+  }
+  video.srcObject=stream;await video.play();
+  tracker=Tracking.create({aspect:(video.videoWidth||4)/(video.videoHeight||3)});tracker.tune(tune);
+  fitting.connect(tracker);
+  s.pose(REST_FRAME);s.track(neutral);
+  running=true;view.hidden=!(showBtn.getAttribute('aria-pressed')==='true');tools.hidden=false;
+  toggle.textContent='关闭摄像头';toggle.setAttribute('aria-pressed','true');toggle.disabled=false;
+  say('<b>校准中</b>：正对屏幕、自然表情');
+  engine.start(video,onResult);
+  restartBody();
+  window.Handcap?.start(video);
+}
+function stop(){
+  fitting.disconnect();
+  window.Handcap?.stop();
+  running=false;engine.stop();bodyEngine.stop();outline=null;settings.drawCurves();s.track(null);last=null;
+  stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
+  view.hidden=true;tools.hidden=true;overlay(null);
+  toggle.textContent='开启摄像头';toggle.setAttribute('aria-pressed','false');
+  say('摄像头已关闭。');
+}
+toggle.onclick=()=>running?stop():start();
+const settings=FaceSettings.mount($('#face-settings'),()=>running?tracker:null,true);
+const {tune,mic}=settings;
+function calibrate(){
+  fitting.cancel();tracker?.calibrate();restartBody();
+  say(bodyOn?'<b>校准中</b>，正对屏幕，双肩自然放松':'<b>校准中</b>，正对屏幕，保持自然表情');
+}
+$('#cam-calibrate').onclick=calibrate;
+showBtn.onclick=()=>{
+  const on=showBtn.getAttribute('aria-pressed')!=='true';
+  showBtn.setAttribute('aria-pressed',String(on));view.hidden=!on||!running;
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+window.addEventListener('pagehide',()=>{if(running)stop()});
+window.Facecap={start,stop,calibrate,last:()=>last,bodyStats:bodyEngine.stats,
+  raw:()=>raw?Object.fromEntries(raw.map(c=>[c.categoryName,+c.score.toFixed(3)])):null,
+  tune,stats,mic,debug:()=>tracker?.debug(),
+  parameters:()=>FaceProfile.parameters(last),
+  get running(){return running},get mode(){return stats.mode}};
+
+await s.ready;
+const fitting=FaceFitUI.mount(s,video,toggle);
+if(!navigator.mediaDevices?.getUserMedia){say('这个浏览器不支持摄像头（需要 https 或本机打开）。');}
+else{
+  try{
+    await Promise.all([engine.load(),bodyEngine.load().catch(bodyError)]);
+    toggle.disabled=false;fitting.ready();say('点<b>开启摄像头</b>，正对镜头，双肩自然放松。');
+  }
+  catch(e){console.error(e);say('<b>识别模型载入失败</b>：'+(e.message||e))}
+}
+</script>
