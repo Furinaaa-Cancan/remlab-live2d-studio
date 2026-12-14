@@ -13,10 +13,90 @@ const Elbow=(()=>{
  uniform vec3 clothWind;
  uniform vec4 sleeveFold;
  out vec3 hem;
+ uniform float sleeveTwist;
+ // Forearm roll on a painted sleeve, as on a cylinder turned by sleeveTwist
+ // radians at the cuff. The mesh slides round the cross-section, so the gold
+ // band, its diamond and the folds move towards one edge and narrow there,
+ // like a turned cuff, while both edges stay in place. The roll builds up
+ // from the elbow and fades before the opening: the opening and the glove's
+ // clipping arc never move.
+ vec2 SleeveRoll(vec2 xy){
+   if(sleeveTwist==0.||elbowInfo.w>=0.)return xy;
+   vec2 axis=normalize(elbowInfo.zw), side=vec2(axis.y,-axis.x);
+   vec2 rel=xy-elbowInfo.xy;
+   float along=-dot(rel,axis), q=dot(rel,side);
+   float ramp=smoothstep(95.,235.,along)*(1.-smoothstep(300.,342.,along));
+   // Painted cross-section, measured on both parts: the forearm sleeve
+   // widens into the flared silk below the gold band, its centre 19 units
+   // to the inside of the elbow-wrist line.
+   float radius=50.+30.*smoothstep(170.,330.,along);
+   float x=(q+sign(elbowInfo.z)*19.)/radius;
+   if(ramp<=0.||abs(x)>=1.)return xy;
+   // The angular slide falls off as cos^2 towards both edges, so the
+   // outline and the painted pieces at either side keep their own width.
+   float phi=asin(x), c=cos(phi);
+   return xy+side*(sin(phi+sleeveTwist*ramp*c*c)-x)*radius;
+ }
+ // The straight-bone position. Depth cuts against the hair are attached to
+ // the cloth, so they are evaluated before the elbow curve moves it.
+ vec2 hinge;
+ uniform vec4 bendJoint;
+ uniform vec4 bendAxes;
+ uniform vec4 bendCurve;
+ // Unit-speed integral of the tangent over [0,x]. Its angle rises as
+ // turn*(3t^2-2t^3): zero curvature at the tangent point, most at the joint.
+ vec2 bendIntegral(float x,float turn){
+   vec2 sum=vec2(0.);
+   for(int i=0;i<=12;i++){
+     float t=x*float(i)/12., a=turn*t*t*(3.-2.*t);
+     sum+=(i==0||i==12?1.:i%2==1?4.:2.)*vec2(cos(a),sin(a));
+   }
+   return sum*x/36.;
+ }
+ // Turn the posed elbow along two smooth half curves, one per bone. They
+ // meet at the joint where the painted caps, two discs of the same radius,
+ // still overlap as a ball joint: if a short bone cannot hold a curve wide
+ // enough for the whole turn, that joint keeps the rest. Each sleeve is
+ // placed by its own centre line distance and lateral offset. Beyond its
+ // tangent point a part keeps its straight bone: shoulder, cuff and glove
+ // edge never move.
+ vec2 ElbowBend(vec2 pos,bool upper){
+   float d=bendJoint.z, curl=bendCurve.y;
+   if(d<=0.)return pos;
+   vec2 dir=upper?bendAxes.xy:bendAxes.zw, side=vec2(-dir.y,dir.x);
+   vec2 rel=pos-bendJoint.xy;
+   float s=dot(rel,dir), l=dot(rel,side);
+   if(upper?s<=-d:s>=d)return pos;
+   // Upper arm forward from its tangent point, forearm backward from its.
+   float sense=upper?1.:-1., tau=(d+sense*s)/(2.*d), near=min(tau,.5);
+   // The tightest radius equals the cap, but the painted sleeves are a few
+   // units wider. Ease those inner fibres short of the local centre of
+   // curvature so they bunch into the crease instead of folding over. The
+   // cap shares the joint's value and lets it go within 40 units.
+   float rate=6.*abs(curl)*near*(1.-near)/bendCurve.x;
+   float inner=l*sign(curl), m=.985/max(rate,1e-6), b=.93*m;
+   if(inner>b){
+     float squeezed=b+(m-b)*(1.-exp(-(inner-b)/(m-b)));
+     l=mix(inner,squeezed,tau<.5?1.:1.-smoothstep(0.,40.,abs(s)))*sign(curl);
+   }
+   if(tau>=.5){
+     // The cap: a rigid disc about the joint, aligned with the curve end.
+     float a=.5*curl*sense;
+     vec2 t=cos(a)*dir+sin(a)*side;
+     return bendCurve.zw+s*t+l*vec2(-t.y,t.x);
+   }
+   vec2 arc=bendCurve.x*bendIntegral(tau,curl);
+   float a=curl*tau*tau*(3.-2.*tau)*sense;
+   vec2 t=cos(a)*dir+sin(a)*side;
+   return bendJoint.xy-sense*d*dir+sense*(arc.x*dir+sense*arc.y*side)+l*vec2(-t.y,t.x);
+ }
+
  vec2 ElbowSkin(vec2 xy, mat3 transform){
    // Keep triangles crossing the elbow well outside the wrist material.
    hem=vec3(0.,-128.,0.);
+   xy=SleeveRoll(xy);
    vec2 pos=(transform*vec3(xy,1.)).xy;
+   hinge=pos;
    if(elbowInfo.w==0.) return pos;
    vec2 axis=normalize(elbowInfo.zw);
    vec2 side=vec2(axis.y,-axis.x);
@@ -63,7 +143,8 @@ const Elbow=(()=>{
      pos+=normalize(v)*(d*ratio-along);
    }else pos+=t*exp(min(t,0.)/32.)*(normalize(v)-v);
    pos+=q*(1.-smoothstep(0.,92.,-t))*(normalize(n)-n);
-   return pos;
+   hinge=pos;
+   return ElbowBend(pos,upper);
  }`;
  // In the original trim basis (arm_parts._finish_cuff), the front edge
  // is an 84-unit half-ellipse. Resolve its rolled lining on the deformed
@@ -131,13 +212,75 @@ const Elbow=(()=>{
    gl.bindSampler(0,sampler);
    try{return paint()}finally{gl.bindSampler(0,last)}
  }
- let loc,wind,fold,previous;
- function bind(gl,program,name,air,gain,shape){
+ // The curve's tightest radius matches the painted cap (56 units), so the
+ // inner edge just closes into a crease instead of folding over itself.
+ const capRadius=56,roundness=1.04;
+ // Tangent integral over the first half of the profile, as in the shader.
+ function half(curl){
+   let x=0,y=0;
+   for(let i=0;i<64;i++){
+     const t=(i+.5)/128,a=curl*t*t*(3-2*t);
+     x+=Math.cos(a);y+=Math.sin(a);
+   }
+   return [x/128,y/128];
+ }
+ const angle=(ux,uy,fx,fy)=>Math.atan2(ux*fy-uy*fx,ux*fx+uy*fy);
+ // The painted sleeves already meet at about 30 degrees around one round
+ // cap. Only bending beyond that drawing is spread along the bones, so the
+ // rest pose and straighter arms keep the original joint exactly.
+ function curve([shoulder,,E,,W],[ex,ey],[wx,wy]){
+   const ux=ex-shoulder[0],uy=ey-shoulder[1],fx=wx-ex,fy=wy-ey;
+   const ul=Math.hypot(ux,uy),fl=Math.hypot(fx,fy);
+   if(ul<1||fl<1)return null;
+   const turn=angle(ux,uy,fx,fy),a=Math.abs(turn);
+   const painted=angle(E[0]-shoulder[0],E[1]-shoulder[1],W[0]-E[0],W[1]-E[1]);
+   const want=turn*painted>0?a-Math.abs(painted):a;
+   if(!(want>1e-3))return null;
+   const radius=capRadius*roundness,c=Math.cos(a/2),s=Math.sin(a/2);
+   // Arc length so both half curves meet on the bisector of the corner.
+   const length=(d,curl)=>{const [x,y]=half(curl);return d*c/(x*c+y*s)};
+   // A folded arm ends in the painted ball joint at the tracked elbow. Pair
+   // contact and the sleeve's crossing order assume that round end, so the
+   // curve shrinks away from 120 to 165 degrees instead of rounding it off.
+   const fold=Math.min(1,Math.max(0,(a-2.09)/.785)),keep=1-fold*fold*(3-2*fold);
+   const cap=Math.min(.42*ul,.42*fl,170)*keep;
+   let curl=want,d=1.5*want*radius/length(1,want);
+   if(!(d<=cap)){
+     // Bend only as much as the short bone allows, keep the rest at the joint.
+     d=cap;
+     let lo=0,hi=want;
+     for(let i=0;i<30;i++){
+       const mid=(lo+hi)/2;
+       if(length(d,mid)>1.5*mid*radius)lo=mid;else hi=mid;
+     }
+     curl=lo;
+   }
+   if(!(d>.5))return null;
+   const lambda=length(d,curl),[hx,hy]=half(curl),sign=Math.sign(turn);
+   const k=Math.hypot(ux,uy),u=[ux/k,uy/k],n=[-u[1],u[0]];
+   const mx=ex-d*u[0]+lambda*(hx*u[0]+sign*hy*n[0]);
+   const my=ey-d*u[1]+lambda*(hx*u[1]+sign*hy*n[1]);
+   return [ex,ey,d,turn,u[0],u[1],fx/fl,fy/fl,lambda,curl*sign,mx,my];
+ }
+ let loc,wind,fold,joint,axes,arc,roll,previous;
+ // Visible roll at the cuff for a twist of -1..1 (sine of the forearm roll).
+ const twistGain=.3;
+ function bind(gl,program,name,air,gain,shape,bend=null,twist=0){
    if(previous!==program){
      previous=program;
      loc=gl.getUniformLocation(program,'elbowInfo');
      wind=gl.getUniformLocation(program,'clothWind');
      fold=gl.getUniformLocation(program,'sleeveFold');
+     joint=gl.getUniformLocation(program,'bendJoint');
+     axes=gl.getUniformLocation(program,'bendAxes');
+     arc=gl.getUniformLocation(program,'bendCurve');
+     roll=gl.getUniformLocation(program,'sleeveTwist');
+   }
+   gl.uniform1f(roll,twistGain*twist);
+   gl.uniform4f(joint,bend?.[0]??0,bend?.[1]??0,bend?.[2]??0,bend?.[3]??0);
+   if(bend){
+     gl.uniform4f(axes,bend[4],bend[5],bend[6],bend[7]);
+     gl.uniform4f(arc,bend[8],bend[9],bend[10],bend[11]);
    }
    const upper=name.startsWith('上臂');
    if(!upper&&!name.startsWith('宽袖')&&!name.startsWith('袖口')){
@@ -153,5 +296,5 @@ const Elbow=(()=>{
    const from=upper?shoulder:wrist;
    gl.uniform4f(loc,x,y,x-from[0],y-from[1]);
  }
- return {shader,lining,profile,bind,textile};
+ return {shader,lining,profile,bind,textile,curve};
 })();

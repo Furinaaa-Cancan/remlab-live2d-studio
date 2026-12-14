@@ -63,7 +63,34 @@ const HandDrag=(()=>{
     h.turn=h.releaseTurn+k*(swing-wrap(h.releaseTurn+swing));
   }
 
+  // Roll of the hand about the 3D forearm, from the knuckle line (index to
+  // little finger). Wrist flexion leaves that line across the forearm, so it
+  // is steadier than the palm normal. Zero roll shows the knuckles towards
+  // the camera; a quarter turn lays them across the sleeve. Returns the roll
+  // and a confidence: it fades when the knuckle line runs along the forearm
+  // or the forearm points into the lens, where roll has no direction.
+  function forearmRoll(q,fx,fy,facing){
+    const w=[q[5][0]-q[17][0],q[5][1]-q[17][1],q[5][2]-q[17][2]];
+    const span=Math.hypot(fx,fy),proj=Math.sqrt(Math.max(0,1-facing*facing));
+    if(!(span>1e-6))return {angle:0,weight:0};
+    const a=[fx/span*proj,fy/span*proj,-facing];
+    const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    const along=dot(w,a),perp=w.map((x,i)=>x-along*a[i]);
+    // Towards the camera (-z), then a quarter turn about the forearm.
+    const e1=[a[2]*a[0],a[2]*a[1],a[2]*a[2]-1],k=Math.hypot(...e1);
+    if(!(k>1e-6))return {angle:0,weight:0};
+    const u=e1.map(x=>x/k),v=[a[1]*u[2]-a[2]*u[1],a[2]*u[0]-a[0]*u[2],a[0]*u[1]-a[1]*u[0]];
+    const size=Math.hypot(...w)||1,lens=clamp((k-.12)/.4,0,1);
+    const weight=Math.min(1,Math.hypot(...perp)/size/.6)*lens*lens*(3-2*lens);
+    return {angle:atan2(dot(perp,v),dot(perp,u)),weight};
+  }
+
   function create({canvas,model,hit,liveHit}){
+    // The painted cuff matches the glove's own rest roll on its rest forearm.
+    const restRoll=(model.gloveRig||[]).map((rig,s)=>{
+      const [,,E,,W]=model.anchors[s];
+      return forearmRoll(rig.joints,W[0]-E[0],W[1]-E[1],0).angle;
+    });
     const slots=[null,null];
     let n=-1,crop,root,latest=-1;
     const reset=()=>{slots.fill(null);latest=-1};
@@ -536,6 +563,21 @@ const HandDrag=(()=>{
       const facing=Math.sqrt(1-projected*projected);
       const aim=Number.isFinite(arm?.facing)?facing+.55*arm.weight*(arm.facing-facing):facing;
       h.facing=aim+((h.facing??aim)-aim)*Math.exp(-dt/.052);
+      // Filter the roll as a vector. A depth sign error near an edge-on palm
+      // flips the knuckle line by half a turn; the vector then passes
+      // through zero instead of snapping the sleeve from one side to the other.
+      if(g.joints&&restRoll[s]!==undefined){
+        const {angle,weight}=forearmRoll(g.joints,x-ex,y-ey,h.facing);
+        const turn=angle-restRoll[s],c=Math.cos(turn),n=Math.sin(turn);
+        const r=h.roll??=[0,0],size=Math.hypot(r[0],r[1]);
+        // A real roll passes through the angles in between. Discount a
+        // reading opposite an established estimate unless it persists.
+        const agree=size>.3?(c*r[0]+n*r[1])/size:1;
+        const trust=.2+.8*clamp((agree+.5)/.7,0,1);
+        const k=(1-Math.exp(-dt/.11))*weight*trust;
+        r[0]+=k*(c-r[0]);
+        r[1]+=k*(n-r[1]);
+      }
     }
     function owner(e){return slots.find(h=>holding(h)&&h.id===e.pointerId)}
     function move(e){
@@ -629,7 +671,15 @@ const HandDrag=(()=>{
       return [a,d,0,u,v,0,root[6]+(root[0]-a)*x+(root[3]-u)*y,
                           root[7]+(root[1]-d)*x+(root[4]-v)*y,1];
     }
-    return {frame,gloveRoot,down,move,up,reset,unpin,track,joints,facing:s=>slots[s]?.facing,turn:s=>slots[s]?.turn??0,
+    // Sideways roll of the sleeve pattern, -1..1 (sine of the forearm roll),
+    // fading with the arm's return to its painted pose.
+    function twist(s,now=performance.now()){
+      const h=slots[s];
+      if(!h?.roll)return 0;
+      const fade=h.released?1-clamp((now-h.time)/300,0,1):1;
+      return fade*clamp(h.roll[1],-1,1);
+    }
+    return {frame,gloveRoot,down,move,up,reset,unpin,track,joints,twist,facing:s=>slots[s]?.facing,turn:s=>slots[s]?.turn??0,
             cameraGoal:s=>slots[s]?.camera&&!slots[s].released?slots[s].goal:null,
             behindHead:s=>!!(slots[s]?.camera&&slots[s].live?.behindHead),
             hover:e=>n<0?-1:pick(point(e)),

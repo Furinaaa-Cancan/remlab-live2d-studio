@@ -99,7 +99,7 @@ void main(){
    vec2 spin=mat2(head.x,head.y,-head.y,head.x)*v;
    xy+=follow*(spin-v+head.zw);
  }else xy=ElbowSkin(xy,bone);
- tex=uv;world=xy;
+ tex=uv;world=part>0.5?xy:hinge;
  vec2 scene=(root*vec3(xy,1.)).xy;
  if(garment>0.){
    // Interpolate camera-space bending along the spine. Keep the shoulders
@@ -342,8 +342,8 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
    facePoints=surface.project(x,y,roll,capture?0:tx,capture?0:ty,face.landmarks);
    faceGuide?.(facePoints,root,crop);
  }
- function paint(name,matrix=identity,front=0,shape=null){
-   Elbow.bind(gl,program,name,air,current.cloth/100,shape);
+ function paint(name,matrix=identity,front=0,shape=null,bend=null,twist=0){
+   Elbow.bind(gl,program,name,air,current.cloth/100,shape,bend,twist);
    gl.uniform1i(loc.skin,front?1+front:name==="肩部"?1:0);
    const layer=byName.get(name);
    const {texture,points,step,mesh,scope}=layer;
@@ -382,8 +382,9 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
    const [ex,ey,wx,wy,scale,z]=arms[s];
    const elbow=[ex,ey],wrist=[wx,wy];
    const joints=!thumbnail&&liveGloves&&armDrag.joints(s);
+   const bend=Elbow.curve(model.anchors[s],elbow,wrist);
    if(upper){
-     Elbow.textile(gl,joints,()=>paint(upper+suffix,bone(A,E,A,elbow,1)));
+     Elbow.textile(gl,joints,()=>paint(upper+suffix,bone(A,E,A,elbow,1),0,null,bend));
      return;
    }
    const span=Math.max(1,Math.hypot(wx-ex,wy-ey)),rest=Math.hypot(W[0]-E[0],W[1]-E[1]);
@@ -393,8 +394,9 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
    const mat=bone(E,W,elbow,wrist,breadth);
    if(cloth){
      Elbow.textile(gl,joints,()=>{
-       paint('宽袖'+suffix,mat,0,shape);
-       paint('袖口'+suffix,mat,0,shape);
+       const twist=thumbnail?0:armDrag.twist(s);
+       paint('宽袖'+suffix,mat,0,shape,bend,twist);
+       paint('袖口'+suffix,mat,0,shape,bend,twist);
      });
    }
    if(!glove)return;
