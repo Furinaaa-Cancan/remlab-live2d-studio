@@ -2677,6 +2677,90 @@ const HandDrag=(()=>{
     return {angle:atan2(dot(perp,v),dot(perp,u)),weight};
   }
 
+  // Hand detections reach the stage at the camera's pace at best (30 Hz,
+  // with dropped frames and 20-55 ms of varying detection time), while the
+  // stage draws at 60 Hz. Drawn as they arrive, the fingers move in steps.
+  // Play the measured shapes back on the camera clock instead, a little
+  // behind the newest one, interpolating between neighbouring samples.
+  // Each sample is a palm orientation, each joint's rotation from its
+  // parent bone, and the bone lengths: interpolation keeps bone lengths,
+  // and a fast fist turns the knuckles the right way round. Every measured
+  // shape is shown as measured, so a quick fist still closes completely.
+  // delay: ms behind the newest sample's capture time plus its detection
+  // time. Raising it trades latency for fewer stalls on dropped frames.
+  const PLAY={delay:33,lag:.15,adjust:50,soft:8};
+  const PARENT=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
+  const UP=[0,1,0];
+  function qrot([x,y,z,w],v){
+    const tx=2*(y*v[2]-z*v[1]),ty=2*(z*v[0]-x*v[2]),tz=2*(x*v[1]-y*v[0]);
+    return [v[0]+w*tx+y*tz-z*ty,v[1]+w*ty+z*tx-x*tz,v[2]+w*tz+x*ty-y*tx];
+  }
+  const qdot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+  // Along the shorter arc.
+  function slerp(a,b,u){
+    let d=qdot(a,b),s=1;
+    if(d<0){d=-d;s=-1}
+    let p=1-u,r=u;
+    if(d<.9999){
+      const o=Math.acos(d),k=1/Math.sin(o);
+      p=Math.sin(p*o)*k;r=Math.sin(r*o)*k;
+    }
+    const q=[p*a[0]+s*r*b[0],p*a[1]+s*r*b[1],p*a[2]+s*r*b[2],p*a[3]+s*r*b[3]];
+    const k=1/Math.hypot(...q);
+    return q.map(x=>x*k);
+  }
+  // Rotation matrix with columns x, y, z to a quaternion.
+  function frameQuat(x,y,z){
+    const t=x[0]+y[1]+z[2];
+    let q;
+    if(t>0){const k=.5/Math.sqrt(t+1);q=[(y[2]-z[1])*k,(z[0]-x[2])*k,(x[1]-y[0])*k,.25/k]}
+    else if(x[0]>y[1]&&x[0]>z[2]){const k=2*Math.sqrt(1+x[0]-y[1]-z[2]);q=[.25*k,(y[0]+x[1])/k,(z[0]+x[2])/k,(y[2]-z[1])/k]}
+    else if(y[1]>z[2]){const k=2*Math.sqrt(1+y[1]-x[0]-z[2]);q=[(y[0]+x[1])/k,.25*k,(z[1]+y[2])/k,(z[0]-x[2])/k]}
+    else{const k=2*Math.sqrt(1+z[2]-x[0]-y[1]);q=[(z[0]+x[2])/k,(z[1]+y[2])/k,.25*k,(x[1]-y[0])/k]}
+    const k=1/Math.hypot(...q);
+    return q.map(v=>v*k);
+  }
+  function encode(q){
+    const v=(i,j)=>[q[i][0]-q[j][0],q[i][1]-q[j][1],q[i][2]-q[j][2]];
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(x=>x/m):null};
+    const y=unit(v(9,0)),z=y&&unit(cross(v(5,17),y));
+    if(!z)return null;
+    const x=cross(y,z),dirs=[UP],len=[0],rel=[[0,0,0,1]];
+    for(let c=1;c<21;c++){
+      const b=v(c,PARENT[c]),m=Math.hypot(...b);
+      if(!(m>1e-9))return null;
+      const d=[(x[0]*b[0]+x[1]*b[1]+x[2]*b[2])/m,(y[0]*b[0]+y[1]*b[1]+y[2]*b[2])/m,
+               (z[0]*b[0]+z[1]*b[1]+z[2]*b[2])/m];
+      const p=dirs[PARENT[c]],w=1+p[0]*d[0]+p[1]*d[1]+p[2]*d[2];
+      if(w<1e-6)return null;
+      const r=[p[1]*d[2]-p[2]*d[1],p[2]*d[0]-p[0]*d[2],p[0]*d[1]-p[1]*d[0],w];
+      const k=1/Math.hypot(...r);
+      dirs.push(d);len.push(m);rel.push(r.map(e=>e*k));
+    }
+    return {origin:q[0],palm:frameQuat(x,y,z),len,rel};
+  }
+  function decode({origin,palm,len,rel}){
+    const out=[origin],dirs=[UP];
+    for(let c=1;c<21;c++){
+      const d=qrot(rel[c],dirs[PARENT[c]]),k=1/Math.hypot(...d);
+      dirs.push([d[0]*k,d[1]*k,d[2]*k]);
+      const w=qrot(palm,dirs[c]),p=out[PARENT[c]],m=len[c];
+      out.push([p[0]+m*w[0],p[1]+m*w[1],p[2]+m*w[2]]);
+    }
+    return out;
+  }
+  function blend(a,b,u){
+    return {origin:a.origin.map((x,i)=>x+u*(b.origin[i]-x)),palm:slerp(a.palm,b.palm,u),
+            len:a.len.map((x,i)=>x+u*(b.len[i]-x)),rel:a.rel.map((q,i)=>slerp(q,b.rel[i],u))};
+  }
+  // Two successive measurements of one hand. A larger turn is a correction
+  // (a reversed palm, another hand): show it at once, as measured.
+  function close(a,b){
+    if(qdot(a.palm,b.palm)**2<.41)return false; // 100 degrees
+    for(let c=1;c<21;c++)if(qdot(a.rel[c],b.rel[c])**2<.25)return false; // 120
+    return true;
+  }
   function create({canvas,model,hit,liveHit}){
     // The painted cuff matches the glove's own rest roll on its rest forearm.
     const restRoll=(model.gloveRig||[]).map((rig,s)=>{
@@ -2692,9 +2776,44 @@ const HandDrag=(()=>{
     function joints(s){
       const h=slots[s];
       if(!h?.live)return null;
-      if(h.camera&&!h.released)return h.live.joints;
+      if(h.camera&&!h.released)return h.play?.out??h.live.joints;
       const a=h.palm+h.turn-h.live.direction,c=cos(a),b=sin(a);
       return h.live.joints.map(([x,y,z])=>[c*x-b*y,b*x+c*y,z]);
+    }
+    // Keep the shapes of one camera hand. Start again from a single shape
+    // (drawn as measured, as before) on another track, a pressed pose,
+    // a gap or a correction.
+    function sample(h,goal,now){
+      const t=Number.isFinite(goal.t)?goal.t:now,code=encode(goal.joints);
+      const next={t,code,joints:goal.joints,id:goal.trackId,pressed:!!goal.pressed};
+      const P=h.play,last=P?.list.at(-1);
+      if(!last?.code||!code||last.id!==next.id||last.pressed!==next.pressed||
+         !(t>last.t)||t-last.t>150||!close(last.code,code)){
+        h.play={list:[next],v:t-PLAY.delay,lat:now-t,now,out:goal.joints};
+        return;
+      }
+      // The detection time varies from frame to frame: follow its mean.
+      P.lat+=PLAY.lag*(now-t-P.lat);
+      P.list.push(next);
+    }
+    // Advance playback to render time now at the camera's pace, easing
+    // towards a fixed delay behind capture. Never pass the newest sample:
+    // wait there for the next one, slowing down as it gets close.
+    function play(h,now){
+      const P=h.play;
+      if(!P)return;
+      const list=P.list,last=list.at(-1),dt=Math.max(0,now-P.now);
+      P.now=now;
+      const target=now-P.lat-PLAY.delay,room=Math.max(0,last.t-P.v);
+      const step=dt*clamp(1+(target-P.v)/PLAY.adjust,.5,2);
+      P.v+=Math.min(step,room*(1-Math.exp(-dt/PLAY.soft)));
+      if(last.t-P.v<.5)P.v=last.t;
+      while(list.length>2&&list[1].t<=P.v)list.shift();
+      // The measured shape at v, exactly as measured at a sample.
+      let j=0;
+      while(j<list.length&&list[j].t<P.v)j++;
+      const a=list[Math.max(0,j-1)],b=list[Math.min(j,list.length-1)];
+      P.out=a===b||b.t===P.v?b.joints:decode(blend(a.code,b.code,(P.v-a.t)/(b.t-a.t)));
     }
     function front(){
       if(latest<0)return -1;
@@ -2710,7 +2829,7 @@ const HandDrag=(()=>{
         if(!h)return pose;
         if(h.camera&&!h.released){
           if(now-h.seen>holdFor(h,s))release(h,now);
-          else follow(h,s,now);
+          else{follow(h,s,now);play(h,now)}
         }
         if(h.released){
           const t=clamp((now-h.time)/300,0,1);
@@ -2841,6 +2960,7 @@ const HandDrag=(()=>{
         h.pair=null;
         const keep=h.goal?.trackId===goal.trackId&&free(h.goal)&&free(goal);
         h.goal=goal;h.live=goal;h.seen=now;
+        sample(h,goal,now);
         h.keep=keep;
         motion(h,'wm',...reachable(h,goal.x,goal.y),Number.isFinite(goal.t)?goal.t:now,keep,3);
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
@@ -5722,11 +5842,13 @@ const FaceEngine=(()=>{
     }
     function onWorkerError(e){e.preventDefault?.();demote(e.message||e)}
 
-    function consume(result,t,cost){
+    // frame: the video's currentTime when the frame was captured. Other
+    // trackers use it to pair their results from the same camera image.
+    function consume(result,t,cost,frame){
       const now=performance.now();
       stats.frames++;stats.ms+=.1*(cost-stats.ms);stats.count++;
       if(now-stats.since>1000){stats.fps=Math.round(stats.count*1000/(now-stats.since));stats.since=now;stats.count=0}
-      onResult?.(result,t,cost);
+      onResult?.(result,t,cost,frame);
     }
     // Strictly increasing timestamps, as detectForVideo requires (MediaPipe uses whole ms).
     const stamp=()=>{const t=Math.max(performance.now(),lastTs+1);lastTs=t;return t};
@@ -5747,11 +5869,11 @@ const FaceEngine=(()=>{
       const result=landmarker.detectForVideo(video,t0);
       const cost=performance.now()-t0;
       stats.rtt+=.1*(cost-stats.rtt);
-      consume(result,t0,cost);
+      consume(result,t0,cost,lastStamp);
     }
     async function send(){
       busy=true;pending=false;
-      const sid=session,w=worker,t=stamp();
+      const sid=session,w=worker,t=stamp(),frame=lastStamp;
       const vw=video.videoWidth,vh=video.videoHeight;
       let bitmap;
       try{
@@ -5759,6 +5881,7 @@ const FaceEngine=(()=>{
       }catch(e){busy=false;return}
       if(sid!==session||w!==worker||!running){bitmap.close();busy=false;return}
       inflight={id:++frameId,t,sid};
+      inflight.frame=frame;
       w.postMessage({type:'frame',bitmap,ts:t,id:frameId},[bitmap]);
     }
     function onWorkerMessage({data}){
@@ -5770,7 +5893,7 @@ const FaceEngine=(()=>{
       if(data.names)names=data.names;
       const rtt=performance.now()-f.t;
       stats.rtt+=.1*(rtt-stats.rtt);
-      consume(pose?data:rebuild(data),f.t,data.ms);
+      consume(pose?data:rebuild(data),f.t,data.ms,f.frame);
       // A newer frame arrived while busy: take the current one right away.
       if(pending&&running&&worker&&video.readyState>=2&&video.currentTime!==lastStamp){lastStamp=video.currentTime;send()}
       else pending=false;
@@ -6460,9 +6583,9 @@ bodyBtn.onclick=()=>{
   bodyBtn.setAttribute('aria-pressed',String(bodyOn));bodyBtn.textContent=bodyOn?'身体开':'身体关';
   restartBody();
 };
-function onBody(result,t){
+function onBody(result,t,cost,frame){
   const pts=result.landmarks?.[0],world=result.worldLandmarks?.[0];
-  window.Handcap?.observeBody?.(pts,t);
+  window.Handcap?.observeBody?.(pts,t,world,frame);
   if(!pts){outline=null;return}
   const point=i=>({...pts[i],world:world?.[i]});
   const body=[point(11),point(12)],hips=[point(23),point(24)];
@@ -6640,9 +6763,23 @@ const HandEngine=(()=>{
   'use strict';
   function workerMain(){
     let live,boosted,canvas,ctx,lastRetry=-Infinity;
-    let pose,small,body,head,lastBody=-Infinity,hadHand=false,wrists=[],cpu;
-    let lastApproach=-Infinity,lastNearHead=-Infinity;
+    let pose,small,body,head,lastBody=-Infinity,hadHand=false,wrists=[],cpu,novelAt=-Infinity;
+    let lastApproach=-Infinity,lastNearHead=-Infinity,ownPose=false;
     let verifier,patch,previousPalm,checkedAt=-Infinity;
+    // Extra passes run only in the time left before the next camera frame,
+    // judged from running averages of their cost. Live always runs. A slow
+    // first call (shader setup) counts at most double, and an estimate
+    // that keeps a due pass waiting decays until the pass is tried again.
+    let end=Infinity,period=33.3;
+    const cost={boost:16,verify:10,pose:8};
+    const fits=(k,slack=0)=>{
+      if(performance.now()+cost[k]<=end+slack*period)return true;
+      cost[k]=Math.max(4,.97*cost[k]);return false;
+    };
+    const timed=(k,f)=>{
+      const a=performance.now();
+      try{return f()}finally{cost[k]+=.25*(Math.min(performance.now()-a,2*cost[k])-cost[k])}
+    };
     const url=(b,type)=>URL.createObjectURL(new Blob([b],{type}));
     async function init(data){
       const vision=await import(url(data.bundle,'text/javascript'));
@@ -6692,7 +6829,7 @@ const HandEngine=(()=>{
       g.save();g.fillStyle='#999';g.fillRect(0,0,384,384);
       g.translate(192,280);g.scale(k*stretch,k);g.rotate(-angle);
       g.drawImage(bitmap,-x,-y);g.restore();
-      return hands(verifier.detect(patch),true)[0];
+      return hands(timed('verify',()=>verifier.detect(patch)),true)[0];
     }
     // The thumb can disappear behind the index finger on a narrow palm.
     // Recheck handedness on a wrist-centred crop with its long axis upright.
@@ -6713,7 +6850,7 @@ const HandEngine=(()=>{
       const vx=match ? .5*(old.vx+(x-old.x)/dt) : 0;
       const vy=match ? .5*(old.vy+(y-old.y)/dt) : 0;
       previousPalm={x,y,t,vx,vy,frames,angle:Math.PI/2+Math.atan2(v,u),k:384/(3.85*length)};
-      if(frames>4&&t-checkedAt<150)return;
+      if(frames>4&&t-checkedAt<150||!fits('verify'))return;
       checkedAt=t;
       const stretch=Math.min(1.7,.83*length/Math.max(width,1));
       const check=inspect(bitmap,previousPalm,stretch),q=check?.points;
@@ -6763,24 +6900,37 @@ const HandEngine=(()=>{
       }
       return false;
     }
-    function detect(bitmap,t,image,assist){
+    // The body worker's pose, sent with the frame. Same model and input.
+    function adopt(ext,t){
+      const pts=ext.pts,point=i=>pts[i];
+      body=pts&&pts.slice(3,9);
+      head=pts&&{nose:point(0),leftEar:point(1),rightEar:point(2)};
+      lastBody=ext.t;
+    }
+    function detect(bitmap,t,image,assist,ext){
       const run=(task,input)=>image?task.detect(input):task.detectForVideo(input,t);
       const first=hands(run(live,bitmap));
       const base=first.length;
       // Keep an independent temporal state for exposure-corrected frames.
-      // Rate limit empty scenes, but track a possible second hand at up to 35 Hz.
-      const retry=assist&&base<2&&(image||t-lastRetry>=(base?28:115));
+      // Rate limit empty scenes. Track a second hand it found at up to 35 Hz,
+      // otherwise look for one at about 17 Hz.
+      const hot=t-novelAt<250;
+      const retry=assist&&base<2&&(image||t-lastRetry>=(base?hot?28:58:115))&&fits('boost',hot?.3:0);
       if(retry){
         if(!image)lastRetry=t;
-        if(!canvas||canvas.width!==bitmap.width||canvas.height!==bitmap.height){
-          canvas=new OffscreenCanvas(bitmap.width,bitmap.height);
+        // 640 px is enough for the detector, which works at 192 px.
+        const bw=Math.min(bitmap.width,640),bh=Math.round(bitmap.height*bw/bitmap.width);
+        if(!canvas||canvas.width!==bw||canvas.height!==bh){
+          canvas=new OffscreenCanvas(bw,bh);
           ctx=canvas.getContext('2d',{alpha:false});
           ctx.filter='brightness(120%)';
         }
-        ctx.drawImage(bitmap,0,0);
-        first.push(...hands(run(boosted,canvas),true));
+        ctx.drawImage(bitmap,0,0,bw,bh);
+        const more=hands(timed('boost',()=>run(boosted,canvas)),true);
+        if(more.some(e=>first.every(d=>Math.hypot(d.points[0].x-e.points[0].x,d.points[0].y-e.points[0].y)>.06)))novelAt=t;
+        first.push(...more);
       }
-      if(assist&&!image&&!first.length&&previousPalm){
+      if(assist&&!image&&!first.length&&previousPalm&&fits('verify')){
         const found=recover(bitmap,t);
         if(found)first.push(found);
       }
@@ -6809,7 +6959,15 @@ const HandEngine=(()=>{
       const interval=cpu?(moving?48:85):60;
       const due=first.length&&(!hadHand||dt>=interval);
       hadHand=first.length>0;
-      if(image||due||(follow&&dt>=(body?85:180))){
+      // A fresh body-worker pose replaces this worker's own pose model.
+      const fresh=!image&&ext&&t-ext.t<95;
+      if(fresh&&ext.t>lastBody&&(first.length||follow)){
+        adopt(ext,t);ownPose=false;
+        if(nearHead(bitmap.width,bitmap.height,first)){
+          lastNearHead=t;
+          if(first.length)lastApproach=t;
+        }
+      }else if(!fresh&&(image||due||(follow&&dt>=(body?85:180)))&&(image||dt>=85||fits('pose'))){
         if(cpu)wrists=wristsNow;
         const w=Math.min(bitmap.width,cpu?640:1280),h=Math.round(w*bitmap.height/bitmap.width);
         let input=bitmap;
@@ -6818,12 +6976,12 @@ const HandEngine=(()=>{
           small.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,w,h);
           input=small;
         }
-        const r=run(pose,input);
+        const r=timed('pose',()=>run(pose,input));
         const pts=r.landmarks[0],world=r.worldLandmarks?.[0];
         const point=i=>({...pts[i],world:world?.[i]});
         body=pts&&[11,12,13,14,15,16].map(point);
         head=pts&&{nose:point(0),leftEar:point(7),rightEar:point(8)};
-        lastBody=t;
+        lastBody=t;ownPose=true;
         if(!image&&nearHead(w,h,first)){
           lastNearHead=t;
           if(first.length)lastApproach=t;
@@ -6831,7 +6989,7 @@ const HandEngine=(()=>{
       }
       const result={candidates:first,base,retry};
       if((image||first.length||follow)&&body&&t-lastBody<95){
-        result.body=body;result.bodyAge=t-lastBody;result.head=head;
+        result.body=body;result.bodyAge=t-lastBody;result.head=head;result.ownPose=ownPose;
         for(const d of first){d.body=body;d.bodyAge=result.bodyAge}
       }
       return result;
@@ -6840,7 +6998,8 @@ const HandEngine=(()=>{
       try{
         if(data.type==='init'){const delegate=await init(data);self.postMessage({ready:true,delegate});return}
         const t0=performance.now();
-        const result=detect(data.bitmap,data.t,data.image,data.assist);
+        end=t0+(data.budget??Infinity);period=data.period||period;
+        const result=detect(data.bitmap,data.t,data.image,data.assist,data.body);
         self.postMessage({...result,ms:performance.now()-t0});
       }catch(err){self.postMessage({error:String(err.message||err)})}
       finally{data.bitmap?.close()}
@@ -6880,10 +7039,13 @@ const HandEngine=(()=>{
       const [bundle,loader,wasm,model,pose]=bytes;
       return request({type:'init',mode,delegate,bundle,loader,wasm,model,pose},bytes);
     }
-    async function detect(source,t,{assist=true}={}){
+    // budget: ms from now until the frame should be done; period: the camera
+    // frame interval, at least 1/30 s. body: the latest
+    // body-worker pose {t,pts} with landmarks 0,7,8,11-16, or pts null.
+    async function detect(source,t,{assist=true,budget,period,body}={}){
       const bitmap=await createImageBitmap(source);
       if(!worker||waiting){bitmap.close();throw Error('识别线程未就绪')}
-      return request({bitmap,t,image:mode==='IMAGE',assist},[bitmap]);
+      return request({bitmap,t,image:mode==='IMAGE',assist,budget,period,body},[bitmap]);
     }
     return {load,detect,close};
   }
@@ -8468,7 +8630,7 @@ window.Handcap=(()=>{
       s.trackHands(null);mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());assignment(false);
     };
   }
-  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null;
+  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null,bodyFeed=null,bodyFeeds=[];
   const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
@@ -8561,19 +8723,38 @@ window.Handcap=(()=>{
     note.textContent='载入双手识别…';
     window.LiveAssets?.startHand();
     let busy=false,pending=false,last=-1;
+    // Camera frame interval and arrival of the newest frame. A frame may end
+    // up to 45% of an interval after the next one arrives; extra passes that
+    // would run later wait for a frame with time to spare.
+    let period=33.3,frameAt=0,presented=0,seen=-1;
+    bodyFeeds.length=0;
     function fail(e){
       if(id!==epoch)return;
       window.LiveAssets?.failed('hand');
       clear();note.textContent='手捕启动失败，面捕仍可用';console.error(e);
     }
+    // The body worker sees the same camera frames. Its pose for this very
+    // frame usually arrives first: then it counts as captured together.
+    // Newer frames' poses may arrive meanwhile, so keep the last few.
+    function pair(r,frame,t){
+      const f=bodyFeeds.findLast(f=>f.frame===frame);
+      if(!r.body||!f?.pts||r.ownPose)return;
+      f.t=t;
+      const body=f.pts.slice(3,9);
+      r.body=body;r.bodyAge=0;r.head={nose:f.pts[0],leftEar:f.pts[1],rightEar:f.pts[2]};
+      for(const d of r.candidates){d.body=body;d.bodyAge=0}
+    }
     async function detect(){
       if(id!==epoch||source.readyState<2||source.currentTime===last)return;
       if(busy){pending=true;return}
       busy=true;last=source.currentTime;
-      const t=performance.now();
+      const t=performance.now(),frame=last;
       try{
-        const r=await task.detect(source,t);
+        // Faster cameras still leave each kept frame 1/30 s of work.
+        const P=Math.max(period,33.3),budget=frameAt?frameAt+1.45*P-performance.now():undefined;
+        const r=await task.detect(source,t,{budget,period:P,body:bodyFeed});
         if(id!==epoch)return;
+        pair(r,frame,t);
         const w=source.videoWidth,h=source.videoHeight;
         const sample=tracker.update(r.candidates,t,w,h);
         const body=s.bodyPose();
@@ -8589,10 +8770,15 @@ window.Handcap=(()=>{
         if(pending&&id===epoch){pending=false;detect()}
       }
     }
-    function loop(){
+    function loop(now,md){
       if(id!==epoch)return;
       if(source.requestVideoFrameCallback)source.requestVideoFrameCallback(loop);
       else requestAnimationFrame(loop);
+      if(source.currentTime!==seen){
+        const at=performance.now(),n=md?.presentedFrames??presented+1,p=(at-frameAt)/Math.max(1,n-presented);
+        if(frameAt&&p>4&&p<150)period+=.05*(p-period);
+        seen=source.currentTime;frameAt=at;presented=n;
+      }
       detect();
     }
     try{
@@ -8628,7 +8814,13 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
-  function observeBody(pts,t){bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null}
+  function observeBody(pts,t,world,frame){
+    bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null;
+    // Nose, ears, shoulders, elbows and wrists replace the hand worker's own
+    // pose model. frame pairs them with the hand result of the same image.
+    bodyFeed={t,frame,pts:pts?[0,7,8,11,12,13,14,15,16].map(i=>({...pts[i],world:world?.[i]})):null};
+    bodyFeeds.push(bodyFeed);if(bodyFeeds.length>4)bodyFeeds.shift();
+  }
   return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};
 })();
