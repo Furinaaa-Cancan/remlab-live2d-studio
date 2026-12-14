@@ -166,9 +166,11 @@ const HandEngine=(()=>{
       const gap=t-lastApproach;
       const follow=!image&&!first.length&&gap>=0&&
         (gap<=1200||(gap<=4000&&t-lastNearHead<=350));
-      // Elbows can move with stationary wrists. On GPU follow a 30 Hz
-      // camera even with a few ms of timestamp jitter. Reacquire immediately.
-      const interval=cpu?(moving?48:85):28;
+      // Elbows can move with stationary wrists. On GPU, pose on every
+      // other 30 Hz camera frame: hand plus pose on one frame takes 27-33 ms
+      // and dropped a third of the hand frames. Elbow data is smoothed and
+      // accepted up to 95 ms old. Reacquire immediately.
+      const interval=cpu?(moving?48:85):60;
       const due=first.length&&(!hadHand||dt>=interval);
       hadHand=first.length>0;
       if(image||due||(follow&&dt>=(body?85:180))){
