@@ -1490,8 +1490,9 @@ const HandDrag=(()=>{
   // behind the newest one, interpolating between neighbouring samples.
   // Each sample is a palm orientation, each joint's rotation from its
   // parent bone, and the bone lengths: interpolation keeps bone lengths,
-  // and a fast fist turns the knuckles the right way round. Every measured
-  // shape is shown as measured, so a quick fist still closes completely.
+  // and a fast fist turns the knuckles the right way round. A held hand is
+  // steadied (STEADY below); a moving one is shown almost as measured, so a
+  // quick fist still closes completely.
   // delay: ms behind the newest sample's capture time plus its detection
   // time. Raising it trades latency for fewer stalls on dropped frames.
   const PLAY={delay:33,lag:.15,adjust:50,soft:8};
@@ -1567,6 +1568,41 @@ const HandDrag=(()=>{
     for(let c=1;c<21;c++)if(qdot(a.rel[c],b.rel[c])**2<.25)return false; // 120
     return true;
   }
+  // Rotation vector (axis times angle) from a to b, in a's frame.
+  function spin(a,b){
+    const x=a[3]*b[0]-a[0]*b[3]-a[1]*b[2]+a[2]*b[1],y=a[3]*b[1]+a[0]*b[2]-a[1]*b[3]-a[2]*b[0];
+    const z=a[3]*b[2]-a[0]*b[1]+a[1]*b[0]-a[2]*b[3],w=qdot(a,b),m=Math.hypot(x,y,z);
+    if(!(m>1e-12))return [0,0,0];
+    const k=2*atan2(m,Math.abs(w))/m*(w<0?-1:1);
+    return [x*k,y*k,z*k];
+  }
+  // A held hand's measured shapes differ by a few degrees of detection
+  // noise (2-6 degrees per joint at 1-5 Hz), which the glove shows as a
+  // shimmer of its palm and fingers. A One Euro filter on the camera clock
+  // steadies the palm orientation and each joint rotation: it follows at min
+  // Hz when still and opens by beta Hz per rad/s of angular speed above a
+  // noise floor. Two speeds, from the signed angular velocity low-passed at
+  // hz: the fast one sees the onset of a fist or a flick; the slow one
+  // averages noise turning back and forth to zero but keeps a slow, steady
+  // turn. Floors are [palm, joint] in rad/s.
+  const STEADY={min:1,fast:{hz:5,beta:30,floor:[1,1.5]},slow:{hz:1,beta:20,floor:[.25,.4]}};
+  const alpha=(hz,dt)=>1/(1+1/(2*PI*hz*dt));
+  function steady(S,code,dt){
+    const raw=[code.palm,...code.rel.slice(1)];
+    if(!S.out){S.raw=raw;S.out=raw;S.fast=raw.map(()=>[0,0,0]);S.slow=raw.map(()=>[0,0,0]);return code}
+    const out=raw.map((q,i)=>{
+      const v=spin(S.raw[i],q);
+      let hz=STEADY.min;
+      for(const key of ['fast','slow']){
+        const F=STEADY[key],w=S[key][i],k=alpha(F.hz,dt);
+        for(let d=0;d<3;d++)w[d]+=k*(v[d]/dt-w[d]);
+        hz+=F.beta*Math.max(0,hypot(...w)-F.floor[i?1:0]);
+      }
+      return slerp(S.out[i],q,alpha(hz,dt));
+    });
+    S.raw=raw;S.out=out;
+    return {origin:code.origin,palm:out[0],len:code.len,rel:[code.rel[0],...out.slice(1)]};
+  }
   function create({canvas,model,hit,liveHit}){
     // The painted cuff matches the glove's own rest roll on its rest forearm.
     const restRoll=(model.gloveRig||[]).map((rig,s)=>{
@@ -1586,20 +1622,23 @@ const HandDrag=(()=>{
       const a=h.palm+h.turn-h.live.direction,c=cos(a),b=sin(a);
       return h.live.joints.map(([x,y,z])=>[c*x-b*y,b*x+c*y,z]);
     }
-    // Keep the shapes of one camera hand. Start again from a single shape
-    // (drawn as measured, as before) on another track, a pressed pose,
+    // Keep the shapes of one camera hand, steadied. Start again from a
+    // single shape (drawn as measured) on another track, a pressed pose,
     // a gap or a correction.
     function sample(h,goal,now){
-      const t=Number.isFinite(goal.t)?goal.t:now,code=encode(goal.joints);
-      const next={t,code,joints:goal.joints,id:goal.trackId,pressed:!!goal.pressed};
+      const t=Number.isFinite(goal.t)?goal.t:now,raw=encode(goal.joints);
+      const next={t,code:raw,raw,joints:goal.joints,id:goal.trackId,pressed:!!goal.pressed};
       const P=h.play,last=P?.list.at(-1);
-      if(!last?.code||!code||last.id!==next.id||last.pressed!==next.pressed||
-         !(t>last.t)||t-last.t>150||!close(last.code,code)){
-        h.play={list:[next],v:t-PLAY.delay,lat:now-t,now,out:goal.joints};
+      if(!last?.code||!raw||last.id!==next.id||last.pressed!==next.pressed||
+         !(t>last.t)||t-last.t>150||!close(last.raw,raw)){
+        h.play={list:[next],v:t-PLAY.delay,lat:now-t,now,out:goal.joints,steady:{}};
+        if(raw)steady(h.play.steady,raw);
         return;
       }
       // The detection time varies from frame to frame: follow its mean.
       P.lat+=PLAY.lag*(now-t-P.lat);
+      next.code=steady(P.steady,raw,(t-last.t)/1000);
+      next.joints=decode(next.code);
       P.list.push(next);
     }
     // Advance playback to render time now at the camera's pace, easing
@@ -1615,11 +1654,25 @@ const HandDrag=(()=>{
       P.v+=Math.min(step,room*(1-Math.exp(-dt/PLAY.soft)));
       if(last.t-P.v<.5)P.v=last.t;
       while(list.length>2&&list[1].t<=P.v)list.shift();
-      // The measured shape at v, exactly as measured at a sample.
+      // The shape at v, exactly as kept at a sample.
       let j=0;
       while(j<list.length&&list[j].t<P.v)j++;
       const a=list[Math.max(0,j-1)],b=list[Math.min(j,list.length-1)];
       P.out=a===b||b.t===P.v?b.joints:decode(blend(a.code,b.code,(P.v-a.t)/(b.t-a.t)));
+    }
+    // The same kind of filter steadies the wrist target of a held hand
+    // (drawing units, per second): its measured position wanders by a few
+    // units. Start again on another track, a touching, pressed or inferred
+    // hand, or a gap.
+    const WRIST={min:1,hz:5,beta:.1,floor:50};
+    function aim(h,x,y,t,keep){
+      const a=h.aim;
+      if(!keep||!a||!(t>a.t)||t-a.t>150)return h.aim={x,y,t,rx:x,ry:y,u:0,v:0};
+      const dt=(t-a.t)/1000,kd=alpha(WRIST.hz,dt);
+      a.u+=kd*((x-a.rx)/dt-a.u);a.v+=kd*((y-a.ry)/dt-a.v);
+      const k=alpha(WRIST.min+WRIST.beta*Math.max(0,hypot(a.u,a.v)-WRIST.floor),dt);
+      a.x+=k*(x-a.x);a.y+=k*(y-a.y);a.rx=x;a.ry=y;a.t=t;
+      return a;
     }
     function front(){
       if(latest<0)return -1;
@@ -1721,6 +1774,8 @@ const HandDrag=(()=>{
     const moving=(m,lo,range)=>m?smooth((hypot(m.su,m.sv)-lo)/range):0;
     // Contact, chest, pressed palms and inferred hands keep the old springs.
     const free=g=>!!g&&!g.inferred&&!g.pressed&&!g.behindHead&&!g.contact&&!g.chest&&!(g.palmContact?.weight>0);
+    // A hand at the chest is steadied too; one touching keeps its target.
+    const steadied=g=>!!g&&free({...g,chest:false});
     function down(e){
       if(n<0||e.button>0)return false;
       const p=point(e),s=pick(p);
@@ -1765,8 +1820,10 @@ const HandDrag=(()=>{
         const h=slots[s];
         h.pair=null;
         const keep=h.goal?.trackId===goal.trackId&&free(h.goal)&&free(goal);
+        const same=h.goal?.trackId===goal.trackId&&steadied(h.goal)&&steadied(goal);
         h.goal=goal;h.live=goal;h.seen=now;
         sample(h,goal,now);
+        aim(h,goal.x,goal.y,Number.isFinite(goal.t)?goal.t:now,same);
         h.keep=keep;
         motion(h,'wm',...reachable(h,goal.x,goal.y),Number.isFinite(goal.t)?goal.t:now,keep,3);
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
@@ -2024,7 +2081,7 @@ const HandDrag=(()=>{
       if(!dt)return;
       h.last=now;
       const g=h.goal,arm=g.forearm;
-      const [wx,wy]=reachable(h,g.x,g.y);
+      const [wx,wy]=reachable(h,h.aim?.x??g.x,h.aim?.y??g.y);
       let [ex,ey]=h.pose;
       let [x,y]=h.wrist??h.pose.slice(2,4);
       // Camera wrists are independent end effectors. A tray palm can turn
