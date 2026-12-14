@@ -2731,8 +2731,20 @@ const HandDrag=(()=>{
           const along=dx*u+dy*v,perp=dx*v-dy*u;
           const measured=Number.isFinite(arm.upper)?arm.upper*upperLength:span;
           const estimate=(2*measured+a*u+b*v)/3;
+          // The elbow where the shoulder ray meets the observed forearm line
+          // through the wrist keeps both directions. Move halfway towards it
+          // where the two lines cross clearly at believable arm lengths.
+          let est=estimate;
+          const fl=hypot(arm.dx,arm.dy);
+          if(fl>.001){
+            const fx=arm.dx/fl,fy=arm.dy/fl,det=fx*v-u*fy;
+            const rt=(fx*dy-dx*fy)/det,tt=(u*dy-v*dx)/det;
+            const fits=rt>upperMin&&rt<upperLength*1.15&&tt>lowerMin&&tt<lowerLength*1.15;
+            const w=fits?.5*clamp((Math.abs(det)-.15)/.25,0,1):0;
+            if(w>0)est+=w*(rt-est);
+          }
           const far=Math.sqrt(Math.max(0,max*max-perp*perp));
-          let r=clamp(estimate,along-far,along+far);
+          let r=clamp(est,along-far,along+far);
           if(Math.abs(perp)<lowerMin){
             const near=Math.sqrt(lowerMin*lowerMin-perp*perp);
             if(Math.abs(r-along)<near)r=along+(r>=along?near:-near);
@@ -6841,10 +6853,10 @@ const HandTracking=(()=>{
     return {x:f.x,y:f.y};
   }
   const labels=['Left','Right'];
-  function affinity(d,last,t,w,h){
+  function affinity(d,last,t,w,h,meet=Infinity){
     if(!last)return 0;
-    const dt=Math.min(80,t-last.t);
-    const guess={x:last.center.x+last.vx*dt,y:last.center.y+last.vy*dt};
+    const dt=Math.min(80,t-last.t),ahead=Math.min(dt,meet);
+    const guess={x:last.center.x+last.vx*ahead,y:last.center.y+last.vy*ahead};
     const scale=Math.max(d.size,last.size);
     const shift=px(guess,d.center,w,h)/scale;
     // Compare wrist and knuckle layout relative to each palm. Translation
@@ -6857,6 +6869,18 @@ const HandTracking=(()=>{
     }
     const error=shift+.28*shape+.45*Math.abs(Math.log(d.size/last.size));
     return clamp(1-error/(1.25+.009*dt)-.5*ramp(t-last.t,80,220));
+  }
+
+  // When two hands close on each other, the time from the last frame at
+  // which they would meet, if they come within half a palm.
+  function meeting(slots,t,w,h){
+    const [a,b]=slots;
+    if(!a||!b||a.t!==b.t||t-a.t>110)return Infinity;
+    const rx=(b.center.x-a.center.x)*w,ry=(b.center.y-a.center.y)*h;
+    const ux=(b.vx-a.vx)*w,uy=(b.vy-a.vy)*h,u2=ux*ux+uy*uy;
+    const tau=u2>0?-(rx*ux+ry*uy)/u2:-1;
+    if(!(tau>0&&tau<t-a.t))return Infinity;
+    return Math.hypot(rx+ux*tau,ry+uy*tau)<.5*Math.max(a.size,b.size)?tau:Infinity;
   }
 
   function associate(ds,slots,t,previous,w,h){
@@ -6878,7 +6902,7 @@ const HandTracking=(()=>{
     }
     // First associate physical tracks, allowing a new hand to arrive even
     // while the previous one is missing. A single detection gets one track.
-    const fits=ds.map(d=>slots.map((a,s)=>{
+    const fitsAt=meet=>ds.map(d=>slots.map((a,s)=>{
       if(!a)return 0;
       if(solo&&a.t!==previous&&d.label!==a.out.handedness&&d.vote*(s?1:-1)<-.5){
         // A different hand can enter at the exact spot just vacated. Check
@@ -6887,15 +6911,27 @@ const HandTracking=(()=>{
         const reversed=dot(unit(axis(a.out.raw)),unit(axis(d.points)))<-.5;
         if(reversed||t-a.t>110)return 0;
       }
-      const fit=affinity(d,a,t,w,h);
+      const fit=affinity(d,a,t,w,h,meet);
       if(!solo||a.t!==previous||t-a.t>110)return fit;
       // Turning a horizontal palm can move all knuckles while the wrist
       // stays put. Preserve this match through the unreliable interval.
       const wrist=px(a.out.raw[0],d.points[0],w,h)/Math.max(a.size,d.size);
       return Math.max(fit,.55*ramp(wrist,1.1,.2));
     }));
+    let fits=fitsAt(Infinity);
     const cost=(i,s)=>fits[i][s]+.08*(s?1:-1)*ds[i].vote;
     const score=s=>cost(0,s)+(ds[1]?cost(1,1-s):0);
+    // Two hands closing on each other either pass, one in front of the
+    // other, or meet, as palms pressed together do. Extrapolated past the
+    // meeting point, as across a dropped frame, they always pass, and a
+    // pair that met looks swapped. Predict both only up to where they meet
+    // as well, and keep whichever motion explains both hands better.
+    const meet=ds.length===2?meeting(slots,t,w,h):Infinity;
+    if(meet<Infinity){
+      const pass=fits,best=Math.max(score(0),score(1));
+      fits=fitsAt(meet);
+      if(Math.max(score(0),score(1))<=best)fits=pass;
+    }
     const first=score(1)>score(0)?1:0;
     const rows=ds.map((d,i)=>{
       const s=first^i;
@@ -7419,10 +7455,17 @@ const HandMapping=(()=>{
   // most so a fingertip can slide over a cheek without snapping to a marker.
   function faceMap(face,surface,aspect){
     if(!surface||!face.points)return null;
+    // Landmarks move with the face reference since they were seen: while
+    // the shoulders carry a covered face, shift, scale and turn them with it.
+    const {seen}=face,k=face.width/seen.width,c=Math.cos(face.turn),sn=Math.sin(face.turn);
+    const carry=p=>{
+      const x=p.x-seen.x,y=(p.y-seen.y)/aspect;
+      return {x:face.x+k*(c*x-sn*y),y:face.y+k*(sn*x+c*y)*aspect,z:k*p.z};
+    };
     const anchors=[];
     for(const key in surface){
       const p=face.points[key],[x,y]=surface[key];
-      if(p&&Number.isFinite(p.x+p.y+x+y))anchors.push({p,x,y,visible:1});
+      if(p&&Number.isFinite(p.x+p.y+x+y))anchors.push({p:carry(p),x,y,visible:1});
     }
     if(anchors.length<6)return null;
     // In a turned face the far temple can project onto an eye corner.
@@ -7517,6 +7560,7 @@ const HandMapping=(()=>{
       const k=1-Math.exp(-(t-Math.max(face.t,face.carried??-Infinity))/85);
       face.x+=(x-face.x)*k;face.y+=(y-face.y)*k;
       face.width+=(width-face.width)*k*.5;face.t=t;face.points=points;
+      face.seen={x:face.x,y:face.y,width:face.width};face.turn=0;
     }
     // Keep a single shoulder frame for both hands. Sample in image-width
     // units so a tilted torso has the same axes in portrait and landscape.
@@ -7548,7 +7592,7 @@ const HandMapping=(()=>{
         const g=face.width,x=c*ox-sn*oy,y=sn*ox+c*oy;
         face.x=next.x-x*g;face.y=next.y-y*g*aspect;
         Object.assign(bodyFrame,{x,y,dx:next.dx/g,dy:next.dy/g,t:stamp,weight});
-        face.carried=t;
+        face.carried=t;face.turn+=turn;
         return;
       }
       // Remember the shoulders relative to the face, in face widths. The
@@ -7596,18 +7640,20 @@ const HandMapping=(()=>{
       // Her head is larger than the shoulder frame scales it, so the face
       // mapping runs ahead of the shoulder frame at the edge of the head.
       // Leaving the head, the hand gives that lead back: beside and above
-      // the head spread it so the hand moves at least 65% of the shoulder
-      // frame's rate, within 1.8 face widths. From the brows down to below
-      // the chin shorten that to half a face width, so the throat and chest
-      // stay on the body; there the hand slides back a little faster.
+      // the head spread it so the hand moves at least 80% of the shoulder
+      // frame's rate, within 2.6 face widths. Where it leaves the head
+      // below the eyes, shorten that to half a face width at the chin, so
+      // the throat and chest stay on the body. The shortening follows the
+      // point where the hand left the head outline, which moves slower than
+      // the hand: passing the jaw the lead comes back over a longer way.
       const ex=(c.x-face.x)/f,ey=(c.y-face.y)/(f*aspect);
       const e=Math.hypot(ex/.72,ey/(ey<0?1.05:.45));
       const k=1/Math.max(1,e),q={x:face.x+(c.x-face.x)*k,y:face.y+(c.y-face.y)*k};
       const [fx,fy]=toModel(483+(face.x-q.x)*244/f,410+(q.y-face.y)*244/(f*aspect));
       const b=body(q),lead=Math.hypot(fx-b.x,fy-b.y),rate=359/Math.sqrt(span2)*f;
       const outside=Math.hypot(c.x-q.x,(c.y-q.y)/aspect)/f;
-      const reach=clamp(lead/(.35*rate),.8,1.8);
-      const head=Math.max(0,1-outside/(reach+(.5-reach)*ease((ey+.4)/1.1)));
+      const reach=clamp(lead/(.2*rate),.8,2.6),qy=(q.y-face.y)/(f*aspect);
+      const head=Math.max(0,1-outside/(reach+(.5-reach)*ease((qy+.1)/.5)));
       if(head>0){out.x+=head*(fx-b.x);out.y+=head*(fy-b.y)}
       // The free arm: beside the shoulders, or raised above the head.
       if(gain!==1){
@@ -7924,7 +7970,9 @@ const HandMapping=(()=>{
         if(f)g.forearm={...f,dx:c*f.dx+sn*f.dy,dy:c*f.dy-sn*f.dx};
         if(u)g.forearm.upperAxis={...u,x:c*u.x+sn*u.y,y:c*u.y-sn*u.x};
       }
-      const project=t-face.t<200&&hands.length?faceMap(face,surface,aspect):null;
+      // A hand over the cheek can hide the face. Its carried landmarks keep
+      // the fingertip on the cheek; without the shoulders release it.
+      const project=(t-face.t<200||carried)&&hands.length?faceMap(face,surface,aspect):null;
       for(const h of hands){
         // Hand size relative to the face, not in camera pixels: a hand at
         // the waist is foreshortened but still the user's own hand.
@@ -8050,7 +8098,11 @@ const HandMapping=(()=>{
         // Without a Pose wrist HandDrag holds, then releases, as before. An
         // exit Pose did not pick up at once is not revived later.
         if(!ex.last){if(since>300)exits[s]=null;return}
-        if(t-ex.seen>300){exits[s]=null;return}
+        // Pose skips frames, so a gap without its wrist is held; once
+        // neither the face nor the shoulders carrying it are seen, the
+        // person has left: let go soon.
+        const gone=t-Math.max(face.t,face.carried??-Infinity)>250;
+        if(t-ex.seen>(gone?100:300)){exits[s]=null;return}
         const [x0,y0]=place(ex.ref,s),[x1,y1]=place(ex.last,s);
         const g=goals[s]={...ex.goal,x:ex.goal.x+x1-x0,y:ex.goal.y+y1-y0,inferred:true,contact:null};
         delete g.chest;delete g.palmContact;
