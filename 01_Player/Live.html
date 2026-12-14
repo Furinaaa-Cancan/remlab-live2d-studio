@@ -6585,7 +6585,7 @@ bodyBtn.onclick=()=>{
 };
 function onBody(result,t,cost,frame){
   const pts=result.landmarks?.[0],world=result.worldLandmarks?.[0];
-  window.Handcap?.observeBody?.(pts,t,world,frame);
+  const steady=window.Handcap?.observeBody?.(pts,t,world,frame);
   if(!pts){outline=null;return}
   const point=i=>({...pts[i],world:world?.[i]});
   const body=[point(11),point(12)],hips=[point(23),point(24)];
@@ -6595,7 +6595,10 @@ function onBody(result,t,cost,frame){
   const hands=hc&&Math.abs(hc.t-t)<160?hc.hands.filter(h=>!h.held).map(h=>h.points):null;
   const face=lastFace&&Math.abs(lastFace.t-t)<160?lastFace.points:null;
   const shown=s.observeBody({body,hips,hands,face},t,video.videoWidth/video.videoHeight)||body;
-  outline=shown.every(p=>p.visibility>=.5)?{body:shown,hips,t}:null;
+  // Draw the hand tracker's filtered shoulders where the torso tracker kept
+  // the measured ones, so the outline holds still with the shoulder dots.
+  const drawn=steady?shown.map((p,i)=>p.x===body[i].x&&p.y===body[i].y?{...p,x:steady[i].x,y:steady[i].y}:p):shown;
+  outline=shown.every(p=>p.visibility>=.5)?{body:drawn,hips,t}:null;
 }
 
 function overlay(points){
@@ -8814,12 +8817,48 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
+  // Pose shoulders wander by a few pixels on a person who keeps still. The
+  // overlay draws them and every hand frame measures the upper arm from
+  // them, so the shoulder dots shook and the arm swayed about its shoulder.
+  // A One Euro filter holds them at rest; a lean raises its cutoff, so they
+  // trail a moving body by about one camera frame.
+  const steady=(()=>{
+    const state=new Map(),alpha=(c,dt)=>1/(1+1/(2*Math.PI*c*dt));
+    // v: coordinates; beta: cutoff gain per unit of speed (per second).
+    return (key,v,t,beta)=>{
+      const s=state.get(key);
+      if(!s||!(t>s.t)||t-s.t>250){state.set(key,{t,v:[...v],d:v.map(()=>0)});return v}
+      const dt=(t-s.t)/1000,a=alpha(1,dt);
+      let speed=0;
+      for(let i=0;i<v.length;i++){s.d[i]+=a*((v[i]-s.v[i])/dt-s.d[i]);speed+=s.d[i]*s.d[i]}
+      const k=alpha(1+beta*Math.sqrt(speed),dt);
+      for(let i=0;i<v.length;i++)s.v[i]+=k*(v[i]-s.v[i]);
+      s.t=t;return [...s.v];
+    };
+  })();
+  function shoulder(i,pts,world,t){
+    const p={...pts[i],world:world?.[i]};
+    if(![p.x,p.y].every(Number.isFinite))return p;
+    // Speed in image-height units, as both axes appear on screen.
+    const aspect=video?.videoWidth/video?.videoHeight||16/9;
+    const [x,y]=steady(i,[p.x*aspect,p.y],t,8);
+    p.x=x/aspect;p.y=y;
+    const w=p.world;
+    // At webcam distance a metre is about one image height: same gain.
+    if(w&&[w.x,w.y,w.z].every(Number.isFinite)){
+      const [wx,wy,wz]=steady('w'+i,[w.x,w.y,w.z],t,8);
+      p.world={...w,x:wx,y:wy,z:wz};
+    }
+    return p;
+  }
+  // Returns the filtered shoulders (anatomical left, right) for display.
   function observeBody(pts,t,world,frame){
     bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null;
     // Nose, ears, shoulders, elbows and wrists replace the hand worker's own
     // pose model. frame pairs them with the hand result of the same image.
-    bodyFeed={t,frame,pts:pts?[0,7,8,11,12,13,14,15,16].map(i=>({...pts[i],world:world?.[i]})):null};
+    bodyFeed={t,frame,pts:pts?[0,7,8,11,12,13,14,15,16].map(i=>i===11||i===12?shoulder(i,pts,world,t):({...pts[i],world:world?.[i]})):null};
     bodyFeeds.push(bodyFeed);if(bodyFeeds.length>4)bodyFeeds.shift();
+    return bodyFeed.pts&&[bodyFeed.pts[3],bodyFeed.pts[4]];
   }
   return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};
