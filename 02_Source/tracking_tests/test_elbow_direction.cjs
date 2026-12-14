@@ -12,8 +12,10 @@ const bind=model.gloveRig.map(r=>r.joints),anchors=model.anchors.map(a=>a[0]);
 const radians=Math.PI/180,n=634;
 const diff=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 
-function recording(s,{ratio=16/9,fps=60,gain=1,matched=false}={}){
-  const map=Mapping.create(bind,anchors),rig=Drag.create({model,hit:()=>false});
+function recording(s,{ratio=16/9,fps=60,gain=1,matched=false,faceOnly=false}={}){
+  // faceOnly: scale by face width alone, without the shoulder-frame mapping,
+  // to reach wrists the face mapping places far from the drawn shoulders.
+  const map=faceOnly?Mapping.create(bind):Mapping.create(bind,anchors),rig=Drag.create({model,hit:()=>false});
   const [ax,ay]=anchors[s],sign=s?-1:1;
   const joint=(x,y,z=0)=>({x:.5+.68*x,y:.32+.68*y*ratio,z:.68*z,
     world:{x,y,z},visibility:.99});
@@ -58,7 +60,7 @@ function recording(s,{ratio=16/9,fps=60,gain=1,matched=false}={}){
 
 test('fixed upper arm remains vertical while the forearm rotates under face-based scaling',()=>{
   for(const s of [0,1]){
-    const tick=recording(s);
+    const tick=recording(s,{faceOnly:true});
     for(let angle=-55;angle<=55;angle+=5){
       const r=tick(angle);
       // At the outer extreme the unmodified wrist is farther from the
@@ -99,7 +101,7 @@ test('the sleeve stays continuous through a moving wrist and a short projected f
 
 test('at an unreachable wrist the two segments extend up to the rig limit',()=>{
   for(const s of [0,1]){
-    const tick=recording(s,{gain:1.35});
+    const tick=recording(s,{gain:1.35,faceOnly:true});
     const r=tick(-70,{heading:52,lower:.24,ticks:150});
     assert.ok(diff(r.target,anchors[s])>773);
     assert.ok(Math.abs(diff(r.wrist,anchors[s])-773)<.1);

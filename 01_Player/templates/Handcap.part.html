@@ -77,7 +77,7 @@ window.Handcap=(()=>{
       s.trackHands(null);mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());assignment(false);
     };
   }
-  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false;
+  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null;
   const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
@@ -186,6 +186,8 @@ window.Handcap=(()=>{
         const w=source.videoWidth,h=source.videoHeight;
         const sample=tracker.update(r.candidates,t,w,h);
         const body=s.bodyPose();
+        // Wrists from the always-running body model, for pressed palms.
+        r.wrists=bodyWrists&&Math.abs(t-bodyWrists.t)<250?bodyWrists:null;
         const goals=mapping.update(sample.hands,t,w/h,+gain.value/100,s.faceSurface(),r,body?.rootRoll,body?.faceCenter);
         latest={hands:sample.hands,goals,t,ms:r.ms};
         s.trackHands(goals);
@@ -235,7 +237,8 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
-  return {start,stop,observe:observed,overlay,last:()=>latest,get ready(){return ready},
+  function observeBody(pts,t){bodyWrists=pts?{right:pts[16],left:pts[15],t}:null}
+  return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};
 })();
 </script>

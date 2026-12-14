@@ -41,7 +41,7 @@ function tracker(){
     if(options.edit)options.edit({hands});
     if(options.drop)for(const s of options.drop)hands.splice(hands.findIndex(h=>h.side===s),1);
     map.observe(face,time,aspect);
-    const row=map.update((time/16)%2?hands.reverse():hands,time,aspect,options.scale??1);
+    const row=map.update((time/16)%2?hands.reverse():hands,time,aspect,options.scale??1,undefined,options.pose?.(time));
     time+=16;
     return {row,time:time-16};
   };
@@ -105,4 +105,39 @@ test('a lost hand is released when the visible hand moves away from it',()=>{
   // The left hand moves well away: the right one is released.
   for(let i=0;i<40;i++)r=run({roll:90,gap:.032+.006*i,drop:['Right']});
   assert.equal(r.live[0],false);
+});
+
+// Body-model wrists, as the capture page passes them: right then left.
+const wrists=(gap,dy=0)=>t=>({wrists:{t,right:{x:.5-gap/2,y:.65+dy,visibility:.9},left:{x:.5+gap/2,y:.65+dy,visibility:.9}}});
+
+test('pressed palms stay together and move with the body wrists while both hands are lost',()=>{
+  const run=scene();
+  let r;
+  for(let i=0;i<30;i++)r=run({roll:90,gap:.032,pose:wrists(.04)});
+  const before=r.row.map(g=>[g.x,g.y]);
+  // Two seconds with no hands; the wrists move down together.
+  for(let i=0;i<125;i++)r=run({roll:90,gap:.032,drop:['Left','Right'],pose:wrists(.04,.03*Math.min(1,i/60))});
+  assert.deepEqual(r.live,[true,true]);
+  assert.ok(r.row.every(g=>g?.pressed));
+  const shift=r.row.map((g,s)=>[g.x-before[s][0],g.y-before[s][1]]);
+  for(const [dx,dy] of shift)assert.ok(Math.abs(dx)<1e-6&&dy>20,JSON.stringify(shift));
+  assert.ok(Math.abs(shift[0][1]-shift[1][1])<1e-6);
+});
+
+test('separating body wrists end the pressed pose',()=>{
+  const run=scene();
+  let r;
+  for(let i=0;i<30;i++)r=run({roll:90,gap:.032,pose:wrists(.04)});
+  for(let i=0;i<20;i++)r=run({roll:90,gap:.032,drop:['Left','Right'],pose:wrists(.04)});
+  assert.ok(r.row.every(g=>g?.pressed));
+  for(let i=0;i<10;i++)r=run({roll:90,gap:.032,drop:['Left','Right'],pose:wrists(.04+.04*i)});
+  assert.ok(r.row.every(g=>!g));
+});
+
+test('without body wrists the pressed pose is not extended',()=>{
+  const run=scene();
+  let r;
+  for(let i=0;i<30;i++)r=run({roll:90,gap:.032});
+  for(let i=0;i<125;i++)r=run({roll:90,gap:.032,drop:['Left','Right']});
+  assert.deepEqual(r.live,[false,false]);
 });

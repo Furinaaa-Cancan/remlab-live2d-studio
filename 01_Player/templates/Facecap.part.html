@@ -166,6 +166,7 @@ bodyBtn.onclick=()=>{
 };
 function onBody(result,t){
   const pts=result.landmarks?.[0],world=result.worldLandmarks?.[0];
+  window.Handcap?.observeBody?.(pts,t);
   if(!pts){outline=null;return}
   const point=i=>({...pts[i],world:world?.[i]});
   const body=[point(11),point(12)],hips=[point(23),point(24)];

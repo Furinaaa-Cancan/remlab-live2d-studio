@@ -70,13 +70,19 @@ test('flat palm moves continuously through centre without clamping or changing f
   }
 });
 
-test('raised hands, distant palms, clenched fingers and unreliable shoulders stay free',()=>{
+test('raised hands, distant palms, clenched fingers and unreliable shoulders stay free of chest contact',()=>{
   for(const opts of [{flip:true},{u:.7},{v:-.2},{v:.88},{depth:.5},{confidence:.2},{curl:.8},{age:130}]){
     const {h,face,aspect}=scene(0,{aspect:4/3,...opts}),m=mapping();
     m.observe(face,0,aspect);
     const g=m.update([h],0,aspect,1)[0];
     assert.equal(g.chest,undefined,JSON.stringify(opts));
-    assert.ok(Math.abs(g.x-(483+244*(.55-h.points[0].x)/.13))<1e-6);
+    // Free of chest contact, the wrist still follows the shoulder frame
+    // below the neck (span .36 around .47,.46), and the face above it.
+    const {x,y}=h.points[0],fx=483+244*(.55-x)/.13,fy=410+244*(y-.20)/(.13*aspect);
+    const u=-(x-.47)/.36,v=(y-.46)/(.36*aspect),k=Math.min(1,Math.max(0,(v+.35)/.45));
+    const trusted=!(opts.confidence||opts.age),w=trusted?k*k*(3-2*k):0;
+    assert.ok(Math.abs(g.x-(fx+w*(481.5+359*u-fx)))<1e-6,JSON.stringify(opts));
+    assert.ok(Math.abs(g.y-(fy+w*(679+359*v-fy)))<1e-6,JSON.stringify(opts));
   }
 });
 
@@ -91,5 +97,28 @@ test('bad shoulder frames cannot reset the age, both palms share one chest frame
     if(t<100)for(const [s,g] of goals.entries())
       assert.ok(Math.abs(g.chest.x-481.5-(s?1:-1)*359*.2)<1e-6);
     if(t>=260)assert.ok(goals.every(g=>!g.chest));
+  }
+});
+
+test('a hand lowered from the face to the waist stays within reach and moves continuously',()=>{
+  for(const s of [0,1]){
+    const m=mapping(),free=mapModule.create(rest),[ax,ay]=shoulders[s];
+    let prior,t=0;
+    // Wrist path from beside the face (v -.85) to the waist (v 1.05), in
+    // shoulder widths. Hands stay open and edge-on, free of chest contact.
+    for(let v=-.85;v<=1.0501;v+=.02,t+=20){
+      const {face,h,aspect}=scene(s,{u:s?-.35:.35,v,curl:.8,aspect:4/3,head:0});
+      m.observe(face,t,aspect);free.observe(face,t,aspect);
+      const g=m.update([h],t,aspect,1)[s],f=free.update([h],t,aspect,1)[s];
+      assert.equal(g.chest,undefined);
+      if(prior)assert.ok(Math.hypot(g.x-prior.x,g.y-prior.y)<14,`jump at v ${v.toFixed(2)}`);
+      prior=g;
+      if(v>1.04){
+        // A person's waist is about 1.05 shoulder widths below the shoulders,
+        // within the model's 634-unit arm; face widths put it past reach.
+        assert.ok(Math.hypot(g.x-ax,g.y-ay)<600);
+        assert.ok(Math.hypot(f.x-ax,f.y-ay)>700);
+      }
+    }
   }
 });

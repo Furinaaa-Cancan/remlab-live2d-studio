@@ -439,6 +439,12 @@ const HandMapping=(()=>{
     return sum?{x:dx*weight/sum,y:dy*weight/sum,primary}:{x:0,y:0,primary:null};
   }
 
+  // Palm length or knuckle width, whichever is larger, in image widths.
+  function handSize(p,aspect){
+    const d=(a,b)=>Math.hypot(p[a].x-p[b].x,(p[a].y-p[b].y)/aspect);
+    return Math.max(d(0,9),d(5,17));
+  }
+
   // Halfway from the wrist to the centre of the four knuckles. Use the
   // same material point on the measured hand and on its shorter glove.
   function palmCentre(points,key){
@@ -446,7 +452,7 @@ const HandMapping=(()=>{
   }
 
   function create(bind,shoulders,pairPalms){
-    let face=null,torso=null;
+    let face=null,torso=null,bodyFrame=null,clasp=null;
     const alignment=[null,null];
     const solve=bind.map(r=>skeleton(r));
     function observe(points,t,aspect){
@@ -477,6 +483,33 @@ const HandMapping=(()=>{
         for(const key of ['x','y','dx','dy'])next[key]=torso[key]+k*(next[key]-torso[key]);
       }
       torso=next;
+      // Remember the shoulders relative to the face, in face widths. The
+      // body model does not run every frame; the face does.
+      const f=face.width;
+      bodyFrame={x:(next.x-face.x)/f,y:(next.y-face.y)/(f*aspect),dx:next.dx/f,dy:next.dy/f,
+        weight,t:stamp,aspect};
+    }
+
+    // Below the neck, place the wrist in the user's own shoulder frame and
+    // carry it to the model's shoulders. Face widths do not transfer: the
+    // model's shoulders sit 1.1 face widths below her face and 1.47 apart,
+    // a person's about 1.7 below and 2.5 apart, so face-scaled hands at the
+    // waist land past her hips, beyond her reach. Near the face keep the
+    // face mapping, which face contact and hair layering rely on. Like
+    // chest contact, this ignores the range slider: a hand on the waist
+    // stays on her waist.
+    function bodyMap(p,t,aspect){
+      if(!shoulders||!bodyFrame||bodyFrame.aspect!==aspect||t<bodyFrame.t)return null;
+      const age=ease((4000-(t-bodyFrame.t))/1500)*bodyFrame.weight;
+      if(!(age>0))return null;
+      const f=face.width,dx=bodyFrame.dx*f,dy=bodyFrame.dy*f,span2=dx*dx+dy*dy;
+      const px=p.x-face.x-bodyFrame.x*f,py=(p.y-face.y)/aspect-bodyFrame.y*f;
+      const u=-(px*dx+py*dy)/span2,v=(py*dx-px*dy)/span2;
+      const w=age*ease((v+.35)/.45);
+      if(!(w>0))return null;
+      const [[rx,ry],[lx,ly]]=shoulders;
+      const x=(rx+lx)/2+u*(rx-lx)-v*(ry-ly),y=(ry+ly)/2+u*(ry-ly)+v*(rx-lx);
+      return {x,y,w};
     }
 
     // Within the upper torso, map the palm in shoulder widths. A hand
@@ -728,6 +761,33 @@ const HandMapping=(()=>{
       return true;
     }
 
+    // Pressed palms hide each other and the hand detector loses both. The
+    // body model still sees the wrists. Keep the last pressed pose, moved
+    // with the midpoint of the two body wrists, while they stay together.
+    function pressPalms(goals,wrists,t,aspect){
+      const fresh=wrists&&t-wrists.t<250&&
+        [wrists.right,wrists.left].every(w=>Number.isFinite(w?.x)&&Number.isFinite(w?.y)&&(w.visibility??1)>=.3);
+      const mid=fresh?{x:(wrists.right.x+wrists.left.x)/2,y:(wrists.right.y+wrists.left.y)/2}:null;
+      const apart=fresh?Math.hypot(wrists.right.x-wrists.left.x,(wrists.right.y-wrists.left.y)/aspect)/face.width:null;
+      if(goals[0]?.palmContact?.weight>.3&&goals[1]?.palmContact){
+        clasp={targets:goals.map(g=>structuredClone(g)),mid,apart,t};
+        return;
+      }
+      if(!clasp)return;
+      if(goals[0]||goals[1]){clasp=null;return}
+      if(!fresh){if(t-clasp.t>400)clasp=null;return}
+      if(!clasp.mid){clasp.mid=mid;clasp.apart=apart}
+      // Separate wrists end the pressed pose; normal tracking takes over.
+      if(apart>Math.max(1.1,clasp.apart+.5)){clasp=null;return}
+      const scale=244/face.width;
+      const dx=(clasp.mid.x-mid.x)*scale,dy=(mid.y-clasp.mid.y)*scale/aspect;
+      for(let s=0;s<2;s++){
+        const g=goals[s]=structuredClone(clasp.targets[s]);
+        g.x+=dx;g.y+=dy;g.pressed=true;
+      }
+      clasp.t=t;
+    }
+
     function update(hands,t,aspect,gain,surface,pose,bodyRoll=0,faceCenter){
       const goals=[null,null];
       if(!face||t-face.t>650){rear.fill(null);return goals}
@@ -751,7 +811,9 @@ const HandMapping=(()=>{
       if(shoulders)observeTorso(hands,t,aspect);
       const project=t-face.t<200&&hands.length?faceMap(face,surface,aspect):null;
       for(const h of hands){
-        if(h.held||h.small)continue;
+        // Hand size relative to the face, not in camera pixels: a hand at
+        // the waist is foreshortened but still the user's own hand.
+        if(h.held||handSize(h.points,aspect)<.25*face.width)continue;
         // There is exactly one authority for handedness: HandTracking.
         // A right wrist on the left half of the stage is still a right wrist.
         const s=h.side==='Right'?0:h.side==='Left'?1:-1;
@@ -771,6 +833,8 @@ const HandMapping=(()=>{
         if(hidden){
           alignment[s]=null;goal.contact=null;continue;
         }
+        const body=bodyMap(p,t,aspect);
+        if(body){goal.x+=body.w*(body.x-goal.x);goal.y+=body.w*(body.y-goal.y)}
         const offset=alignTips(h,goal,project),last=alignment[s];
         if(offset.primary){
           // A finger can pass in front of the face without touching it.
@@ -819,6 +883,7 @@ const HandMapping=(()=>{
         hands=hands.map(h=>({...h,points:h.points.map(point),body:h.body?.map(point)}));
       }
       pairPalms?.(hands,goals,t,aspect);
+      pressPalms(goals,pose?.wrists,t,aspect);
       if(!goals.some(g=>g?.behindHead))pairElbows(goals,t,aspect,!!(bodyRoll||faceCenter));
       else pairedPose=null;
       return goals;

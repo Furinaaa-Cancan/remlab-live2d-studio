@@ -62,7 +62,6 @@ const PalmContact=(()=>{
   function measure(h,g,s,aspect){
     if(!h||!g||!h.points||!g.joints)return fail('没识别到');
     if(h.held)return fail('这一帧没识别到');
-    if(h.small)return fail('手太小或太远');
     if(h.inferred||g.inferred)return fail('位置是推测的');
     if(g.behindHead)return fail('在头后面');
     if(g.contact?.weight>.45)return fail('正在碰脸');
