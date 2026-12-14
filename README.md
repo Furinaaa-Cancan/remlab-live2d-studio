@@ -12,7 +12,7 @@
   <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
 </p>
 
-<p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#实时识别算法">识别</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
+<p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#实时识别算法">识别</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a> &nbsp;·&nbsp; <a href="#关于-rem-lab">REM Lab</a></p>
 
 **拖脸转头，拖白手套摆姿势。** 打开「松手保留位置」，就能先后摆好两只手。手机竖屏时，控制面板在人物下方。[查看操作指南](00_Start/Controls.md) · [看面板录屏](04_Media/Studio.mp4)
 
@@ -281,6 +281,15 @@ PY
 </details>
 
 [完整验证命令、在线版构建与录屏](00_Start/Build.md)　·　[操作说明](00_Start/Controls.md)　·　[宣传片素材](07_Promo/README.md)
+
+## 关于 REM Lab
+
+REM Lab 是一个独立研究实验室，聚焦 Live2D 角色建模与动态表达、AI 语音合成、AI 翻唱及 3D 角色建模四个方向，开展素材构建、实验验证与作品制作。本仓库属于 Live2D 角色建模与动态表达方向。
+
+目前，REM Lab 的研究协作者（Collaborators）来自国内外多所高校，另有一名在多伦多工作的工程师，共同推进课题探索与工程实践。
+
+- **国内**：清华大学、北京大学、中国科学院大学、上海交通大学、浙江大学、南京大学、北京航空航天大学、香港科技大学、武汉大学、天津大学、西安交通大学、华东师范大学等
+- **海外**：英国帝国理工学院、英国剑桥大学、瑞士苏黎世联邦理工大学、英国伦敦大学学院、新加坡南洋理工大学、澳大利亚墨尔本大学、德国慕尼黑工业大学、澳大利亚国立大学、加拿大多伦多大学、英国格拉斯哥大学、美国波士顿大学等
 
 ## 使用许可
 

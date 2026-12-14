@@ -12,7 +12,7 @@
   <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
 </p>
 
-<p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#real-time-tracking">Tracking</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
+<p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#real-time-tracking">Tracking</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a> &nbsp;·&nbsp; <a href="#about-rem-lab">REM Lab</a></p>
 
 **Drag the face to turn the head, or a glove to pose an arm.** Enable 松手保留位置 (hold pose) to position both hands. On phones in portrait mode, the controls sit below the character. [Controls](00_Start/Controls.md) · [Panel video](04_Media/Studio.mp4)
 
@@ -281,6 +281,15 @@ After editing a PSD in [05_Artwork](05_Artwork/), update the parts and coordinat
 </details>
 
 [Tests, web build and recording](00_Start/Build.md)　·　[Controls](00_Start/Controls.md)　·　[Feature tour assets](07_Promo/README.md)
+
+## About REM Lab
+
+REM Lab is an independent research lab working in four areas: Live2D character modelling and motion, AI speech synthesis, AI song covers, and 3D character modelling. Its work covers asset construction, experimental validation and finished pieces. This repository belongs to the Live2D character modelling and motion area.
+
+REM Lab's research collaborators currently come from universities in China and abroad, together with an engineer based in Toronto, and work jointly on research questions and engineering practice.
+
+- **China:** Tsinghua University, Peking University, University of Chinese Academy of Sciences, Shanghai Jiao Tong University, Zhejiang University, Nanjing University, Beihang University, The Hong Kong University of Science and Technology, Wuhan University, Tianjin University, Xi'an Jiaotong University, East China Normal University and others
+- **Overseas:** Imperial College London, University of Cambridge, ETH Zurich, University College London, Nanyang Technological University, University of Melbourne, Technical University of Munich, Australian National University, University of Toronto, University of Glasgow, Boston University and others
 
 ## License
 
