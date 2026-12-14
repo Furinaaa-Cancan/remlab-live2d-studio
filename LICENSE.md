@@ -22,4 +22,4 @@ The original code in `02_Source/`, `01_Player/templates/`, `01_Player/player.cjs
 
 The code license excludes character designs, illustrations, PSDs, layers, model and motion data, recordings, music, screenshots, videos and written content. It does not license the bundled HTML players, releases, packages or hosted demo as a whole. Their respective rights holders retain their rights. Public access grants no permission to redistribute, resell or commercially use these assets or bundles. Third-party dependencies retain their own licenses.
 
-Required Notice: Copyright 2026 Furinaaa-Cancan (https://github.com/Furinaaa-Cancan/sandrone-live2d)
+Required Notice: Copyright 2026 Furinaaa-Cancan (https://github.com/Furinaaa-Cancan/remlab-live2d-studio)

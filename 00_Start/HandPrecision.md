@@ -1,6 +1,6 @@
 # 手部实验 · 拖动与指缝
 
-[打开播放器源码包](../01_Player/) · [复测脚本](../02_Source/verify_hands.py) · [对照版本 688d31c](https://github.com/Furinaaa-Cancan/sandrone-live2d/commit/688d31c6ff09a449d6de9785665b1034966b6931)
+[打开播放器源码包](../01_Player/) · [复测脚本](../02_Source/verify_hands.py) · [对照版本 688d31c](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/commit/688d31c6ff09a449d6de9785665b1034966b6931)
 
 ## 抓住同一根手指，手肘会弯向哪边？
 

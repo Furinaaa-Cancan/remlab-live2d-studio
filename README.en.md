@@ -4,12 +4,12 @@
 
 <p align="center"><strong>103</strong> parts + 1 background · <strong>9</strong> poses · <strong>13</strong> controls</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>Live tracking ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/layers/">Explore layers ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/raw/refs/heads/main/01_Player/Live.html">Download the offline tracker</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><strong>Live tracking ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/">Explore layers ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/raw/refs/heads/main/01_Player/Live.html">Download the offline tracker</a></p>
 
 **Live tracking**　Choose 开启摄像头, face forward and keep both shoulders in view for about 1.5 seconds. The preview shows outlines and joints. Tracking runs locally in your browser. Camera frames stay on your device and the microphone starts off. [Hands and body](00_Start/HandTracking.md) · [Face calibration](00_Start/Tracking.md)
 
 <p align="center">
-  <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><img src="00_Start/Studio.jpg" width="100%" alt="Sandrone Portal with a draggable portrait and controls for wind, head, face, poses and expressions"></a>
 </p>
 
 <p align="center"><a href="#head-turns-across-nine-poses">Head</a> &nbsp;·&nbsp; <a href="#placing-both-hands">Hands</a> &nbsp;·&nbsp; <a href="#wind-at-matching-frames">Wind</a> &nbsp;·&nbsp; <a href="#real-time-tracking">Tracking</a> &nbsp;·&nbsp; <a href="#making-the-portrait">Methods</a> &nbsp;·&nbsp; <a href="#rebuild-and-verify">Build</a></p>
@@ -26,7 +26,7 @@ This interactive portrait runs in a browser using WebGL 2. No Cubism installatio
 
 ### All 103 character parts
 
-[Open the layer viewer ↗](https://furinaaa-cancan.github.io/sandrone-live2d/layers/)　Try 闭眼 (close eyes), 张口 (open mouth) or 查看后发 (back hair). Search for 刘海 (fringe) and select 单看 to isolate a strand.
+[Open the layer viewer ↗](https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/)　Try 闭眼 (close eyes), 张口 (open mouth) or 查看后发 (back hair). Search for 刘海 (fringe) and select 单看 to isolate a strand.
 
 | Parts | IDs | Total | Initially visible |
 | --- | :---: | ---: | ---: |
@@ -188,7 +188,7 @@ The browser receives the runtime layers, geometry, and voice clips. Visitors can
 
 ## Rebuild and verify
 
-**Offline use**　[Download the HTML file](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html) (about 17 MB) and open it in a browser with WebGL 2. It includes the model and audio. [Release notes and checksums](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) · [Private npm package](01_Player/README.md)
+**Offline use**　[Download the HTML file](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html) (about 17 MB) and open it in a browser with WebGL 2. It includes the model and audio. [Release notes and checksums](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [Private npm package](01_Player/README.md)
 
 **Build from source**　Use Python 3.13 and FFmpeg. Run these commands from the repository root on macOS or Linux.
 

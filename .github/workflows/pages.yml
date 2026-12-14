@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.repository == 'Furinaaa-Cancan/sandrone-live2d' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

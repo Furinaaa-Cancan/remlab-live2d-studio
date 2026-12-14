@@ -166,7 +166,7 @@ main[data-loading] .loading-info{display:block;padding:16px var(--gutter,22px);t
     at = head.index("</button>", voice) + len("</button>")
     terms = (
         '<a class="usage-link" target="_blank" rel="noopener noreferrer" '
-        'href="https://github.com/Furinaaa-Cancan/sandrone-live2d/blob/main/LICENSE.md" '
+        'href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/blob/main/LICENSE.md" '
         'aria-label="查看 GitHub 源码和非商业使用许可">仅限非商用 ↗</a>'
     )
     head = head[:at] + terms + head[at:]

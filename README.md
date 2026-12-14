@@ -4,12 +4,12 @@
 
 <p align="center"><strong>103</strong> 个部件 + 1 层背景 · <strong>9</strong> 个朝向 · <strong>13</strong> 项参数</p>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><strong>实时捕捉 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/sandrone-live2d/layers/">分层浏览 ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/raw/refs/heads/main/01_Player/Live.html">下载实时版 HTML</a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><strong>实时捕捉 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/">分层浏览 ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/raw/refs/heads/main/01_Player/Live.html">下载实时版 HTML</a></p>
 
 **实时捕捉**　点「开启摄像头」，面对镜头，让双肩入镜约 1.5 秒。左侧只显示骨架和轮廓。识别在浏览器内完成，摄像头画面不会上传，麦克风默认关闭。[手部与身体跟随](00_Start/HandTracking.md) · [五官定位与校准](00_Start/Tracking.md)
 
 <p align="center">
-  <a href="https://furinaaa-cancan.github.io/sandrone-live2d/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><img src="00_Start/Studio.jpg" width="100%" alt="桑多涅 Portal 实际界面，左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a>
 </p>
 
 <p align="center"><a href="#四角合成与九向转头">九向转头</a> &nbsp;·&nbsp; <a href="#鼠标拖动双手">拖手</a> &nbsp;·&nbsp; <a href="#同一动作下的风力对照">风力</a> &nbsp;·&nbsp; <a href="#实时识别算法">识别</a> &nbsp;·&nbsp; <a href="#制作全流程">制作</a> &nbsp;·&nbsp; <a href="#从源码重建与验证">复现</a></p>
@@ -26,7 +26,7 @@
 
 ### 103 个角色部件
 
-[打开分层浏览器 ↗](https://furinaaa-cancan.github.io/sandrone-live2d/layers/)　试试「闭眼」「张口」和「查看后发」。搜索「刘海」后点「单看」，可以单独检查一束头发。
+[打开分层浏览器 ↗](https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/)　试试「闭眼」「张口」和「查看后发」。搜索「刘海」后点「单看」，可以单独检查一束头发。
 
 | 部件 | 编号 | 总数 | 默认显示 |
 | --- | :---: | ---: | ---: |
@@ -188,7 +188,7 @@
 
 ## 从源码重建与验证
 
-**离线使用**　[下载单文件 HTML](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html)（约 17 MB），用支持 WebGL 2 的浏览器打开。模型和声音已内嵌。[v1.0.0 发布说明与校验文件](https://github.com/Furinaaa-Cancan/sandrone-live2d/releases/tag/v1.0.0) · [私有 npm 包说明](01_Player/README.md)
+**离线使用**　[下载单文件 HTML](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html)（约 17 MB），用支持 WebGL 2 的浏览器打开。模型和声音已内嵌。[v1.0.0 发布说明与校验文件](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [私有 npm 包说明](01_Player/README.md)
 
 **从源码构建**　在仓库根目录使用 Python 3.13 和 FFmpeg。以下命令适用于 macOS 和 Linux。
 

@@ -71,7 +71,7 @@ def vision_section(write):
 {notes}
   </ol>
   <p class="vision-foot">在 M4 Pro 上用 720p、30 fps 的模拟输入测得面捕和手捕约 30 次/秒、姿态约 29 次/秒、绘制约 60 帧/秒。单目摄像头只能估计深度和接触，手悬在脸前也可能被当成贴脸。
-  <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d#实时识别算法" target="_blank" rel="noopener">GitHub 上的完整说明 ↗</a>　<a href="#">回到角色 ↑</a></p>
+  <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio#实时识别算法" target="_blank" rel="noopener">GitHub 上的完整说明 ↗</a>　<a href="#">回到角色 ↑</a></p>
  </div>
 </section>"""
 
@@ -275,8 +275,8 @@ def publish(dest):
     links = """<nav class="live-links" aria-label="项目链接">
       <a href="#vision">识别算法 ↓</a>
       <a href="./layers/" target="_blank" rel="noopener">分层浏览 ↗</a>
-      <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d" target="_blank" rel="noopener">GitHub ↗</a>
-      <a href="https://github.com/Furinaaa-Cancan/sandrone-live2d/blob/main/LICENSE.md"
+      <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio" target="_blank" rel="noopener">GitHub ↗</a>
+      <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/blob/main/LICENSE.md"
          target="_blank" rel="noopener">仅限非商用 ↗</a></nav>"""
     css = """<link rel="icon" href="data:,"><style>
 .live-links{display:flex;align-items:center;gap:14px;padding:14px var(--gutter);flex-wrap:wrap}

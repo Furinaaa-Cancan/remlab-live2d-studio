@@ -5,7 +5,7 @@
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Furinaaa-Cancan/sandrone-live2d.git",
+    "url": "git+https://github.com/Furinaaa-Cancan/remlab-live2d-studio.git",
     "directory": "01_Player"
   },
   "publishConfig": {

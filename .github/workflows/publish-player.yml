@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'Furinaaa-Cancan/sandrone-live2d' && github.event.repository.private && github.ref_type == 'tag'
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio' && github.event.repository.private && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:

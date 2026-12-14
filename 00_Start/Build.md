@@ -124,7 +124,7 @@ cd ../..
 
 ## 实时捕捉网页版 · Live capture on GitHub Pages
 
-[在线体验](https://furinaaa-cancan.github.io/sandrone-live2d/) · [分层浏览](https://furinaaa-cancan.github.io/sandrone-live2d/layers/) · [公开版单文件](../01_Player/Live.html) · [发布记录](https://github.com/Furinaaa-Cancan/sandrone-live2d/actions/workflows/pages.yml)
+[在线体验](https://furinaaa-cancan.github.io/remlab-live2d-studio/) · [分层浏览](https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/) · [公开版单文件](../01_Player/Live.html) · [发布记录](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/actions/workflows/pages.yml)
 
 从仓库根目录重建。首次导出需要安装上文的测试依赖及 Chromium。前两条命令生成本地联动版和正面自然表情的公开版，并用同一站姿绘制首屏预览。只预览已提交的版本时，安装 NumPy、Pillow 后从第三条开始即可。
 
