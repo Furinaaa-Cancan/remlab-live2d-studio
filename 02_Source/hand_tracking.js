@@ -120,7 +120,7 @@ const HandTracking=(()=>{
   // Both a single detector and the exposure pass can return two skeletons
   // of the same hand, sometimes even with opposite labels. Compare the
   // measured geometry before assigning the two sides of a performer.
-  function duplicate(a,b,w,h,paired){
+  function duplicate(a,b,w,h,paired,slotOf){
     if(a.arm*b.arm<-.25)return false;
     const scale=Math.max(a.size,b.size);
     const wrist=px(a.points[0],b.points[0],w,h)/scale;
@@ -128,6 +128,16 @@ const HandTracking=(()=>{
     if(center>.85||wrist>1.1)return false;
     const mean=ids=>ids.reduce((sum,j)=>sum+px(a.points[j],b.points[j],w,h),0)/(ids.length*scale);
     const palm=mean(roots),tips=mean([4,8,12,16,20]);
+    // Palms pressed together look like one hand fitted twice: corresponding
+    // joints are only a palm's thickness apart. Keep both when Pose puts
+    // both wrists at the pair, or when the two fits continue the two
+    // established tracks one to one. A copy that coincides joint for
+    // joint is still one hand.
+    if(!(palm<.12&&tips<.15&&a.handVote*b.handVote>=0)){
+      if(bothWrists(a,b,w,h,scale))return false;
+      const p=slotOf?.get(a),q=slotOf?.get(b);
+      if(p&&q&&Math.max(Math.min(p[0],q[1]),Math.min(p[1],q[0]))>=.35)return false;
+    }
     if(wrist<.4&&palm<.48&&tips<.65)return true;
     // During an actual crossing, Pose may report only one wrist. Keep two
     // established tracks when the observed fingers still distinguish them.
@@ -137,9 +147,18 @@ const HandTracking=(()=>{
     return (palm<.52&&tips<.7)||(tips<.42&&palm<.9);
   }
 
+  function bothWrists(a,b,w,h,scale){
+    const body=a.body??b.body,age=a.bodyAge??b.bodyAge??0;
+    if(!body||body.length!==6||age>=95)return false;
+    return [body[4],body[5]].every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&
+      (p.visibility??0)>=.5&&Math.min(px(p,a.points[0],w,h),px(p,b.points[0],w,h))<1.1*scale);
+  }
+
   function unique(candidates,w,h,slots,t){
     const found=[];
     const paired=slots.every(a=>a&&t-a.t<=110);
+    // How well each fit continues each of the two established tracks.
+    const slotOf=new Map();
     // When two fits agree on the fingertips but one wrist has slid into
     // the palm, keep the one moving coherently with the rest of the hand.
     // Handedness confidence measures the label, not landmark accuracy.
@@ -161,7 +180,8 @@ const HandTracking=(()=>{
     for(const raw of candidates){
       const d=measure(raw,w,h);
       if(!d)continue;
-      const i=found.findIndex(a=>duplicate(a,d,w,h,paired));
+      if(paired)slotOf.set(d,slots.map(a=>affinity(d,a,t,w,h)));
+      const i=found.findIndex(a=>duplicate(a,d,w,h,paired,slotOf));
       if(i>=0){
         const prev=found[i];
         if(px(prev.points[0],d.points[0],w,h)>.08*Math.max(prev.size,d.size)&&

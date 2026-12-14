@@ -360,3 +360,34 @@ test('severe flat-hand foreshortening does not replace the true wrist by a half-
     }
   }
 });
+test('palms pressed together stay two hands; one hand fitted twice stays one',()=>{
+  // Prayer seen from the front: each hand turned 75 degrees towards the
+  // other, corresponding joints a palm's thickness (2 cm) apart.
+  function pressed(gap){
+    const a=75*Math.PI/180;
+    return ['Right','Left'].map((label,i)=>{
+      const d=sample(label,.5),s=i?-1:1;
+      for(const p of d.world)[p.x,p.z]=[Math.cos(a)*p.x+s*Math.sin(a)*p.z,-s*Math.sin(a)*p.x+Math.cos(a)*p.z];
+      d.points=d.world.map(p=>({x:.5+p.x-s*gap/2,y:.64+p.y*W/H,z:p.z}));
+      return d;
+    });
+  }
+  const joint=(x,y)=>({x,y,visibility:.99});
+  const together=[joint(.62,.3),joint(.38,.3),joint(.6,.55),joint(.4,.55),joint(.505,.66),joint(.495,.66)];
+  const apart=[joint(.62,.3),joint(.38,.3),joint(.66,.55),joint(.34,.55),joint(.7,.75),joint(.49,.66)];
+  const [r,l]=pressed(.02);
+  assert.ok(HandTracking.measure(r,W,H).size>0);
+  const both=tick(HandTracking.create(),[{...r,body:together},{...l,body:together}],0).hands;
+  assert.deepEqual(both.map(h=>h.side).sort(),['Left','Right']);
+  // Pose shows the other arm hanging away: a mirrored second fit of one hand.
+  assert.equal(tick(HandTracking.create(),[{...r,body:apart},{...l,body:apart}],0).hands.length,1);
+  // Without Pose, two tracks that came together stay separate.
+  const tr=HandTracking.create();
+  for(let n=0;n<=12;n++){
+    const g=.02+Math.max(0,.2-n*.025),[a,b]=pressed(g);
+    assert.equal(tick(tr,[a,b],n*33).hands.length,2,`frame ${n}`);
+  }
+  // A copy that coincides joint for joint is still one hand.
+  const copy=structuredClone(r);for(const p of copy.points)p.x+=.002;
+  assert.equal(tick(HandTracking.create(),[{...r,body:together},{...copy,extra:true,body:together}],0).hands.length,1);
+});
