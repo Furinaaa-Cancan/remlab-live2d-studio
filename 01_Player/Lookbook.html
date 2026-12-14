@@ -1830,6 +1830,90 @@ const HandDrag=(()=>{
     return {angle:atan2(dot(perp,v),dot(perp,u)),weight};
   }
 
+  // Hand detections reach the stage at the camera's pace at best (30 Hz,
+  // with dropped frames and 20-55 ms of varying detection time), while the
+  // stage draws at 60 Hz. Drawn as they arrive, the fingers move in steps.
+  // Play the measured shapes back on the camera clock instead, a little
+  // behind the newest one, interpolating between neighbouring samples.
+  // Each sample is a palm orientation, each joint's rotation from its
+  // parent bone, and the bone lengths: interpolation keeps bone lengths,
+  // and a fast fist turns the knuckles the right way round. Every measured
+  // shape is shown as measured, so a quick fist still closes completely.
+  // delay: ms behind the newest sample's capture time plus its detection
+  // time. Raising it trades latency for fewer stalls on dropped frames.
+  const PLAY={delay:33,lag:.15,adjust:50,soft:8};
+  const PARENT=[-1,0,1,2,3,0,5,6,7,0,9,10,11,0,13,14,15,0,17,18,19];
+  const UP=[0,1,0];
+  function qrot([x,y,z,w],v){
+    const tx=2*(y*v[2]-z*v[1]),ty=2*(z*v[0]-x*v[2]),tz=2*(x*v[1]-y*v[0]);
+    return [v[0]+w*tx+y*tz-z*ty,v[1]+w*ty+z*tx-x*tz,v[2]+w*tz+x*ty-y*tx];
+  }
+  const qdot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+  // Along the shorter arc.
+  function slerp(a,b,u){
+    let d=qdot(a,b),s=1;
+    if(d<0){d=-d;s=-1}
+    let p=1-u,r=u;
+    if(d<.9999){
+      const o=Math.acos(d),k=1/Math.sin(o);
+      p=Math.sin(p*o)*k;r=Math.sin(r*o)*k;
+    }
+    const q=[p*a[0]+s*r*b[0],p*a[1]+s*r*b[1],p*a[2]+s*r*b[2],p*a[3]+s*r*b[3]];
+    const k=1/Math.hypot(...q);
+    return q.map(x=>x*k);
+  }
+  // Rotation matrix with columns x, y, z to a quaternion.
+  function frameQuat(x,y,z){
+    const t=x[0]+y[1]+z[2];
+    let q;
+    if(t>0){const k=.5/Math.sqrt(t+1);q=[(y[2]-z[1])*k,(z[0]-x[2])*k,(x[1]-y[0])*k,.25/k]}
+    else if(x[0]>y[1]&&x[0]>z[2]){const k=2*Math.sqrt(1+x[0]-y[1]-z[2]);q=[.25*k,(y[0]+x[1])/k,(z[0]+x[2])/k,(y[2]-z[1])/k]}
+    else if(y[1]>z[2]){const k=2*Math.sqrt(1+y[1]-x[0]-z[2]);q=[(y[0]+x[1])/k,.25*k,(z[1]+y[2])/k,(z[0]-x[2])/k]}
+    else{const k=2*Math.sqrt(1+z[2]-x[0]-y[1]);q=[(z[0]+x[2])/k,(z[1]+y[2])/k,.25*k,(x[1]-y[0])/k]}
+    const k=1/Math.hypot(...q);
+    return q.map(v=>v*k);
+  }
+  function encode(q){
+    const v=(i,j)=>[q[i][0]-q[j][0],q[i][1]-q[j][1],q[i][2]-q[j][2]];
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+    const unit=a=>{const m=Math.hypot(...a);return m>1e-9?a.map(x=>x/m):null};
+    const y=unit(v(9,0)),z=y&&unit(cross(v(5,17),y));
+    if(!z)return null;
+    const x=cross(y,z),dirs=[UP],len=[0],rel=[[0,0,0,1]];
+    for(let c=1;c<21;c++){
+      const b=v(c,PARENT[c]),m=Math.hypot(...b);
+      if(!(m>1e-9))return null;
+      const d=[(x[0]*b[0]+x[1]*b[1]+x[2]*b[2])/m,(y[0]*b[0]+y[1]*b[1]+y[2]*b[2])/m,
+               (z[0]*b[0]+z[1]*b[1]+z[2]*b[2])/m];
+      const p=dirs[PARENT[c]],w=1+p[0]*d[0]+p[1]*d[1]+p[2]*d[2];
+      if(w<1e-6)return null;
+      const r=[p[1]*d[2]-p[2]*d[1],p[2]*d[0]-p[0]*d[2],p[0]*d[1]-p[1]*d[0],w];
+      const k=1/Math.hypot(...r);
+      dirs.push(d);len.push(m);rel.push(r.map(e=>e*k));
+    }
+    return {origin:q[0],palm:frameQuat(x,y,z),len,rel};
+  }
+  function decode({origin,palm,len,rel}){
+    const out=[origin],dirs=[UP];
+    for(let c=1;c<21;c++){
+      const d=qrot(rel[c],dirs[PARENT[c]]),k=1/Math.hypot(...d);
+      dirs.push([d[0]*k,d[1]*k,d[2]*k]);
+      const w=qrot(palm,dirs[c]),p=out[PARENT[c]],m=len[c];
+      out.push([p[0]+m*w[0],p[1]+m*w[1],p[2]+m*w[2]]);
+    }
+    return out;
+  }
+  function blend(a,b,u){
+    return {origin:a.origin.map((x,i)=>x+u*(b.origin[i]-x)),palm:slerp(a.palm,b.palm,u),
+            len:a.len.map((x,i)=>x+u*(b.len[i]-x)),rel:a.rel.map((q,i)=>slerp(q,b.rel[i],u))};
+  }
+  // Two successive measurements of one hand. A larger turn is a correction
+  // (a reversed palm, another hand): show it at once, as measured.
+  function close(a,b){
+    if(qdot(a.palm,b.palm)**2<.41)return false; // 100 degrees
+    for(let c=1;c<21;c++)if(qdot(a.rel[c],b.rel[c])**2<.25)return false; // 120
+    return true;
+  }
   function create({canvas,model,hit,liveHit}){
     // The painted cuff matches the glove's own rest roll on its rest forearm.
     const restRoll=(model.gloveRig||[]).map((rig,s)=>{
@@ -1845,9 +1929,44 @@ const HandDrag=(()=>{
     function joints(s){
       const h=slots[s];
       if(!h?.live)return null;
-      if(h.camera&&!h.released)return h.live.joints;
+      if(h.camera&&!h.released)return h.play?.out??h.live.joints;
       const a=h.palm+h.turn-h.live.direction,c=cos(a),b=sin(a);
       return h.live.joints.map(([x,y,z])=>[c*x-b*y,b*x+c*y,z]);
+    }
+    // Keep the shapes of one camera hand. Start again from a single shape
+    // (drawn as measured, as before) on another track, a pressed pose,
+    // a gap or a correction.
+    function sample(h,goal,now){
+      const t=Number.isFinite(goal.t)?goal.t:now,code=encode(goal.joints);
+      const next={t,code,joints:goal.joints,id:goal.trackId,pressed:!!goal.pressed};
+      const P=h.play,last=P?.list.at(-1);
+      if(!last?.code||!code||last.id!==next.id||last.pressed!==next.pressed||
+         !(t>last.t)||t-last.t>150||!close(last.code,code)){
+        h.play={list:[next],v:t-PLAY.delay,lat:now-t,now,out:goal.joints};
+        return;
+      }
+      // The detection time varies from frame to frame: follow its mean.
+      P.lat+=PLAY.lag*(now-t-P.lat);
+      P.list.push(next);
+    }
+    // Advance playback to render time now at the camera's pace, easing
+    // towards a fixed delay behind capture. Never pass the newest sample:
+    // wait there for the next one, slowing down as it gets close.
+    function play(h,now){
+      const P=h.play;
+      if(!P)return;
+      const list=P.list,last=list.at(-1),dt=Math.max(0,now-P.now);
+      P.now=now;
+      const target=now-P.lat-PLAY.delay,room=Math.max(0,last.t-P.v);
+      const step=dt*clamp(1+(target-P.v)/PLAY.adjust,.5,2);
+      P.v+=Math.min(step,room*(1-Math.exp(-dt/PLAY.soft)));
+      if(last.t-P.v<.5)P.v=last.t;
+      while(list.length>2&&list[1].t<=P.v)list.shift();
+      // The measured shape at v, exactly as measured at a sample.
+      let j=0;
+      while(j<list.length&&list[j].t<P.v)j++;
+      const a=list[Math.max(0,j-1)],b=list[Math.min(j,list.length-1)];
+      P.out=a===b||b.t===P.v?b.joints:decode(blend(a.code,b.code,(P.v-a.t)/(b.t-a.t)));
     }
     function front(){
       if(latest<0)return -1;
@@ -1863,7 +1982,7 @@ const HandDrag=(()=>{
         if(!h)return pose;
         if(h.camera&&!h.released){
           if(now-h.seen>holdFor(h,s))release(h,now);
-          else follow(h,s,now);
+          else{follow(h,s,now);play(h,now)}
         }
         if(h.released){
           const t=clamp((now-h.time)/300,0,1);
@@ -1994,6 +2113,7 @@ const HandDrag=(()=>{
         h.pair=null;
         const keep=h.goal?.trackId===goal.trackId&&free(h.goal)&&free(goal);
         h.goal=goal;h.live=goal;h.seen=now;
+        sample(h,goal,now);
         h.keep=keep;
         motion(h,'wm',...reachable(h,goal.x,goal.y),Number.isFinite(goal.t)?goal.t:now,keep,3);
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
