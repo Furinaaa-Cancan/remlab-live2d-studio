@@ -97,7 +97,8 @@ window.LiveAssets={
   }
 };
 
-// Restore each original IEEE-754 bit pattern or signed 16-bit displacement.
+// Restore each mesh vertex from its 1/poseScale pixel grid, or each signed
+// 16-bit displacement.
 function restore(layer,key,binary){
   const pose=key==='poses',Type=pose?Uint32Array:Uint16Array;
   const [offset,count]=layer[key],w=layer.nx,n=w*layer.ny;
@@ -114,7 +115,10 @@ function restore(layer,key,binary){
     const j=(pose?layer.poseOrder[k]:k)*2*n;
     for(let i=0,q=k*2*n;i<n;i++){out[q++]=a[j+i];out[q++]=a[j+n+i]}
   }
-  layer[key]=pose?new Float32Array(out.buffer):new Int16Array(out.buffer);
+  if(!pose){layer[key]=new Int16Array(out.buffer);return}
+  const grid=new Int32Array(out.buffer),scale=layer.poseScale,v=new Float32Array(grid.length);
+  for(let i=0;i<grid.length;i++)v[i]=grid[i]/scale;
+  layer[key]=v;
 }
 async function decode(buffer){
   const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));

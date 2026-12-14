@@ -98,14 +98,37 @@ def validate(page):
         raise ValueError("Only the character's spoken lines are expected")
 
 
+# Mesh vertices are stored on a 1/256 pixel grid. The largest error is
+# 1/512 pixel, and equal vertices in different layers stay equal.
+POSE_SCALE = 256
+
+
+def scene_webp(layer):
+    """Lossy colour with lossless alpha for the layer textures.
+
+    The textures are half of the first download. Quality 95 keeps the colour
+    within a few levels and leaves every edge and every hole exactly as drawn.
+    """
+    from io import BytesIO
+    from PIL import Image
+
+    im = Image.open(BytesIO(b64decode(layer["image"].split(",")[1]))).convert("RGBA")
+    f = BytesIO()
+    im.save(f, "WEBP", quality=95, alpha_quality=100, method=6, exact=True)
+    back = Image.open(BytesIO(f.getvalue())).convert("RGBA")
+    if back.getchannel("A").tobytes() != im.getchannel("A").tobytes():
+        raise ValueError("Texture alpha must survive unchanged")
+    layer["image"] = "data:image/webp;base64," + b64encode(f.getvalue()).decode()
+
+
 def scene_bytes(model):
-    """Lossless 2D deltas on mesh bit patterns, including floating point data."""
+    """2D deltas on quantised mesh vertices and on signed displacements."""
     import numpy as np
     from site_build import pack_webp
 
     grids = bytearray()
     for layer in model["layers"]:
-        pack_webp(layer)
+        scene_webp(layer)
         for key, dtype in (("poses", "<u4"), ("field", "<u2")):
             if key not in layer:
                 continue
@@ -114,6 +137,11 @@ def scene_bytes(model):
             if key == "poses":
                 origin, order = np.unique(origin, axis=0, return_inverse=True)
                 layer["poseOrder"] = order.ravel().tolist()
+                vertices = origin.view("<f4").astype(np.float64)
+                if not np.isfinite(vertices).all():
+                    raise ValueError("Mesh vertices must be finite")
+                origin = np.round(vertices * POSE_SCALE).astype("<i4").view("<u4")
+                layer["poseScale"] = POSE_SCALE
             # Separate X and Y, then the byte planes, before compression.
             values = origin.transpose(0, 3, 1, 2).copy()
             values[:, :, 1:] -= values[:, :, :-1]
