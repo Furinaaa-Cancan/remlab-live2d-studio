@@ -60,7 +60,9 @@ test('anatomical identity at acquisition, single hand crossing and both hands cr
     const goals=m.update(i%2?row.reverse():row,i*30,aspect,1);
     assert.equal(goals[1].x>goals[0].x,i<5);
   }
-  assert.ok(m.update([hand(.2,'Left')],711,aspect,1).every(x=>!x));
+  // Without the face or Pose shoulders the last face is trusted for 3 s.
+  assert.ok(m.update([hand(.2,'Left')],2900,aspect,1)[1]);
+  assert.ok(m.update([hand(.2,'Left')],3010,aspect,1).every(x=>!x));
 });
 test('face scale, held frames and missing face',()=>{
   for(const [center,width] of [[.5,.1],[.4,.2],[.6,.17]]){

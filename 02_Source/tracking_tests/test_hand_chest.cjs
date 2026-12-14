@@ -201,3 +201,28 @@ test('frame edges: a wrist just below the frame is used, a hand out through the 
     assert.equal(n.update([],33,aspect,1,null,{bodyAge:0,body:low.h.body})[s],null);
   }
 });
+
+test('a lost face is carried by the shoulders: hands keep their place while the person moves',()=>{
+  const aspect=4/3;
+  for(const s of [0,1]){
+    const sign=s?-1:1,m=mapping(),ref=mapping();
+    let t=0,before;
+    // A hand on the belly, then the face drops out for 4 s while the whole
+    // person moves 8% of the image sideways; the face then returns there.
+    for(let i=0;i<=150;i++,t+=33){
+      const dx=i<30?0:Math.min(.08,(i-30)*.002);
+      const {face,h}=scene(s,{u:sign*.25,v:.75,curl:.8,aspect});
+      for(const p of [...face.filter(Boolean),...h.points,...h.body])p.x+=dx;
+      const pose={bodyAge:0,body:h.body};
+      const lost=i>=30&&i<150;
+      if(!lost)m.observe(face,t,aspect);
+      ref.observe(face,t,aspect);
+      const g=m.update([h],t,aspect,1,null,pose)[s],r=ref.update([h],t,aspect,1,null,pose)[s];
+      assert.ok(g,`${s} frame ${i}`);
+      if(i===29)before=g;
+      // Same place as with the face in view, and as before the move.
+      assert.ok(Math.hypot(g.x-r.x,g.y-r.y)<3,`${s} frame ${i} ${g.x-r.x} ${g.y-r.y}`);
+      if(i>=30)assert.ok(Math.hypot(g.x-before.x,g.y-before.y)<3,`${s} frame ${i}`);
+    }
+  }
+});

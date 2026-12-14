@@ -58,7 +58,7 @@ test('a deeper temple behind an eye does not steal the tip, stale faces release 
   const g=m.update([h],0,aspect,1,surfaceNow)[0];
   assert.ok(Math.hypot(g.contact.x-surfaceNow[263][0],g.contact.y-surfaceNow[263][1])<.1);
   assert.equal(m.update([h],240,aspect,1,surfaceNow)[0].contact,null);
-  assert.equal(m.update([h],670,aspect,1,surfaceNow)[0],null);
+  assert.equal(m.update([h],3010,aspect,1,surfaceNow)[0],null);
 });
 
 test('an extended hand far from the face keeps the free wrist target and all joints',()=>{

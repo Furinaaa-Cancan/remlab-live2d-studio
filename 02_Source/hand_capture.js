@@ -462,8 +462,11 @@ const HandMapping=(()=>{
       const width=Math.hypot(a.x-b.x,(a.y-b.y)/aspect,a.z-b.z);
       if(!Number.isFinite(width)||width<.04)return;
       const x=(a.x+b.x)/2,y=(a.y+b.y)/2;
-      if(!face||t-face.t>600)face={x,y,width,t};
-      const k=1-Math.exp(-(t-face.t)/85);
+      // After a dropout carried by the shoulders, settle on the observed
+      // face instead of jumping to it.
+      const last=face?Math.max(face.t,face.carried??-Infinity):-Infinity;
+      if(!face||t-last>600)face={x,y,width,t};
+      const k=1-Math.exp(-(t-Math.max(face.t,face.carried??-Infinity))/85);
       face.x+=(x-face.x)*k;face.y+=(y-face.y)*k;
       face.width+=(width-face.width)*k*.5;face.t=t;face.points=points;
     }
@@ -484,9 +487,17 @@ const HandMapping=(()=>{
         for(const key of ['x','y','dx','dy'])next[key]=torso[key]+k*(next[key]-torso[key]);
       }
       torso=next;
+      const f=face.width;
+      // The face can drop out (head thrown back, turned away, covered by a
+      // hand) while the body is in view. Carry the last face reference with
+      // the shoulders, so hands on the body stay put while the person moves.
+      if(t-face.t>120&&bodyFrame?.aspect===aspect&&stamp>bodyFrame.t){
+        face.x=next.x-bodyFrame.x*f;face.y=next.y-bodyFrame.y*f*aspect;
+        face.carried=t;bodyFrame.t=stamp;bodyFrame.weight=weight;
+        return;
+      }
       // Remember the shoulders relative to the face, in face widths. The
       // body model does not run every frame; the face does.
-      const f=face.width;
       bodyFrame={x:(next.x-face.x)/f,y:(next.y-face.y)/(f*aspect),dx:next.dx/f,dy:next.dy/f,
         weight,t:stamp,aspect};
     }
@@ -815,7 +826,12 @@ const HandMapping=(()=>{
 
     function update(hands,t,aspect,gain,surface,pose,bodyRoll=0,faceCenter){
       const goals=[null,null];
-      if(!face||t-face.t>650){rear.fill(null);return goals}
+      if(!face)return goals;
+      if(shoulders)observeTorso(hands,t,aspect);
+      // Without the face, map hands from its last reference: carried by the
+      // shoulders while Pose sees them, otherwise for at most 3 s.
+      const carried=t-(face.carried??-Infinity)<300;
+      if(t-face.t>(carried?15000:3000)){rear.fill(null);return goals}
       const scale=244*gain/face.width;
       const c=Math.cos(bodyRoll),sn=Math.sin(bodyRoll);
       // Pose history and occluded hands stay in camera space. Convert only
@@ -837,7 +853,6 @@ const HandMapping=(()=>{
         if(f)g.forearm={...f,dx:c*f.dx+sn*f.dy,dy:c*f.dy-sn*f.dx};
         if(u)g.forearm.upperAxis={...u,x:c*u.x+sn*u.y,y:c*u.y-sn*u.x};
       }
-      if(shoulders)observeTorso(hands,t,aspect);
       const project=t-face.t<200&&hands.length?faceMap(face,surface,aspect):null;
       for(const h of hands){
         // Hand size relative to the face, not in camera pixels: a hand at
