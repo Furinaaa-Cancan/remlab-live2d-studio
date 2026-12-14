@@ -633,7 +633,7 @@ if (typeof module!=='undefined' && typeof process!=='undefined' && require.main=
   process.stdout.write(JSON.stringify(Silks.bake(data.timeline,data.breeze??1,data.follow??1,data.samples??1)));
 }
 
-// 60 fps Trackmaker 手势舞面部动作。所有状态只依赖当前帧，可乱序拖动和离线逐帧导出。
+// 面部动作只依赖当前帧，可乱序拖动和离线逐帧导出。
 // 05 原画 36…53 / 58…62 在打包时存入 reference.eyes；眉、腮红、闭口直接读当前网格。
 const Expressions = (() => {
   'use strict';
@@ -654,31 +654,84 @@ const Expressions = (() => {
     return mix(track[n],track[Math.min(n+1,track.length-1)],u-n);
   }
 
-  function pose(ref,t,mode,x,y) {
-    const auto = mode==='auto';
-    const key = k => read(ref[k],t);
-    const cue = (a,b,c,d) => gate(t,a,b,c,d);
+  // The contact detector owns attack and release. React to this frame
+  // alone so seeking, replay and loss of tracking cannot leave a wink stuck.
+  // Screen left is 眼R / 眉R, screen right is 眼L / 眉L.
+  function react(p,touch) {
+    if(!touch)return p;
+    const read=k=>clamp(touch[k]||0);
+    const nose=read('nose'),chin=read('chin'),forehead=read('forehead');
+    const cheek=Math.max(read('leftCheek'),read('rightCheek'));
+    if(!Math.max(cheek,read('leftEye'),read('rightEye'),nose,chin,forehead))return p;
+    p.smile+=(1-p.smile)*Math.max(.84*cheek,.48*chin);
+    p.wide+=(1-p.wide)*.82*forehead;
+    p.touch=['left','right'].map(side=>{
+      const blush=read(side+'Cheek'),eye=read(side+'Eye');
+      return {
+        blush,
+        squint:Math.max(eye,.44*blush,.76*nose,.16*chin),
+        joy:Math.max(.32*blush,.24*chin),
+        browY:Math.max(4*eye,3.6*nose,1.5*blush)-5.4*forehead-1.5*chin,
+        tilt:.05*blush+.05*chin-.115*nose
+      };
+    });
+    p.sulk=nose;
+    return p;
+  }
+
+  // In the mirrored player the performer's left is screen left (眼R/眉R).
+  // Tracking already synchronises ordinary blinks. Wink affects the shape
+  // of the closing lash, never which eye gets closed.
+  function winkAt(p,side) {
+    if(!p.lids)return side?0:p.wink;
+    return Math.max(0,Math.min(p.wink,p.lids[side]-p.lids[1-side]));
+  }
+  function eyelid(p,side) {
+    const wink=winkAt(p,side),base=p.lids?.[side]??Math.max(p.close,wink);
+    const touch=p.touch?.[side];
+    return {
+      c:base+(1-base)*(touch?.squint||0),
+      happy:clamp(.94*p.laugh+wink+(touch?.joy||0))
+    };
+  }
+
+  function pose(ref,t,mode,x,y,live=null) {
+    // 'live' reads the same face-capture channels from a camera tracker,
+    // already normalised to 0..1, and drops every scripted dance cue.
+    const L = mode==='live' && !!live, auto = mode==='auto' || L;
+    const key = k => L ? (live[k]||0) : read(ref[k],t);
+    const cue = (a,b,c,d) => L ? 0 : gate(t,a,b,c,d);
+    function pair(left,right,common){
+      if(!L)return null;
+      const a=live[left],b=live[right];
+      if(!Number.isFinite(a)&&!Number.isFinite(b))return null;
+      return [clamp(Number.isFinite(a)?a:key(common)),clamp(Number.isFinite(b)?b:key(common))];
+    }
+    const lids=pair('blinkLeft','blinkRight','blink');
+    const brows=pair('browLeft','browRight','brow_up');
+    const corners=pair('smileLeft','smileRight','smile');
     // 双 V、手套碰颊、张掌等落点。面捕的半闭量保留为眯眼，完整版闭合留给重音。
-    const wink = auto ? cue(123,130,139,149) : +(mode==='wink');
+    const wink = L ? clamp(key('wink')) : auto ? cue(123,130,139,149) : +(mode==='wink');
     const pout = auto ? key('pout') : +(mode==='pout');
-    const smile = auto ? clamp(key('smile')*1.26) :
+    const smile = L ? clamp((corners&&!Number.isFinite(live.smile)?
+      (corners[0]+corners[1])/2:key('smile'))*1.1) : auto ? clamp(key('smile')*1.26) :
       ({smile:1,laugh:1,wink:1,jelly:.7})[mode] || 0;
-    const wow = auto ? clamp(cue(86,101,112,124)*.78 + cue(539,552,562,578)*.84
+    const wow = L ? clamp(key('wow')+.35*key('u')) : auto ? clamp(cue(86,101,112,124)*.78 + cue(539,552,562,578)*.84
         + key('u')*2) * (.74+.26*key('wow')/.55) : +(mode==='wow');
-    const laugh = auto ? clamp(key('laugh')*2.4 + cue(197,204,213,220)*.3) :
+    const laugh = L ? clamp(key('laugh')) : auto ? clamp(key('laugh')*2.4 + cue(197,204,213,220)*.3) :
       +(mode==='laugh') + .27*wink;
     const cheek = auto ? key('cheek') : .85*pout+.35*laugh;
-    const brow = auto ? key('brow_up')*4 : 0;
-    const worry = auto ? key('brow_worry')*3 : .72*pout;
+    const brow = L ? key('brow_up') : auto ? key('brow_up')*4 : 0;
+    const worry = L ? key('brow_worry') : auto ? key('brow_worry')*3 : .72*pout;
     const open = auto ? clamp(key('mouth')*1.05+.09*key('laugh')) :
       ({smile:.24,laugh:.84,wink:.51,wow:.83,jelly:0})[mode] || 0;
-    const jelly = auto ? clamp(.38+.47*cheek+.25*wink+.28*wow+cue(470,485,534,556)*.5) :
+    const jelly = auto ? clamp(.38+.47*cheek+.25*(lids?0:wink)+.28*wow+cue(470,485,534,556)*.5) :
       mode==='jelly' ? 1 : mode==='neutral' ? .17 : .53;
     const shut = auto ? key('blink') : 0;
     // 落眼快、睁眼稍慢。第二次贴颊在 419 和 445 帧各自合眼，二者中间能睁开。
     const blink = Math.max(cue(69,74,76,83),cue(268,273,275,282),
       auto ? 0 : Math.max(cue(407,412,413,421),cue(588,592,593,601)));
-    const close = auto ? Math.max(blink,.39*shut+.61*lift(.63,.88,shut),
+    const close = L ? clamp(shut) : auto ? Math.max(blink,.39*shut+.61*lift(.63,.88,shut),
       cue(199,205,211,219),cue(340,345,347,355)*.64) : Math.max(blink,+(mode==='laugh'));
     // 跟视手势并轻微反向补偿转头。高光取滞后视线，变向时有短暂余振。
     function look(f) {
@@ -688,17 +741,23 @@ const Expressions = (() => {
               1.8*g(3,10,24,43)-2.1*g(83,92,99,110)+1.9*g(159,170,192,215)
               +1.6*g(287,305,317,330)-1.6*g(475,488,501,524)+1.4*g(580,596,608,627)];
     }
-    const [gx,gy] = look(t), [lx,ly] = look(t-5);
+    const [gx,gy] = L ? [0,0] : look(t), [lx,ly] = L ? [live.lagX||0,live.lagY||0] : look(t-5);
+    // Idle drift follows the live clock, not the (frozen) frame number.
+    if (L) t = (live.clock||0)*60;
     let recoil = 0;
-    for (const at of (auto ? [26,77,142,160,213,249,276,319,349,423,451,500,565,596] :
+    if (!L) for (const at of (auto ? [26,77,142,160,213,249,276,319,349,423,451,500,565,596] :
                            [26,77,142,213,276,349,414,500,565,594])) recoil += wave(t-at);
     const radius = .45+.7*jelly;
-    return {t,smile,wow,pout,wink,laugh,open,cheek,brow,worry,jelly,close,
+    const p={t,smile,wow,pout,wink,laugh,open,cheek,brow,worry,jelly,close,
       wide:clamp(wow+.25*jelly+(auto ? .54*key('lidup') : 0)),
       dx:gx-.096*x+.54*Math.sin(.077*t)+.31*Math.cos(.132*t),
       dy:gy+.053*y+.36*Math.cos(.093*t)-.83*pout,
       hx:radius*(.81*(lx-gx)+1.46*Math.sin(.126*t)+1.86*recoil),
       hy:radius*(.8*(ly-gy)+1.29*Math.sin(.161*t+.87)+2.87*recoil), recoil};
+    if(lids)p.lids=lids;
+    if(brows)p.brows=brows;
+    if(corners)p.smileBias=corners[0]-corners[1];
+    return L?react(p,live.touch):p;
   }
 
   function surface(w,h) {
@@ -785,17 +844,38 @@ const Expressions = (() => {
       const low=(bottom[x-1]||bottom[x])*.25 + bottom[x]*.5 + (bottom[x+1]||bottom[x])*.25;
       return {top:open-Y, shut:shut-Y, squeeze, arc, edge, low};
     });
+    // The painted pupils are slightly off the scaling pivots. Measure their
+    // alpha centroids once and apply both nested Canvas transforms each frame.
     const cx=side?49:82, cy=side?43:47;
-    function jellyIris(p) {
+    const pupilImage=flat(48+2*side);
+    let px=0,py=0,total=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const a=pupilImage[(y*w+x)*4+3];
+      px+=a*(x+.5);py+=a*(y+.5);total+=a;
+    }
+    px=px/total-cx;py=py/total-cy-2;
+    const topLine=new Float32Array(w),bottomLine=new Float32Array(w);
+    let pupilXY;
+    function landmark(role,x){
+      if(role==='pupil')return pupilXY;
+      if(role==='upper')return [x,topLine[Math.floor(x)]];
+      if(role==='lower')return [x,bottomLine[Math.floor(x)]];
+    }
+    function jellyIris(p,show) {
       const {t,dx,dy,hx,hy,recoil,jelly,wide}=p;
       const bob=recoil*(.45+jelly), expand=.016*Math.sin(t*.11)+.029*jelly;
+      const tx=cx+dx,ty=cy+dy+.58*bob;
+      const sx=1+expand-.028*bob,sy=1+expand+.055*bob+.043*wide;
+      const pupil=1+.083*p.pout+.09*jelly-.11*p.wow+.026*Math.sin(t*.084)-.037*bob;
+      // Closed eyes still have a gaze target, hidden behind the eyelids.
+      pupilXY=[tx+sx*pupil*px,ty+sy*(2+pupil*py)];
+      if(!show)return null;
       iris.clearRect(0,0,w,h); iris.save();
-      iris.translate(cx+dx,cy+dy+.58*bob);
-      iris.scale(1+expand-.028*bob,1+expand+.055*bob+.043*wide);
+      iris.translate(tx,ty);
+      iris.scale(sx,sy);
       iris.translate(-cx,-cy);
       put(iris,49+2*side);
       iris.globalCompositeOperation='source-atop';
-      const pupil=1+.083*p.pout+.09*jelly-.11*p.wow+.026*Math.sin(t*.084)-.037*bob;
       iris.save(); iris.translate(cx,cy+2); iris.scale(pupil,pupil);
       iris.translate(-cx,-cy-2); put(iris,48+2*side); iris.restore();
       // 上下两组原画反光沿相反方向轻弹，同一光源，两眼亮峰稍有先后。
@@ -822,9 +902,8 @@ const Expressions = (() => {
       return iris.getImageData(0,0,w,h).data;
     }
     return p => {
-      const wink=side ? 0 : p.wink;
-      const c=Math.max(p.close,wink), happy=clamp(.94*p.laugh+wink);
-      const show=1-lift(.81,.983,c), ir=show>0 ? jellyIris(p) : null;
+      const {c,happy}=eyelid(p,side);
+      const show=1-lift(.81,.983,c), ir=jellyIris(p,show);
       const d=frame.data;
       d.fill(0);
       for(let x=7;x<125;x++){
@@ -836,6 +915,9 @@ const Expressions = (() => {
         const swap=lift(.53,.85-.12*edge,c);
         const rim=c*Math.min(10,Math.max(0,low-shut-3))+joy*.94;
         const lowAlpha=1-lift(.49,.92,c);
+        // Both eyelids meet on the closed lash when the aperture fades out.
+        topLine[x]=line+.5;
+        bottomLine[x]=line+.5+show*Math.max(0,low-rim-line);
         // 交叠睫线的中段保持实色，眼角逐渐从朝上过渡为朝下。
         const topOpacity=1-lift(.28,1,swap), shutOpacity=lift(0,.71,swap);
         for (let y=3;y<h-1;y++) {
@@ -863,56 +945,133 @@ const Expressions = (() => {
         }
       }
       ctx.putImageData(frame,0,0);
+      return landmark;
     };
+  }
+
+  function mouthChannels(p) {
+    // 只接管嘴形。停顿时连惊讶的附加开口和嘟嘴也淡出，保留眼眉表情。
+    const speech=p.speech, weight=speech ? clamp(speech.weight) : 0;
+    const base=clamp((p.open+.18*p.wow)*(1-p.pout));
+    const e=weight ? mix(base,clamp(speech.open),weight) : base;
+    const a=lift(.107-.055*weight,.167+.085*weight,e);
+    // Reuse the closed pout only during a pause. It does not feed back
+    // into the captured p.pout, which would shrink the spoken aperture.
+    const sulk=p.sulk&&!weight ? .78*p.sulk*(1-lift(.01,.105,e)) : 0;
+    const k=Math.max(lift(.01,.88,p.pout*(1-weight)),sulk);
+    return {weight,e,a,k};
   }
 
   function mouthPainter(ctx,parts,closed) {
     const {width:w,height:h}=ctx.canvas;
     const art=surface(w,h);
-    for (const id of [62,61,60,59,58]) {
+    // Read the supplied artwork once. Coordinates below include the half
+    // texel offset only when converting a sampled row to Canvas coordinates.
+    function outline(src){
+      return Array.from({length:w},(_,x)=>{
+        let lo=h, hi=0;
+        for (let y=0;y<h;y++) if (src[(y*w+x)*4+3]>92) {
+          lo=Math.min(lo,y); hi=y;
+        }
+        return {mid:(lo+hi)*.5, half:Math.max(1,(hi-lo+1)*.5), visible:lo<=hi};
+      });
+    }
+    art.drawImage(closed,0,0);
+    const closedInk=pixels(art),seam=outline(closedInk),left=seam.findIndex(c=>c.visible);
+    let right=w-1;
+    while(right>0&&!seam[right].visible)right--;
+    function put(id){
       const part=parts[id];
       art.drawImage(part.image,part.x-447,part.y-475);
     }
+    // The inner edges of the two ink strokes are asymmetric. Sample them
+    // separately before compositing the teeth, tongue and mouth interior.
+    const [upper,lower]=[58,59].map(id=>{
+      art.clearRect(0,0,w,h);put(id);
+      return outline(pixels(art))[39];
+    });
+    art.clearRect(0,0,w,h);
+    for (const id of [62,61,60,59,58])put(id);
     const source=pixels(art), frame=art.createImageData(w,h), rgba=new Float32Array(4);
     // 在原画上下唇之间取纵向曲线，使笑口到圆口的变化只有一条轮廓。
-    const lip=Array.from({length:w},(_,x)=>{
-      let lo=h, hi=0;
-      for (let y=0;y<h;y++) if (source[(y*w+x)*4+3]>92) {
-        lo=Math.min(lo,y); hi=y;
-      }
-      return {mid:(lo+hi)*.5, half:Math.max(1,(hi-lo+1)*.5)};
-    });
+    const lip=outline(source);
     return p => {
       const pulse=.5+.5*Math.sin(.18*p.t);
-      // 只接管嘴形。停顿时连惊讶的附加开口和嘟嘴也淡出，保留眼眉表情。
-      const speech=p.speech, weight=speech ? clamp(speech.weight) : 0;
-      const base=clamp((p.open+.18*p.wow)*(1-p.pout));
-      const e=weight ? mix(base,clamp(speech.open),weight) : base;
+      const speech=p.speech,{weight,e,a,k}=mouthChannels(p);
       const smile=weight ? mix(p.smile,clamp(.11+.37*p.smile+.62*speech.wide),weight) : p.smile;
       const round=lift(.23,.68,p.wow);
       const oval=(weight ? mix(round,clamp(speech.round),weight) : round)*lift(.12,.32,e);
       // 同为圆唇，开口较小的「乌」比「哦」更收拢。
       const narrow=weight*(1-lift(.24,.56,e));
-      const a=lift(.107-.055*weight,.167+.085*weight,e), k=lift(.01,.88,p.pout*(1-weight));
+      const cx=w*.5,cy=h*.5+p.cheek*.87+p.recoil*.55;
+      const sx=mix(.74+.26*smile,mix(.365+.022*pulse,.54,weight)-.18*narrow,oval);
+      // Shear about the centre so asymmetric smiles keep the central speech
+      // aperture intact. Fade it out on rounded vowels and pursed lips.
+      const tilt=.09*(p.smileBias||0)*(1-oval)*(1-k);
+      // Blend the three painted shapes with their actual draw opacities.
+      // At a closed seam the two inner lip points share the same position.
+      const marks={},opacity=1-a+a*(1-k);
+      function add(role,x,y,alpha){
+        const xy=marks[role]??=[0,0];
+        xy[0]+=alpha*x/opacity;xy[1]+=alpha*(y+tilt*(x-cx))/opacity;
+      }
+      function middle(y,half,alpha,top=y,bottom=y,base=y+half){
+        add('outerTop',cx,y-half,alpha);add('innerTop',cx,top,alpha);
+        add('innerBottom',cx,bottom,alpha);add('outerBottom',cx,base,alpha);
+      }
       ctx.clearRect(0,0,w,h);
       ctx.save();
-      ctx.translate(w*.5,h*.5+p.cheek*.87+p.recoil*.55);
-      ctx.scale(mix(.74+.26*smile,mix(.365+.022*pulse,.54,weight)-.18*narrow,oval),1);
+      ctx.translate(cx,cy);
+      if(tilt)ctx.transform(1,tilt,0,1,0,0);
+      ctx.scale(sx,1);
       if(a<1 && k<.15) {
-        ctx.globalAlpha=(1-a)*(1-lift(0,.15,k));
+        const alpha=(1-a)*(1-lift(0,.15,k));
+        ctx.globalAlpha=alpha;
         const scaleY=.48+.52*smile;
-        ctx.drawImage(closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
+        const mid=Math.floor(cx);
+        // The painted closed lip is itself a smile. Relax its corners for
+        // the neutral pose and blend back into the painting as a smile starts.
+        const relax=p.restLip?(1-lift(0,.5,smile))*(1-weight)*(1-k):0;
+        const shift=x=>{
+          const edge=x<mid?left:right;
+          const u=clamp((x-mid)/(edge-mid));
+          return relax*(seam[mid].mid-seam[edge].mid)*u*u;
+        };
+        if(relax){
+          for(let x=0;x<w;x++){
+            const dy=shift(x);
+            for(let y=0;y<h;y++){
+              rgba.fill(0);over(rgba,closedInk,w,x,y-dy,1);
+              write(frame.data,(y*w+x)*4,rgba);
+            }
+          }
+          art.putImageData(frame,0,0);
+        }
+        ctx.drawImage(relax?art.canvas:closed,-w*.5,-h*.5*scaleY,w,h*scaleY);
+        const y=x=>cy+(seam[x].mid+shift(x)+.5-h*.5)*scaleY;
+        middle(y(mid),seam[mid].half*scaleY,alpha);
+        add('left',cx+(left+.5-cx)*sx,y(left),alpha);
+        add('right',cx+(right+.5-cx)*sx,y(right),alpha);
       }
       if(a>0) {
         // 逐列弯曲上下唇，开到一半仍保留上扬的嘴角。窄口惊讶保留牙齿和舌尖。
         const sy=.15+.79*e-.09*weight*(1-e);
         const d=frame.data; d.fill(0);
+        let first,lastX,lastY;
         for (let x=0;x<w;x++) {
           const u=(x-39)/30, bend=(1-e)*(.56+.44*smile)*(4.2-10.8*u*u);
           const {mid,half}=lip[x];
           const center=mix(25+bend+1.45*e+(mid-31)*sy,26,oval);
           const stretch=mix(sy,(6.6+7.4*e-2*narrow)*Math.sqrt(clamp(1-u*u))/half,oval);
           if(stretch<.01)continue;
+          if(lip[x].visible){
+            // art is drawn one pixel right, centred on source column 39.
+            const y=cy+center+.5-h*.5;
+            if(!first)first=[cx+(x+1.5-cx)*sx,y];
+            lastX=cx+(x+1.5-cx)*sx;lastY=y;
+            if(x===39)middle(y,half*stretch,a*(1-k),
+              y+(upper.mid+upper.half-mid)*stretch,y+(lower.mid-lower.half-mid)*stretch);
+          }
           for (let y=0;y<h;y++) {
             rgba[0]=rgba[1]=rgba[2]=rgba[3]=0;
             over(rgba,source,w,x,mid+(y-center)/stretch,1);
@@ -922,15 +1081,24 @@ const Expressions = (() => {
         art.putImageData(frame,0,0);
         ctx.globalAlpha=a*(1-k);
         ctx.drawImage(art.canvas,-w*.5+1,-h*.5);
+        add('left',...first,a*(1-k));
+        add('right',lastX,lastY,a*(1-k));
       }
       ctx.restore();
       if(k>0) {
         // 收口至小猫嘴的过程中，嘴角、唇峰和下唇影沿同一条曲线运动。
-        ctx.save(); ctx.translate(w*.5,h*.5+.88*pulse*k);
-        ctx.globalAlpha=lift(0,.15,k)*(1-a);
+        const y=h*.5+.88*pulse*k,alpha=lift(0,.15,k)*(1-a);
+        ctx.save(); ctx.translate(cx,y);
+        if(tilt)ctx.transform(1,tilt,0,1,0,0);
+        ctx.globalAlpha=alpha;
         const width=mix(20+7*smile,14*(.93+.09*pulse),k);
         const mid=mix(3,-1.7,k), corner=mix(-3.3,-2.2,k);
         ctx.lineWidth=1.82+.38*k; ctx.lineCap='round'; ctx.lineJoin='round';
+        add('left',cx-width,y+corner,alpha);
+        add('right',cx+width,y+corner-.4,alpha);
+        // At full pout the lower lip is the short quadratic stroke at y≈8.4.
+        middle(y+mid,ctx.lineWidth/2,alpha,y+mid,y+mid,
+          y+mix(mid+ctx.lineWidth/2,8.4,k));
         ctx.strokeStyle='#9f534b';
         ctx.beginPath(); ctx.moveTo(-width,corner);
         ctx.bezierCurveTo(-.9*width,1+2.8*k,-.3*width,3+1.4*k,0,mid);
@@ -939,19 +1107,26 @@ const Expressions = (() => {
         ctx.beginPath(); ctx.moveTo(-4,7.6); ctx.quadraticCurveTo(-1,9.1,3.4,7.7);ctx.stroke();
         ctx.restore();
       }
+      return role=>marks[role];
     };
   }
 
   function browPainter(ctx,img,side) {
     const {width:w,height:h}=ctx.canvas;
+    const i=side<0?0:1;
     return p => {
-      const wink=side<0?p.wink:0;
+      const wink=winkAt(p,i),blink=p.lids?p.lids[i]-wink:p.close;
       ctx.clearRect(0,0,w,h); ctx.save();
-      const up=5.8*p.wow+2*p.brow+1.8*p.laugh+1.3*p.cheek;
-      ctx.translate(w*.5-side*p.worry*2.5,h*.5-up+3.4*wink+2.7*p.close
+      const up=5.8*p.wow+2*(p.brows?.[i]??p.brow)+1.8*p.laugh+1.3*p.cheek;
+      const touch=p.touch?.[i];
+      const dy=touch?Math.max(up-11,touch.browY):0;
+      ctx.translate(w*.5-side*(p.worry*2.5+(p.sulk||0)*2),h*.5-up+dy+3.4*wink+2.7*blink
                     +.59*Math.sin(.12*p.t+side));
-      ctx.rotate(side*(.115*p.worry+.04*p.laugh-.062*wink+.05*p.pout));
+      ctx.rotate(side*(.115*p.worry+.04*p.laugh-.062*wink+.05*p.pout+(touch?.tilt||0)));
+      const {a,b,c,d,e,f}=ctx.getTransform();
       ctx.drawImage(img,-w*.5,-h*.5); ctx.restore();
+      return (role,x,y)=>role==='brow' ?
+        [e+a*(x-w*.5)+c*(y-h*.5),f+b*(x-w*.5)+d*(y-h*.5)] : null;
     };
   }
   function cheekPainter(ctx,img) {
@@ -960,12 +1135,21 @@ const Expressions = (() => {
       const lift=p.cheek*1.2+p.laugh;
       ctx.clearRect(0,0,w,h); ctx.drawImage(img,0,-lift);
       ctx.globalAlpha=clamp(.59*p.cheek+.25*p.laugh+.13*p.wink);
-      ctx.drawImage(img,0,-lift); ctx.globalAlpha=1;
+      ctx.drawImage(img,0,-lift);
+      // Both cheeks occupy a single texture with a clear gap in the middle.
+      if(p.touch)for(let side=0;side<2;side++){
+        const {blush}=p.touch[side];
+        if(!blush)continue;
+        const half=w/2,x=side*half;
+        ctx.globalAlpha=.86*blush;
+        ctx.drawImage(img,x,0,half,h,x,-lift-2.5*blush,half,h);
+      }
+      ctx.globalAlpha=1;
     };
   }
 
   async function create(gl,layers,reference) {
-    const parts={}, textures=new Map(), paints=[];
+    const parts={}, textures=new Map(), paints=[], landmarks={};
     await Promise.all(Object.entries(reference.eyes).map(async ([id,part]) => {
       parts[id]={x:part.x,y:part.y,image:await decode(part.image)};
     }));
@@ -987,7 +1171,7 @@ const Expressions = (() => {
       gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       textures.set(name,tex);
       const redraw=p=>{
-        paint(p);
+        landmarks[name]=paint(p);
         gl.bindTexture(target,tex);
         gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas);
       };
@@ -996,23 +1180,29 @@ const Expressions = (() => {
     }
     let last;
     return {
+      landmarks,
       get: name=>textures.get(name),
-      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null,speech=null) {
-        const same=last && frame===last.frame && mode===last.mode && x===last.x
+      update(frame,mode='auto',x=0,y=0,attention=null,tuning=null,speech=null,live=null) {
+        const same=!live && last && frame===last.frame && mode===last.mode && x===last.x
           && y===last.y && attention===last.attention && tuning===last.tuning;
         if(same&&!speech&&!last.spoke)return;
-        const p=pose(reference,frame,mode,x,y);
+        const p=pose(reference,frame,mode,x,y,live);
+        p.restLip=mode==='neutral'||mode==='live';
         p.speech=speech;
+        function closure(v){
+          if(attention)v=Math.max(v,attention.blink);
+          return tuning?v+tuning.blink/100*(1-v):v;
+        }
+        p.close=closure(p.close);
+        if(p.lids)p.lids=p.lids.map(closure);
         if(attention){
           p.dx+=attention.dx;p.dy+=attention.dy;
-          p.close=Math.max(p.close,attention.blink);
           p.hx+=.55*Math.sin(attention.phase*2.3);
           p.hy+=.75*Math.sin(attention.phase*2.7);
         }
         if(tuning){
           p.dx+=tuning.gazeX*.095;
           p.dy+=tuning.gazeY*.057;
-          p.close+=tuning.blink/100*(1-p.close);
           p.open=clamp(p.open+tuning.mouth/100);
           p.jelly=clamp(p.jelly*tuning.jelly/100);
         }
@@ -1254,11 +1444,103 @@ const Gloves=(()=>{
 
 // Work in the drawing's local coordinates before the torso transform.
 const Elbow=(()=>{
+ // The hem and its lining turn around the same two corners. The centre
+ // remains on the tangent used by LiveGloves for clipping and picking.
+ const rim=`
+ vec2 sleeveRim(float across){
+   float r=(across-12.5)/84.;
+   return vec2(r,smoothstep(.48,1.04,abs(r)));
+ }`;
  const shader=`
+ ${rim}
  uniform vec4 elbowInfo;
  uniform vec3 clothWind;
+ uniform vec4 sleeveFold;
+ out vec3 hem;
+ uniform float sleeveTwist;
+ // Forearm roll on a painted sleeve, as on a cylinder turned by sleeveTwist
+ // radians at the cuff. The mesh slides round the cross-section, so the gold
+ // band, its diamond and the folds move towards one edge and narrow there,
+ // like a turned cuff, while both edges stay in place. The roll builds up
+ // from the elbow and fades before the opening: the opening and the glove's
+ // clipping arc never move.
+ vec2 SleeveRoll(vec2 xy){
+   if(sleeveTwist==0.||elbowInfo.w>=0.)return xy;
+   vec2 axis=normalize(elbowInfo.zw), side=vec2(axis.y,-axis.x);
+   vec2 rel=xy-elbowInfo.xy;
+   float along=-dot(rel,axis), q=dot(rel,side);
+   float ramp=smoothstep(95.,235.,along)*(1.-smoothstep(300.,342.,along));
+   // Painted cross-section, measured on both parts: the forearm sleeve
+   // widens into the flared silk below the gold band, its centre 19 units
+   // to the inside of the elbow-wrist line.
+   float radius=50.+30.*smoothstep(170.,330.,along);
+   float x=(q+sign(elbowInfo.z)*19.)/radius;
+   if(ramp<=0.||abs(x)>=1.)return xy;
+   // The angular slide falls off as cos^2 towards both edges, so the
+   // outline and the painted pieces at either side keep their own width.
+   float phi=asin(x), c=cos(phi);
+   return xy+side*(sin(phi+sleeveTwist*ramp*c*c)-x)*radius;
+ }
+ // The straight-bone position. Depth cuts against the hair are attached to
+ // the cloth, so they are evaluated before the elbow curve moves it.
+ vec2 hinge;
+ uniform vec4 bendJoint;
+ uniform vec4 bendAxes;
+ uniform vec4 bendCurve;
+ // Unit-speed integral of the tangent over [0,x]. Its angle rises as
+ // turn*(3t^2-2t^3): zero curvature at the tangent point, most at the joint.
+ vec2 bendIntegral(float x,float turn){
+   vec2 sum=vec2(0.);
+   for(int i=0;i<=12;i++){
+     float t=x*float(i)/12., a=turn*t*t*(3.-2.*t);
+     sum+=(i==0||i==12?1.:i%2==1?4.:2.)*vec2(cos(a),sin(a));
+   }
+   return sum*x/36.;
+ }
+ // Turn the posed elbow along two smooth half curves, one per bone. They
+ // meet at the joint where the painted caps, two discs of the same radius,
+ // still overlap as a ball joint: if a short bone cannot hold a curve wide
+ // enough for the whole turn, that joint keeps the rest. Each sleeve is
+ // placed by its own centre line distance and lateral offset. Beyond its
+ // tangent point a part keeps its straight bone: shoulder, cuff and glove
+ // edge never move.
+ vec2 ElbowBend(vec2 pos,bool upper){
+   float d=bendJoint.z, curl=bendCurve.y;
+   if(d<=0.)return pos;
+   vec2 dir=upper?bendAxes.xy:bendAxes.zw, side=vec2(-dir.y,dir.x);
+   vec2 rel=pos-bendJoint.xy;
+   float s=dot(rel,dir), l=dot(rel,side);
+   if(upper?s<=-d:s>=d)return pos;
+   // Upper arm forward from its tangent point, forearm backward from its.
+   float sense=upper?1.:-1., tau=(d+sense*s)/(2.*d), near=min(tau,.5);
+   // The tightest radius equals the cap, but the painted sleeves are a few
+   // units wider. Ease those inner fibres short of the local centre of
+   // curvature so they bunch into the crease instead of folding over. The
+   // cap shares the joint's value and lets it go within 40 units.
+   float rate=6.*abs(curl)*near*(1.-near)/bendCurve.x;
+   float inner=l*sign(curl), m=.985/max(rate,1e-6), b=.93*m;
+   if(inner>b){
+     float squeezed=b+(m-b)*(1.-exp(-(inner-b)/(m-b)));
+     l=mix(inner,squeezed,tau<.5?1.:1.-smoothstep(0.,40.,abs(s)))*sign(curl);
+   }
+   if(tau>=.5){
+     // The cap: a rigid disc about the joint, aligned with the curve end.
+     float a=.5*curl*sense;
+     vec2 t=cos(a)*dir+sin(a)*side;
+     return bendCurve.zw+s*t+l*vec2(-t.y,t.x);
+   }
+   vec2 arc=bendCurve.x*bendIntegral(tau,curl);
+   float a=curl*tau*tau*(3.-2.*tau)*sense;
+   vec2 t=cos(a)*dir+sin(a)*side;
+   return bendJoint.xy-sense*d*dir+sense*(arc.x*dir+sense*arc.y*side)+l*vec2(-t.y,t.x);
+ }
+
  vec2 ElbowSkin(vec2 xy, mat3 transform){
+   // Keep triangles crossing the elbow well outside the wrist material.
+   hem=vec3(0.,-128.,0.);
+   xy=SleeveRoll(xy);
    vec2 pos=(transform*vec3(xy,1.)).xy;
+   hinge=pos;
    if(elbowInfo.w==0.) return pos;
    vec2 axis=normalize(elbowInfo.zw);
    vec2 side=vec2(axis.y,-axis.x);
@@ -1272,12 +1554,8 @@ const Elbow=(()=>{
      pos+=n*shift;
      q+=shift;
    }
-   // The positive half is the round end. Ease into the projected
-   // length on the other half without folding a foreshortened mesh.
-   pos+=t*exp(min(t,0.)/32.)*(normalize(v)-v);
-   pos+=q*(1.-smoothstep(0.,92.,-t))*(normalize(n)-n);
-   // Free edges catch the gust. The sleeve and its piping share this
-   // field, with a zero envelope at shoulder, elbow and wrist seams.
+   // Bend the lip across the wind-displaced cloth. Otherwise a strong
+   // lateral gust shears the edge back through the gold band.
    float dist=-t;
    bool upper=elbowInfo.w>0.;
    float loose=upper ? smoothstep(62.,125.,dist)*(1.-smoothstep(150.,206.,dist))
@@ -1285,15 +1563,168 @@ const Elbow=(()=>{
    float edge=smoothstep(16.,80.,abs(q));
    vec2 normal=normalize(n);
    float air=dot(normal,clothWind.xy);
-   pos+=normal*loose*((.48+.52*edge)*air+edge*clothWind.z);
-   return pos;
+   float drift=loose*((.48+.52*edge)*air+edge*clothWind.z);
+   pos+=normal*drift;
+   // The positive half is the round end. Ease into the projected
+   // length on the other half without folding a foreshortened mesh.
+   if(sleeveFold.x>0. && t<0.){
+     // Integrate a smooth change of scale over the whole painted sleeve.
+     // The stitch line and the black fabric sample the very same field.
+     float d=-t, rest=length(elbowInfo.zw), ratio=length(v);
+     float blend=sleeveFold.x, shaft=sleeveFold.y, tip=sleeveFold.z;
+     float u=clamp((d-rest+196.)/156.,0.,1.);
+     float area=156.*u*u*u*(1.-.5*u)+max(0.,d-rest+40.);
+     float cap=mix((1.-ratio)*d*exp(-d/32.),(1.-shaft)*6.*(1.-exp(-d/6.)),blend);
+     float along=shaft*d+(tip-shaft)*area+cap;
+     // The proximal rim stays on the glove's cut. Turn up the two
+     // corners continuously with the silk, then unfold the back lip.
+     float z=d-rest;
+     float crosswise=-sign(elbowInfo.z)*(q+drift/length(n));
+     float tuck=16.*sleeveRim(crosswise).y*smoothstep(-67.,-32.,z);
+     float opening=sleeveFold.w;
+     along+=opening*(tuck+57.*smoothstep(-19.,-2.,z));
+     hem=vec3(crosswise,along-ratio*rest,opening);
+     pos+=normalize(v)*(d*ratio-along);
+   }else pos+=t*exp(min(t,0.)/32.)*(normalize(v)-v);
+   pos+=q*(1.-smoothstep(0.,92.,-t))*(normalize(n)-n);
+   hinge=pos;
+   return ElbowBend(pos,upper);
  }`;
- let loc,wind,previous;
- function bind(gl,program,name,air,gain){
+ // In the original trim basis (arm_parts._finish_cuff), the front edge
+ // is an 84-unit half-ellipse. Resolve its rolled lining on the deformed
+ // silk in drawing units so opening it won't magnify the painted ink.
+ const lining=`
+ ${rim}
+ in vec3 hem;
+ uniform vec4 sleeveFold;
+ vec4 SleeveLining(vec4 base){
+   if(hem.z<=0.||hem.y< -38.)return base;
+   vec2 edge=sleeveRim(hem.x);
+   float r=edge.x,wing=edge.y;
+   float arc=sqrt(max(0.,1.-r*r));
+   float bend=16.*hem.z*wing;
+   float front=bend-sleeveFold.z*(14.6+11.*arc+.021*hem.x);
+   float bias=5.*(1.-smoothstep(-42.,0.,hem.x));
+   float h=((21.5+bias)*sleeveFold.z+51.*hem.z*(1.-.39*wing))*arc;
+   float d=hem.y-front, e=h-d;
+   float aa=clamp(.60*fwidth(e),.68,2.);
+   float nearAA=clamp(.60*fwidth(d),.68,2.);
+   if(d< -3.)return base;
+   float t=clamp(d/max(1.,h),0.,1.);
+   float shadow=1.-smoothstep(.04,.73,t);
+   vec3 wine=mix(vec3(123,72,77),vec3(76,42,53),shadow);
+   vec3 silk=mix(vec3(243,232,237),vec3(190,165,189),.32*wing+.68*shadow);
+   float lining=smoothstep(.93,1.04,1.76*r*r+1.29*t*t*t);
+   vec3 rgb=mix(wine,silk,lining);
+   rgb=mix(vec3(87,47,53),rgb,smoothstep(1.8-aa,1.8+aa,e));
+   rgb=mix(vec3(123,78,87),rgb,smoothstep(.9-nearAA,.9+nearAA,d));
+   float alpha=smoothstep(-aa,aa,e)*(1.-smoothstep(81.,84.,abs(hem.x-12.5)));
+   float reveal=smoothstep(0.,.13,hem.z)*smoothstep(-.6-nearAA,-.6+nearAA,d);
+   return mix(base,vec4(rgb/255.,1.)*alpha,reveal);
+ }`;
+ // Start easing before the diamond band. The 156-unit transition
+ // contributes half its length to each slope (40 + 156/2 = 118).
+ function profile(rest,span,facing){
+   const ratio=span/rest;
+   const t=Math.max(0,Math.min(1,(.76-ratio)/.56));
+   const blend=t*t*(3-2*t);
+   const tip=ratio+blend*(1-ratio)*(.217+.05*facing);
+   const shaft=(span-118*tip-6*blend)/(rest-118-6*blend);
+   // Open early enough for a partially extended arm. A receding arm
+   // with the same projected length must not expose the interior.
+   const open=facing*t*(2-t);
+   return {open,breadth:.96+.15*(facing-blend),blend,tip,shaft};
+ }
+ // Isotropic mipmaps smear a narrow projected fold across the sleeve.
+ // Bind only during live arm draws, never while compositing the hand.
+ let sampler;
+ function textile(gl,enabled,paint){
+   if(!enabled)return paint();
+   if(sampler===undefined){
+     const ext=gl.getExtension('EXT_texture_filter_anisotropic');
+     sampler=ext?gl.createSampler():null;
+     if(sampler){
+       gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+       gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+       gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+       gl.samplerParameterf(sampler,ext.TEXTURE_MAX_ANISOTROPY_EXT,
+                            Math.min(12,gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+     }
+   }
+   if(!sampler)return paint();
+   const last=gl.getParameter(gl.SAMPLER_BINDING);
+   gl.bindSampler(0,sampler);
+   try{return paint()}finally{gl.bindSampler(0,last)}
+ }
+ // The curve's tightest radius matches the painted cap (56 units), so the
+ // inner edge just closes into a crease instead of folding over itself.
+ const capRadius=56,roundness=1.04;
+ // Tangent integral over the first half of the profile, as in the shader.
+ function half(curl){
+   let x=0,y=0;
+   for(let i=0;i<64;i++){
+     const t=(i+.5)/128,a=curl*t*t*(3-2*t);
+     x+=Math.cos(a);y+=Math.sin(a);
+   }
+   return [x/128,y/128];
+ }
+ const angle=(ux,uy,fx,fy)=>Math.atan2(ux*fy-uy*fx,ux*fx+uy*fy);
+ // The painted sleeves already meet at about 30 degrees around one round
+ // cap. Only bending beyond that drawing is spread along the bones, so the
+ // rest pose and straighter arms keep the original joint exactly.
+ function curve([shoulder,,E,,W],[ex,ey],[wx,wy]){
+   const ux=ex-shoulder[0],uy=ey-shoulder[1],fx=wx-ex,fy=wy-ey;
+   const ul=Math.hypot(ux,uy),fl=Math.hypot(fx,fy);
+   if(ul<1||fl<1)return null;
+   const turn=angle(ux,uy,fx,fy),a=Math.abs(turn);
+   const painted=angle(E[0]-shoulder[0],E[1]-shoulder[1],W[0]-E[0],W[1]-E[1]);
+   const want=turn*painted>0?a-Math.abs(painted):a;
+   if(!(want>1e-3))return null;
+   const radius=capRadius*roundness,c=Math.cos(a/2),s=Math.sin(a/2);
+   // Arc length so both half curves meet on the bisector of the corner.
+   const length=(d,curl)=>{const [x,y]=half(curl);return d*c/(x*c+y*s)};
+   // A folded arm ends in the painted ball joint at the tracked elbow. Pair
+   // contact and the sleeve's crossing order assume that round end, so the
+   // curve shrinks away from 120 to 165 degrees instead of rounding it off.
+   const fold=Math.min(1,Math.max(0,(a-2.09)/.785)),keep=1-fold*fold*(3-2*fold);
+   const cap=Math.min(.42*ul,.42*fl,170)*keep;
+   let curl=want,d=1.5*want*radius/length(1,want);
+   if(!(d<=cap)){
+     // Bend only as much as the short bone allows, keep the rest at the joint.
+     d=cap;
+     let lo=0,hi=want;
+     for(let i=0;i<30;i++){
+       const mid=(lo+hi)/2;
+       if(length(d,mid)>1.5*mid*radius)lo=mid;else hi=mid;
+     }
+     curl=lo;
+   }
+   if(!(d>.5))return null;
+   const lambda=length(d,curl),[hx,hy]=half(curl),sign=Math.sign(turn);
+   const k=Math.hypot(ux,uy),u=[ux/k,uy/k],n=[-u[1],u[0]];
+   const mx=ex-d*u[0]+lambda*(hx*u[0]+sign*hy*n[0]);
+   const my=ey-d*u[1]+lambda*(hx*u[1]+sign*hy*n[1]);
+   return [ex,ey,d,turn,u[0],u[1],fx/fl,fy/fl,lambda,curl*sign,mx,my];
+ }
+ let loc,wind,fold,joint,axes,arc,roll,previous;
+ // Visible roll at the cuff for a twist of -1..1 (sine of the forearm roll).
+ const twistGain=.3;
+ function bind(gl,program,name,air,gain,shape,bend=null,twist=0){
    if(previous!==program){
      previous=program;
      loc=gl.getUniformLocation(program,'elbowInfo');
      wind=gl.getUniformLocation(program,'clothWind');
+     fold=gl.getUniformLocation(program,'sleeveFold');
+     joint=gl.getUniformLocation(program,'bendJoint');
+     axes=gl.getUniformLocation(program,'bendAxes');
+     arc=gl.getUniformLocation(program,'bendCurve');
+     roll=gl.getUniformLocation(program,'sleeveTwist');
+   }
+   gl.uniform1f(roll,twistGain*twist);
+   gl.uniform4f(joint,bend?.[0]??0,bend?.[1]??0,bend?.[2]??0,bend?.[3]??0);
+   if(bend){
+     gl.uniform4f(axes,bend[4],bend[5],bend[6],bend[7]);
+     gl.uniform4f(arc,bend[8],bend[9],bend[10],bend[11]);
    }
    const upper=name.startsWith('上臂');
    if(!upper&&!name.startsWith('宽袖')&&!name.startsWith('袖口')){
@@ -1301,6 +1732,7 @@ const Elbow=(()=>{
      return;
    }
    const [shoulder,,[x,y],,wrist]=model.anchors[name.endsWith('L')?1:0];
+   gl.uniform4f(fold,shape?.blend??0,shape?.shaft??0,shape?.tip??0,shape?.open??0);
    const suffix=name.slice(-1),id=(upper?'frill':'cuff')+suffix;
    const load=upper?8:12;
    gl.uniform3f(wind,gain*(load*air[id]+3*air['sleeve'+suffix]),
@@ -1308,7 +1740,7 @@ const Elbow=(()=>{
    const from=upper?shoulder:wrist;
    gl.uniform4f(loc,x,y,x-from[0],y-from[1]);
  }
- return {shader,bind};
+ return {shader,lining,profile,bind,textile,curve};
 })();
 
 // All input, IK and cuff pivots use the drawing coordinates of dance.js.
@@ -1363,23 +1795,60 @@ const HandDrag=(()=>{
   function restore(h,end,t){
     const k=t*t*(3-2*t);
     const a=h.angle+k*wrap(atan2(end[1]-h.ay,end[0]-h.ax)-h.angle);
-    const ex=h.ax+h.upper*cos(a),ey=h.ay+h.upper*sin(a);
+    const upper=h.upper+(h.releaseUpper-h.upper)*(1-k);
+    const ex=h.ax+upper*cos(a),ey=h.ay+upper*sin(a);
     const [x,y,u,v]=h.released;
     const start=atan2(v-y,u-x);
     const swing=wrap(atan2(end[3]-end[1],end[2]-end[0])-start);
     const b=start+k*swing;
     const q=(1-k)*hypot(v-y,u-x)+k*hypot(end[3]-end[1],end[2]-end[0]);
-    h.pose=[ex,ey,...reachable(h,ex+q*cos(b),ey+q*sin(b)),end[4],end[5]];
+    h.pose=[ex,ey,...reachable(h,ex+q*cos(b),ey+q*sin(b)),h.released[4],end[5]];
     // Unwind the wrist relative to the returning forearm. Independent
     // shortest arcs can send palm and sleeve in opposite directions.
     h.turn=h.releaseTurn+k*(swing-wrap(h.releaseTurn+swing));
   }
 
-  function create({canvas,model,hit}){
+  // Roll of the hand about the 3D forearm, from the knuckle line (index to
+  // little finger). Wrist flexion leaves that line across the forearm, so it
+  // is steadier than the palm normal. Zero roll shows the knuckles towards
+  // the camera; a quarter turn lays them across the sleeve. Returns the roll
+  // and a confidence: it fades when the knuckle line runs along the forearm
+  // or the forearm points into the lens, where roll has no direction.
+  function forearmRoll(q,fx,fy,facing){
+    const w=[q[5][0]-q[17][0],q[5][1]-q[17][1],q[5][2]-q[17][2]];
+    const span=Math.hypot(fx,fy),proj=Math.sqrt(Math.max(0,1-facing*facing));
+    if(!(span>1e-6))return {angle:0,weight:0};
+    const a=[fx/span*proj,fy/span*proj,-facing];
+    const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
+    const along=dot(w,a),perp=w.map((x,i)=>x-along*a[i]);
+    // Towards the camera (-z), then a quarter turn about the forearm.
+    const e1=[a[2]*a[0],a[2]*a[1],a[2]*a[2]-1],k=Math.hypot(...e1);
+    if(!(k>1e-6))return {angle:0,weight:0};
+    const u=e1.map(x=>x/k),v=[a[1]*u[2]-a[2]*u[1],a[2]*u[0]-a[0]*u[2],a[0]*u[1]-a[1]*u[0]];
+    const size=Math.hypot(...w)||1,lens=clamp((k-.12)/.4,0,1);
+    const weight=Math.min(1,Math.hypot(...perp)/size/.6)*lens*lens*(3-2*lens);
+    return {angle:atan2(dot(perp,v),dot(perp,u)),weight};
+  }
+
+  function create({canvas,model,hit,liveHit}){
+    // The painted cuff matches the glove's own rest roll on its rest forearm.
+    const restRoll=(model.gloveRig||[]).map((rig,s)=>{
+      const [,,E,,W]=model.anchors[s];
+      return forearmRoll(rig.joints,W[0]-E[0],W[1]-E[1],0).angle;
+    });
     const slots=[null,null];
     let n=-1,crop,root,latest=-1;
     const reset=()=>{slots.fill(null);latest=-1};
-    const holding=h=>!!h&&!h.released&&!h.fixed;
+    const holding=h=>!!h&&!h.released&&!h.fixed&&!h.camera;
+    // The measured 3D palm is authoritative in live mode. A user dragging
+    // a captured hand and the fade back to rest can still rotate it.
+    function joints(s){
+      const h=slots[s];
+      if(!h?.live)return null;
+      if(h.camera&&!h.released)return h.live.joints;
+      const a=h.palm+h.turn-h.live.direction,c=cos(a),b=sin(a);
+      return h.live.joints.map(([x,y,z])=>[c*x-b*y,b*x+c*y,z]);
+    }
     function front(){
       if(latest<0)return -1;
       return holding(slots[latest])||!holding(slots[1-latest])?latest:1-latest;
@@ -1392,6 +1861,10 @@ const HandDrag=(()=>{
       return arms.map((pose,s)=>{
         const h=slots[s];
         if(!h)return pose;
+        if(h.camera&&!h.released){
+          if(now-h.seen>holdFor(h,s))release(h,now);
+          else follow(h,s,now);
+        }
         if(h.released){
           const t=clamp((now-h.time)/300,0,1);
           if(t===1){
@@ -1403,6 +1876,16 @@ const HandDrag=(()=>{
         }
         return h.pose;
       });
+    }
+    // Pressed or clasped hands hide each other and the tracker often
+    // drops one or both. A hand last seen in palm contact keeps its place
+    // for a while unless the other, still visible hand moves away from it.
+    function holdFor(h,s){
+      if(!(h.live?.palmContact?.weight>.3))return 170;
+      const o=slots[1-s];
+      if(o?.camera&&!o.released&&o.seen>h.seen&&h.pairGap!=null&&
+         hypot(o.pose[2]-h.pose[2],o.pose[3]-h.pose[3])>h.pairGap+80)return 170;
+      return 1200;
     }
     function point(e){
       const r=canvas.getBoundingClientRect();
@@ -1418,19 +1901,15 @@ const HandDrag=(()=>{
       // Prefer visible ink over the other glove's enlarged touch target.
       for(const extra of [0,pad])for(const s of [top,1-top]){
         const h=slots[s];
-        if(holding(h))continue;
+        if(holding(h)||h?.camera&&h.live.behindHead)continue;
         const [,,wx,wy,k]=h?h.pose:arms[s];
         const dx=x-wx,dy=y-wy,a=h?h.turn:0,c=cos(a),b=sin(a);
-        if(hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
+        if(h?.live?liveHit(s,dx,dy,extra):hit(s,n,(c*dx+b*dy)/k,(c*dy-b*dx)/k,extra/k))return s;
         if(extra&&hypot(dx,dy)<20*k+extra)return s;
       }
       return -1;
     }
-    function down(e){
-      if(n<0||e.button>0)return false;
-      const p=point(e),s=pick(p);
-      if(s<0)return false;
-      const old=slots[s],base=old?old.pose:model.arms[n][s],turn=old?old.turn:0;
+    function joint(s,base,turn){
       const [ax,ay]=model.anchors[s][0],[ex,ey,wx,wy]=base;
       const initial=atan2(ey-ay,ex-ax),upper=hypot(ex-ax,ey-ay),q=hypot(wx-ex,wy-ey);
       // Same working limits as the retargeted sleeves. Preserve the rare
@@ -1439,10 +1918,411 @@ const HandDrag=(()=>{
       const reach=Math.max(hypot(wx-ax,wy-ay),Math.min(593,upper+long-4));
       const forearm=atan2(wy-ey,wx-ex),palm=model.palmAngles?.[n][s]??forearm;
       const bend=wrap(palm+turn-forearm);
+      return {ax,ay,initial,angle:initial,upper,short,long,q,reach,
+        base,pose:base,turn,startTurn:turn,bend,palm};
+    }
+    // Pose elbows arrive every other camera frame. The fixed elbow spring
+    // that hides those steps trails a moving arm by about 80 ms, more while
+    // the speed limits bind. Estimate each target's velocity per sample.
+    // While the elbow moves, use a faster spring and speed limits no lower
+    // than the measured motion. Below the speed thresholds nothing changes:
+    // a still arm keeps its old smoothing. The wrist keeps its spring:
+    // a faster one, or extrapolating it, made a moving glove shake.
+    const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+    function motion(h,key,x,y,t,keep,cutoff){
+      const m=h[key];
+      const rest={x,y,t,u:0,v:0,su:0,sv:0};
+      if(!keep||!m||!(t>m.t)||t-m.t>150)return h[key]=rest;
+      const dt=(t-m.t)/1000,vx=(x-m.x)/dt,vy=(y-m.y)/dt;
+      // A remapped or corrected target jumps: not a velocity.
+      if(hypot(vx,vy)>9000)return h[key]=rest;
+      // Follow a slowing hand quickly, an accelerating one smoothly. The
+      // slower estimate decides whether the hand moves at all: on recorded
+      // clips a still hand passes 150 units/s in 20% of frames at 3 Hz, 2% at 1.5 Hz.
+      const ease=(a,b,hz)=>{
+        const k=1-Math.exp(-2*PI*(vx*vx+vy*vy<a*a+b*b?12:hz)*dt);
+        return [a+k*(vx-a),b+k*(vy-b)];
+      };
+      const [u,v]=ease(m.u,m.v,cutoff),[su,sv]=ease(m.su,m.sv,1.5);
+      return h[key]={x,y,t,u,v,su,sv};
+    }
+    const moving=(m,lo,range)=>m?smooth((hypot(m.su,m.sv)-lo)/range):0;
+    // Contact, chest, pressed palms and inferred hands keep the old springs.
+    const free=g=>!!g&&!g.inferred&&!g.pressed&&!g.behindHead&&!g.contact&&!g.chest&&!(g.palmContact?.weight>0);
+    function down(e){
+      if(n<0||e.button>0)return false;
+      const p=point(e),s=pick(p);
+      if(s<0)return false;
+      const old=slots[s],base=old?old.pose:model.arms[n][s],turn=old?old.turn:0;
       latest=s;
-      slots[s]={id:e.pointerId,ax,ay,initial,angle:initial,upper,short,long,q,reach,
-        base,pose:base,turn,startTurn:turn,bend,palm,px:p[0],py:p[1],gx:p[0]-wx,gy:p[1]-wy};
+      slots[s]={...joint(s,base,turn),live:old?.live,id:e.pointerId,
+        px:p[0],py:p[1],gx:p[0]-base[2],gy:p[1]-base[3]};
       return true;
+    }
+    // Targets are in the same drawing coordinates as the pointer solver.
+    // Do not take a hand from a mouse/touch drag, a pin, or its return.
+    function track(goals,now=performance.now()){
+      if(!goals){
+        for(let s=0;s<2;s++)if(slots[s]?.camera)slots[s]=null;
+        if(!slots[latest])latest=slots.findIndex(Boolean);
+        return;
+      }
+      if(n<0)return;
+      const frontBefore=latest;
+      // On a corrected identity an old arm must not linger as a second
+      // copy of the same hand through the normal 170 + 300 ms release.
+      for(let s=0;s<2;s++){
+        const other=slots[1-s];
+        if(goals[s]?.trackId!=null&&other?.camera&&other.live.trackId===goals[s].trackId){
+          slots[1-s]=null;latest=s;
+        }
+      }
+      for(let s=0;s<2;s++){
+        const goal=goals[s],old=slots[s];
+        if(!goal||(old&&!old.camera))continue;
+        if(!old||old.released){
+          const base=model.arms[n][s];
+          const h=joint(s,base,0);
+          h.reach=cameraReach;
+          h.camera=true;h.last=now;h.turn=wrap(goal.direction-h.palm);
+          if(old){
+            h.pose=old.pose;h.angle=atan2(h.pose[1]-h.ay,h.pose[0]-h.ax);
+          }
+          slots[s]=h;
+        }
+        const h=slots[s];
+        h.pair=null;
+        const keep=h.goal?.trackId===goal.trackId&&free(h.goal)&&free(goal);
+        h.goal=goal;h.live=goal;h.seen=now;
+        h.keep=keep;
+        motion(h,'wm',...reachable(h,goal.x,goal.y),Number.isFinite(goal.t)?goal.t:now,keep,3);
+        if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
+      }
+      if(goals[0]&&goals[1]&&slots.every(h=>h?.camera&&!h.released)){
+        const gap=hypot(slots[0].pose[2]-slots[1].pose[2],slots[0].pose[3]-slots[1].pose[3]);
+        slots[0].pairGap=slots[1].pairGap=gap;
+      }
+      if(goals[0]?.elbow&&goals[1]?.elbow&&slots.every(h=>h?.camera&&!h.released)){
+        joinElbows();
+        // Do not reverse the sleeve overlay on tiny palm-size fluctuations.
+        if(frontBefore>=0&&goals[frontBefore].size*1.16>=goals[1-frontBefore].size)latest=frontBefore;
+      }
+      // The elbow target changes with each Pose sample: measure it then.
+      for(let s=0;s<2;s++){
+        const h=slots[s],g=goals[s],seen=g?.forearm?.observation?.t;
+        if(!g||!h?.camera||h.released||h.goal!==g)continue;
+        if(!Number.isFinite(seen)){h.pm=null;continue}
+        if(h.keep&&h.pm?.seen===seen)continue;
+        const [x,y]=elbowPole(h,s,...reachable(h,g.x,g.y),g.forearm,0);
+        motion(h,'pm',x,y,seen,h.keep,2).seen=seen;
+      }
+    }
+    // Nominal drawn lengths at full lateral extension. At the outer edge
+    // of the stage allow limited extra reach, shared between both segments.
+    const upperLength=288,lowerLength=346;
+    const upperMin=85,upperMax=350,lowerMin=68,lowerMax=425;
+    // Keep a small bend at maximum reach to avoid a straight-arm singularity.
+    const normalReach=upperLength+lowerLength-2,cameraReach=upperMax+lowerMax-2;
+
+    function limits(d){
+      const extension=clamp((d-normalReach)/(cameraReach-normalReach),0,1);
+      const hi=upperLength+extension*(upperMax-upperLength);
+      const max=lowerLength+extension*(lowerMax-lowerLength);
+      return [hi,max];
+    }
+
+    // arm_parts._elbow paints a round 56-unit cap on each sleeve. Let
+    // their antialiased edges overlap slightly, not their entire centres.
+    const elbowContact=2*(56-3);
+    function joinElbows(){
+      const [r,l]=slots,span=hypot(r.ax-l.ax,r.ay-l.ay);
+      const cx=(r.ax+l.ax)/2,cy=(r.ay+l.ay)/2;
+      const targets=slots.map(h=>{
+        const {x,y,elbow}=h.goal,[wx,wy]=reachable(h,x,y);
+        const [hi,max]=limits(hypot(wx-h.ax,wy-h.ay));
+        return {h,wx,wy,hi,max,x:cx+span*elbow.x,y:cy+span*elbow.y};
+      });
+      const gapX=targets[0].x-targets[1].x,gapY=targets[0].y-targets[1].y;
+      const chord=Math.sqrt(Math.max(0,elbowContact**2-gapY**2));
+      if(Math.abs(gapX)<chord){
+        // A clearly crossed pose can continue through contact. Fade the
+        // separation smoothly when the elbow order reverses.
+        const k=clamp(1+gapX/chord,0,1);
+        const shift=(chord-gapX)*.5*k*k*(3-2*k);
+        targets[0].x+=shift;targets[1].x-=shift;
+      }
+      // Translate the pair together to fit the two reachable regions.
+      // Keep both wrist targets fixed. If the regions don't intersect,
+      // leave each elbow at its own nearest physically permitted point.
+      let dx=0,dy=0;
+      for(let i=0;i<10;i++){
+        let sx=0,sy=0;
+        for(const {h,wx,wy,x,y,hi,max} of targets){
+          const [u,v]=cameraArm(h,wx,wy,x+dx,y+dy,hi,max);
+          h.pair={x:u,y:v,blend:h.goal.elbow.blend};
+          sx+=u-x;sy+=v-y;
+        }
+        if(hypot(sx/2-dx,sy/2-dy)<.01)break;
+        dx=sx/2;dy=sy/2;
+      }
+    }
+
+    function elbowPole(h,s,x,y,arm,dt=0){
+      const weight=arm?.weight||0;
+      const dx=x-h.ax,dy=y-h.ay,drop=Math.max(0,dy);
+      const [hi,max]=limits(hypot(dx,dy));
+      // When pose evidence is absent, hang the elbow below the shoulder
+      // with a slight outward bend. Palm roll never steers the sleeve.
+      let tx=h.ax+dx*.46+(s?-1:1)*(upperLength*.38+drop*.22);
+      let ty=h.ay+dy*.46+upperLength*.79-drop*.31;
+      if(weight){
+        let px=x+arm.dx,py=y+arm.dy;
+        const fore=hypot(arm.dx,arm.dy);
+        if(Number.isFinite(arm.lower)&&fore>.001){
+          const scale=clamp(arm.lower*lowerLength,lowerMin,lowerLength)/fore;
+          px=x+scale*arm.dx;py=y+scale*arm.dy;
+        }
+        const a=px-h.ax,b=py-h.ay,span=hypot(a,b);
+        if(Number.isFinite(arm.upper)&&span>.001){
+          const scale=clamp(arm.upper*upperLength,upperMin,upperLength)/span;
+          const bias=Number.isFinite(arm.lower) ? .5 : 1;
+          px+=bias*(scale-1)*a;
+          py+=bias*(scale-1)*b;
+        }
+        if(arm.upperAxis){
+          // Solve on the observed shoulder ray. Face gain and contact
+          // corrections can move the wrist independently of the shoulder.
+          // Combine both projected lengths along the ray, then intersect
+          // it with the forearm's reachable annulus around the fixed wrist.
+          const {x:u,y:v,confidence}=arm.upperAxis;
+          const along=dx*u+dy*v,perp=dx*v-dy*u;
+          const measured=Number.isFinite(arm.upper)?arm.upper*upperLength:span;
+          const estimate=(2*measured+a*u+b*v)/3;
+          // The elbow where the shoulder ray meets the observed forearm line
+          // through the wrist keeps both directions. Move halfway towards it
+          // where the two lines cross clearly at believable arm lengths.
+          // The forearm direction is noisy frame to frame: smooth the shift.
+          let shift=0;
+          const fl=hypot(arm.dx,arm.dy);
+          if(fl>.001){
+            const fx=arm.dx/fl,fy=arm.dy/fl,det=fx*v-u*fy;
+            const rt=(fx*dy-dx*fy)/det,tt=(u*dy-v*dx)/det;
+            const fits=rt>upperMin&&rt<upperLength*1.15&&tt>lowerMin&&tt<lowerLength*1.15;
+            if(fits)shift=.5*clamp((Math.abs(det)-.15)/.25,0,1)*(rt-estimate);
+          }
+          h.triangulated??=shift;
+          h.triangulated+=(1-Math.exp(-dt/.4))*(shift-h.triangulated);
+          const est=estimate+h.triangulated;
+          const far=Math.sqrt(Math.max(0,max*max-perp*perp));
+          let r=clamp(est,along-far,along+far);
+          if(Math.abs(perp)<lowerMin){
+            const near=Math.sqrt(lowerMin*lowerMin-perp*perp);
+            if(Math.abs(r-along)<near)r=along+(r>=along?near:-near);
+          }
+          r=clamp(r,upperMin,hi);
+          px+=confidence*(h.ax+u*r-px);
+          py+=confidence*(h.ay+v*r-py);
+        }
+        tx+=weight*(px-tx);ty+=weight*(py-ty);
+      }
+      if(h.pair){
+        tx+=h.pair.blend*(h.pair.x-tx);
+        ty+=h.pair.blend*(h.pair.y-ty);
+      }
+      // Where the two arm segments cannot meet the target, two elbows on
+      // either side of the shoulder-wrist line are about equally near.
+      // Prefer the observed forearm's up/down sense, else the current side.
+      let prefer=null;
+      const fore=weight?hypot(arm.dx,arm.dy):0;
+      if(fore>.001&&Math.abs(arm.dy)>.4*fore)prefer={dy:Math.sign(arm.dy)};
+      const [px,py]=cameraArm(h,x,y,tx,ty,hi,max,prefer??{});
+      return [px,py,hi,max];
+    }
+
+    // The projected segments can shorten independently. Find the nearest
+    // feasible elbow to the small step from the current pose. A closest point
+    // lies on one bounding circle or an intersection of two of them.
+    function cameraArm(h,x,y,ex,ey,hi,max,prefer){
+      const ax=h.ax,ay=h.ay,dx=x-ax,dy=y-ay,d=hypot(dx,dy);
+      const lo=upperMin,min=lowerMin;
+      const u=hypot(ex-ax,ey-ay),f=hypot(ex-x,ey-y);
+      if(u>=lo&&u<=hi&&f>=min&&f<=max)return [ex,ey];
+      if(u<lo||u>hi){
+        const a=u>.001?atan2(ey-ay,ex-ax):h.angle,r=clamp(u,lo,hi);
+        const p=ax+r*cos(a),q=ay+r*sin(a),len=hypot(p-x,q-y);
+        if(len>=min&&len<=max)return [p,q];
+      }
+      if(f<min||f>max){
+        const a=f>.001?atan2(ey-y,ex-x):atan2(h.pose[1]-h.pose[3],h.pose[0]-h.pose[2]);
+        const r=clamp(f,min,max);
+        const p=x+r*cos(a),q=y+r*sin(a),len=hypot(p-ax,q-ay);
+        if(len>=lo&&len<=hi)return [p,q];
+      }
+      let best=Infinity,result;
+      const found=[];
+      for(const r of [lo,hi])for(const l of [min,max]){
+        if(r+l<d||Math.abs(r-l)>d)continue;
+        const along=(r*r+d*d-l*l)/(2*d);
+        const height=Math.sqrt(Math.max(0,r*r-along*along));
+        for(const side of [height,-height]){
+          const p=ax+(along*dx-side*dy)/d,q=ay+(along*dy+side*dx)/d;
+          const cost=(p-ex)**2+(q-ey)**2;
+          found.push({p,q,cost,side:Math.sign(side)});
+          if(cost<best){best=cost;result=[p,q]}
+        }
+      }
+      if(prefer&&found.length>1&&d>.001){
+        // Two elbows, one on either side of the shoulder-wrist line. When the
+        // target asks for a forearm shorter than the cuff allows, or the two
+        // are about equally near, keep the observed up/down sense of the
+        // forearm, else the current side, so noise cannot flip the arm.
+        const pick=k=>found.filter(c=>c.side===k).sort((a,b)=>a.cost-b.cost)[0];
+        const a=pick(1),b=pick(-1);
+        if(a&&b&&(f<min||Math.max(a.cost,b.cost)<2.5*Math.min(a.cost,b.cost)+400)){
+          const current=Math.sign((h.pose[1]-ay)*dx-(h.pose[0]-ax)*dy);
+          const score=c=>2*(prefer.dy?+(prefer.dy*(c.q-y)>0):0)+(c.side===current?1:0);
+          const c=score(a)!==score(b)?(score(a)>score(b)?a:b):a.cost<=b.cost?a:b;
+          result=[c.p,c.q];
+        }
+      }
+      return result;
+    }
+
+    // In shoulder-to-wrist coordinates a change of elbow side crosses the
+    // X axis. Find a crossing outside both joints with both sleeves in reach.
+    // Three intervals are possible: behind the shoulder, between, or beyond.
+    function crossing(h,x,y,ex,ey,tx,ty,hi,max){
+      const ux=x-h.ax,uy=y-h.ay,d=hypot(ux,uy);
+      if(d<.001)return [tx,ty];
+      const a=ux/d,b=uy/d;
+      const py=(ey-h.ay)*a-(ex-h.ax)*b,qy=(ty-h.ay)*a-(tx-h.ax)*b;
+      if(py*qy>=0)return [tx,ty];
+      const px=(ex-h.ax)*a+(ey-h.ay)*b,qx=(tx-h.ax)*a+(ty-h.ay)*b;
+      const mid=px+(qx-px)*py/(py-qy);
+      if(Math.abs(mid)>=upperMin&&Math.abs(mid-d)>=lowerMin)return [tx,ty];
+      let waypoint,best=Infinity;
+      for(const [lo,up] of [
+        [Math.max(-hi,d-max),-upperMin],
+        [Math.max(upperMin,d-max),Math.min(hi,d-lowerMin)],
+        [d+lowerMin,Math.min(hi,d+max)]
+      ]){
+        if(lo>up)continue;
+        const margin=Math.min(4,(up-lo)/2);
+        const at=clamp(mid,lo+margin,up-margin);
+        const cost=hypot(at-px,py)+hypot(at-qx,qy);
+        if(cost<best){best=cost;waypoint=at}
+      }
+      // Aim just past the line so a damped approach actually changes sides.
+      const over=4*Math.sign(qy);
+      return [h.ax+a*waypoint-b*over,h.ay+b*waypoint+a*over];
+    }
+
+    // A straight spring aimed through a minimum-radius circle loses its
+    // tangential component and can get stuck on the wrong side. Deflect
+    // the step along the nearest tangent until the goal comes into view.
+    function steer(h,s,x,y,ex,ey,tx,ty,hi,max,reach=61){
+      [tx,ty]=crossing(h,x,y,ex,ey,tx,ty,hi,max);
+      const dx=tx-ex,dy=ty-ey,d=hypot(dx,dy);
+      if(d<.001)return [tx,ty];
+      const heading=atan2(dy,dx);
+      let left=0,right=0;
+      for(const [cx,cy,r] of [[h.ax,h.ay,upperMin],[x,y,lowerMin]]){
+        const a=cx-ex,b=cy-ey,q=hypot(a,b);
+        if(q<.001||q*q-r*r>d*d)continue;
+        const offset=wrap(atan2(b,a)-heading);
+        const arc=Math.asin(Math.min(1,r/q));
+        if(Math.abs(offset)>=arc)continue;
+        left=Math.min(left,offset-arc);
+        right=Math.max(right,offset+arc);
+      }
+      const turn=Math.abs(left+right)<.015?(s?left:right):left+right>0?left:right;
+      const step=Math.min(d,reach);
+      return [ex+step*cos(heading+turn),ey+step*sin(heading+turn)];
+    }
+
+    // Exact critically damped spring step for a fixed target over dt.
+    function approach(p,v,target,rate,dt){
+      const offset=p-target,delta=(v+rate*offset)*dt,k=Math.exp(-rate*dt);
+      return [target+(offset+delta)*k,(v-rate*delta)*k];
+    }
+
+    function follow(h,s,now){
+      const dt=clamp((now-h.last)/1000,0,.08);
+      if(!dt)return;
+      h.last=now;
+      const g=h.goal,arm=g.forearm;
+      const [wx,wy]=reachable(h,g.x,g.y);
+      let [ex,ey]=h.pose;
+      let [x,y]=h.wrist??h.pose.slice(2,4);
+      // Camera wrists are independent end effectors. A tray palm can turn
+      // over or point at the camera without pulling its sleeve sideways.
+      const v=h.velocity??=[0,0,0,0];
+      const steps=Math.ceil(dt*120),step=dt/steps;
+      const wm=h.wm,pm=h.pm;
+      // A wrist still catching up (acquisition, a corrected target) keeps
+      // the old spring: only a hand it already follows moves faster.
+      const near=smooth((200-hypot(wx-x,wy-y))/100);
+      const fast=moving(wm,150,300)*near,elbowFast=moving(pm,500,500)*near;
+      const elbowRate=22+38*elbowFast;
+      // Speeds may be bounded, but never below the observed motion.
+      const elbowSpeed=Math.max(1220,1.25*elbowFast*hypot(pm?.u??0,pm?.v??0));
+      const swingSpeed=Math.max(2400,1.25*hypot(fast*(wm?.u??0)-elbowFast*(pm?.u??0),
+                                                  fast*(wm?.v??0)-elbowFast*(pm?.v??0)));
+      let maxForearm;
+      for(let i=0;i<steps;i++){
+        [x,v[2]]=approach(x,v[2],wx,38,step);
+        [y,v[3]]=approach(y,v[3],wy,38,step);
+        const [px,py,hi,max]=elbowPole(h,s,x,y,arm,step);
+        maxForearm=max;
+        const [tx,ty]=steer(h,s,x,y,ex,ey,px,py,hi,max,61*elbowRate/22);
+        const [a,vx]=approach(ex,v[0],tx,elbowRate,step);
+        const [b,vy]=approach(ey,v[1],ty,elbowRate,step);
+        const [u,w]=cameraArm(h,x,y,a,b,hi,max);
+        // A small radial change near tangent circles can move their
+        // intersection by a large angle. Bound tangential and radial
+        // speeds separately, preserving the upper-arm projection.
+        const before=hypot(ex-h.ax,ey-h.ay),after=hypot(u-h.ax,w-h.ay);
+        const delta=elbowSpeed*step;
+        const r=clamp(after,before-delta,before+delta);
+        const start=atan2(ey-h.ay,ex-h.ax);
+        const angle=start+clamp(wrap(atan2(w-h.ay,u-h.ax)-start),-delta/r,delta/r);
+        const elbowX=h.ax+cos(angle)*r,elbowY=h.ay+sin(angle)*r;
+        v[0]=vx+(elbowX-a)/step;
+        v[1]=vy+(elbowY-b)/step;
+        ex=elbowX;ey=elbowY;
+      }
+      h.wrist=[x,y];
+      h.angle=atan2(ey-h.ay,ex-h.ax);
+      // During acquisition the target may move through the elbow. Respect
+      // the cuff radius and move around the elbow instead of flipping.
+      const [a,b,p,q]=h.pose;
+      const previous=hypot(p-a,q-b),start=atan2(q-b,p-a);
+      const span=hypot(x-ex,y-ey);
+      const r=clamp(clamp(span,lowerMin,maxForearm),previous-2000*dt,previous+2000*dt);
+      const swing=wrap(atan2(y-ey,x-ex)-start),angleLimit=dt*Math.min(18,swingSpeed/r);
+      const fore=start+clamp(swing,-angleLimit,angleLimit);
+      [x,y]=reachable(h,ex+r*cos(fore),ey+r*sin(fore));
+      h.pose=[ex,ey,x,y,h.base[4],h.base[5]];
+      h.turn=wrap(g.direction-h.palm);
+      const projected=clamp(hypot(x-ex,y-ey)/lowerLength,0,1);
+      const facing=Math.sqrt(1-projected*projected);
+      const aim=Number.isFinite(arm?.facing)?facing+.55*arm.weight*(arm.facing-facing):facing;
+      h.facing=aim+((h.facing??aim)-aim)*Math.exp(-dt/.052);
+      // Filter the roll as a vector. A depth sign error near an edge-on palm
+      // flips the knuckle line by half a turn; the vector then passes
+      // through zero instead of snapping the sleeve from one side to the other.
+      if(g.joints&&restRoll[s]!==undefined){
+        const {angle,weight}=forearmRoll(g.joints,x-ex,y-ey,h.facing);
+        const turn=angle-restRoll[s],c=Math.cos(turn),n=Math.sin(turn);
+        const r=h.roll??=[0,0],size=Math.hypot(r[0],r[1]);
+        // A real roll passes through the angles in between. Discount a
+        // reading opposite an established estimate unless it persists.
+        const agree=size>.3?(c*r[0]+n*r[1])/size:1;
+        const trust=.2+.8*clamp((agree+.5)/.7,0,1);
+        const k=(1-Math.exp(-dt/.11))*weight*trust;
+        r[0]+=k*(c-r[0]);
+        r[1]+=k*(n-r[1]);
+      }
     }
     function owner(e){return slots.find(h=>holding(h)&&h.id===e.pointerId)}
     function move(e){
@@ -1512,9 +2392,10 @@ const HandDrag=(()=>{
       }
       Object.assign(h,chosen,{px:x,py:y});
     }
-    function release(h){
+    function release(h,now=performance.now()){
       h.fixed=false;
-      h.released=h.pose;h.releaseTurn=h.turn;h.time=performance.now();
+      h.releaseUpper=hypot(h.pose[0]-h.ax,h.pose[1]-h.ay);
+      h.released=h.pose;h.releaseTurn=h.turn;h.time=now;
     }
     function unpin(){
       for(const h of slots)if(h&&h.fixed)release(h);
@@ -1535,7 +2416,17 @@ const HandDrag=(()=>{
       return [a,d,0,u,v,0,root[6]+(root[0]-a)*x+(root[3]-u)*y,
                           root[7]+(root[1]-d)*x+(root[4]-v)*y,1];
     }
-    return {frame,gloveRoot,down,move,up,reset,unpin,turn:s=>slots[s]?.turn??0,
+    // Sideways roll of the sleeve pattern, -1..1 (sine of the forearm roll),
+    // fading with the arm's return to its painted pose.
+    function twist(s,now=performance.now()){
+      const h=slots[s];
+      if(!h?.roll)return 0;
+      const fade=h.released?1-clamp((now-h.time)/300,0,1):1;
+      return fade*clamp(h.roll[1],-1,1);
+    }
+    return {frame,gloveRoot,down,move,up,reset,unpin,track,joints,twist,facing:s=>slots[s]?.facing,turn:s=>slots[s]?.turn??0,
+            cameraGoal:s=>slots[s]?.camera&&!slots[s].released?slots[s].goal:null,
+            behindHead:s=>!!(slots[s]?.camera&&slots[s].live?.behindHead),
             hover:e=>n<0?-1:pick(point(e)),
             get fixed(){return slots.some(h=>h?.fixed)},get held(){return slots.some(holding)},get active(){return latest>=0},get front(){return front()}};
   }
@@ -1579,7 +2470,7 @@ async function loadTexture(src){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.texStorage2D?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
  if(gl.texStorage2D)gl.generateMipmap(gl.TEXTURE_2D);
- return {texture,width:image.naturalWidth,height:image.naturalHeight};
+ return {texture,width:image.naturalWidth,height:image.naturalHeight,image};
 }
 async function loadLayer(layer,shared){
  const raster=shared||await loadTexture(layer.image);
@@ -1589,7 +2480,9 @@ async function loadLayer(layer,shared){
  const str=atob(layer.poses),data=new Uint8Array(str.length);
  for(let i=0;i<data.length;i++)data[i]=str.charCodeAt(i);
  const {nx,ny,scope}=layer;
- const res={name:layer.name,texture,blink,blinkFrames:layer.blinkFrames,points:buffer(withAxes(new Float32Array(data.buffer),nx*ny*2)),scope,step:nx*ny*8,mesh:grid(nx,ny,width,height)};
+ const vertices=data instanceof Float32Array?data:new Float32Array(data.buffer);
+ const res={name:layer.name,texture,blink,blinkFrames:layer.blinkFrames,points:buffer(withAxes(vertices,nx*ny*2)),scope,step:nx*ny*8,mesh:grid(nx,ny,width,height)};
+ if(layer.name==='长发')res.bend=HairContact.bind(layer,vertices,raster.image);
  res.introduced=!!layer.introduced;
  if(layer.field)res.flow=motionField(layer);
  if(layer.before)res.before=await loadLayer(layer.before,layer.before.image?null:raster);
@@ -1606,7 +2499,7 @@ function motionField(layer){
   const gpu=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,gpu);
   gl.bufferData(gl.ARRAY_BUFFER,z.byteLength,gl.DYNAMIC_DRAW);
   const rigid=layer.modes.map(key=>['breath','turn','rise','sway'].includes(key));
-  return (values,gain=1)=>{
+  return (values,gain=1,contact)=>{
     z.fill(0);
     for(let k=0,base=0;k<layer.modes.length;k++,base+=z.length){
       const c=values[layer.modes[k]]*(rigid[k]?1:gain)/512;
@@ -1614,11 +2507,112 @@ function motionField(layer){
       if(!c)continue;
       for(let j=0;j<z.length;j++)z[j]+=c*raw[base+j];
     }
+    contact?.(z);
     gl.bindBuffer(gl.ARRAY_BUFFER,gpu);
     gl.bufferSubData(gl.ARRAY_BUFFER,0,z);
     gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0);
   };
 }
+
+// A long lock is a strip of the original painted mesh, including its
+// hollow curl. Shift entire rows so contact never tears the loop apart.
+const HairContact=(()=>{
+  const {min,max,hypot,exp}=Math;
+  const unit=t=>min(1,max(0,t));
+  function ramp(a,b,x){
+    const t=unit((x-a)/(b-a));
+    return t*t*(3-2*t);
+  }
+  // A hanging sleeve supports the lock. A lifted or crossing forearm can
+  // pass in front. Measure the projection as well as the wrist height:
+  // a bent elbow can be low even while the hand is up at the chest.
+  function depth([ex,ey,wx,wy],[ax,ay],sign){
+    const drop=wy-ey;
+    const down=ramp(40,180,drop)*ramp(190,365,wy-ay)*
+      ramp(.28,.77,drop/max(1,hypot(wx-ex,drop)));
+    // An elbow above the shoulder puts the entire arm in front of the
+    // temple, even on the outside of the shoulder. The wrist moving
+    // across the chest only brings the forearm forward.
+    const high=ramp(-32,96,ay-ey);
+    const across=ramp(26,114,(ax-ex)*sign);
+    const lower=1-down*(1-ramp(50,152,(ax-wx)*sign));
+    return {upper:max(high,across*lower),lower:max(high,lower)};
+  }
+  // The lock slides around the side as the forearm comes forward. Use
+  // a solid edge along the cloth, never fade through the embroidered band.
+  function plane([x,y],[u,v],front,sign){
+    const length=max(1,hypot(u-x,v-y)),dx=(u-x)/length,dy=(v-y)/length;
+    const a=.18*dx+sign*dy,b=.18*dy-sign*dx;
+    const edge=(1-front)*(.18*length+140)-front*140;
+    return [a,b,-a*x-b*y-edge];
+  }
+  // Find each strand's centre of coverage in the bind texture once.
+  // The samples then follow the exact nine-view grid and spring offsets.
+  function bind({nx,ny},vertices,image){
+    const {naturalWidth:w,naturalHeight:h}=image;
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(image,0,0);
+    const alpha=ctx.getImageData(0,0,w,h).data;
+    const stride=nx*ny*2;
+    const strips=[1,-1].map(sign=>{
+      const edges=new Int32Array(ny),bend=new Float32Array(ny);
+      for(let row=0;row<ny;row++){
+        const y=Math.round((h-1)*row/(ny-1));
+        let sum=0,mass=0;
+        for(let x=sign>0?w>>1:0;x<(sign>0?w:w>>1);x++){
+          const a=alpha[4*(y*w+x)+3];
+          sum+=x*a;mass+=a;
+        }
+        const col=mass?Math.round(sum/mass*(nx-1)/(w-1)):Math.round((.5+sign*.28)*(nx-1));
+        edges[row]=2*(row*nx+col);
+      }
+      // Blend only in the unpainted gap between the two locks.
+      const weights=Float32Array.from({length:nx},(_,j)=>ramp(-.16,.16,sign*(j/(nx-1)-.5)));
+      return {edges,bend,weights,sign};
+    });
+    // A soft sleeve capsule. The influence fades once the arm has passed
+    // the strand, so folding both elbows in doesn't drag hair across the face.
+    function pressure(x,y,a,b,c,d,radius){
+      const dx=c-a,dy=d-b;
+      const t=unit(((x-a)*dx+(y-b)*dy)/max(1,dx*dx+dy*dy));
+      return 1-ramp(5,radius,hypot(x-a-t*dx,y-b-t*dy));
+    }
+    return (offset,ids,u,v,head,arms,anchors,depths)=>{
+      const [c,s,tx,ty]=head;
+      const f=[(1-u)*(1-v),u*(1-v),(1-u)*v,u*v];
+      for(let side=0;side<2;side++){
+        const {edges,bend,weights,sign}=strips[side];
+        const [ax,ay]=anchors[side][0],[ex,ey,wx,wy]=arms[side],z=depths[side];
+        for(let i=0;i<ny;i++){
+          const k=edges[i];
+          let x=offset[k],y=offset[k+1];
+          for(let j=0;j<4;j++){
+            const q=ids[j]*stride+k;
+            x+=vertices[q]*f[j];y+=vertices[q+1]*f[j];
+          }
+          const follow=1-ramp(454,860,y),a=x-483,b=y-531;
+          x+=follow*((c-1)*a-s*b+tx);y+=follow*(s*a+(c-1)*b+ty);
+          const upper=(1-z.upper)*pressure(x,y,ax,ay,ex,ey,87);
+          // Most pressure occurs as the sleeve is tangent to the hair.
+          const lower=(1-z.lower)*(1+4*z.lower)*pressure(x,y,ex,ey,wx,wy,119);
+          bend[i]=ramp(535,824,y)*max(30*upper,45*lower);
+        }
+        // Spread the load along the strand in both directions. Attach at
+        // the ear and keep the wind and head motion as the resting shape.
+        const falloff=exp(-h/((ny-1)*57));
+        for(let i=1;i<ny;i++)bend[i]+=falloff*(bend[i-1]-bend[i]);
+        for(let i=ny-2;i>=0;i--)bend[i]+=falloff*(bend[i+1]-bend[i]);
+        for(let i=0;i<ny;i++){
+          const push=-sign*bend[i]*ramp(.12,.38,i/(ny-1));
+          for(let j=0,k=i*nx*2;j<nx;j++,k+=2)offset[k]+=weights[j]*push;
+        }
+      }
+    };
+  }
+  return {depth,plane,bind};
+})();
 
 // 肩、手和头共用领口局部坐标，躯干按胸腰的投影决定弯曲。
 const $=q=>document.querySelector(q);
@@ -1628,9 +2622,9 @@ const stage=$('#stage');
 const canvas=stage?stage.querySelector('canvas'):$('canvas'),seek=$('#seek'),sound=$('#sound'),play=$('#play');
 const gl=canvas.getContext('webgl2',{alpha:!!stage,premultipliedAlpha:true,depth:false,antialias:true});
 const meshes=new Map(), byName=new Map();
-const frames=model.poses.length, audio=new Audio(model.sound);
+const frames=model.poses.length, audio=model.sound?new Audio(model.sound):new Audio();
 const stops=[['横扫',61],['抬臂',90],['比 V',132],['屈肘',153],['点指',239],['贴脸',317],['双拳',419],['张手',495],['收拳',598]];
-let face,hands,program,loc,flow,playing=true,ready=false,index=0,mode='auto',zoom=false;
+let face,hands,program,loc,flow,playing=true,ready=false,index=0,mode=model.gloveRig?'neutral':'auto',zoom=false;
 let speed=1,lastTime=0,pos=0,drag=null,release=null,live=true;
 let pinned=false,audible=false;
 const controls=[
@@ -1662,11 +2656,36 @@ function resetParams(){
  params=defaults;breeze=params.wind/100;
 }
 const clampAngle=a=>Math.max(-30,Math.min(30,a));
+// A live face (camera tracking) replaces the frame's head angles. The
+// sliders stay additive so the user can still trim an offset.
+let tracked=null,trackClock=0,trackGaze=[0,0];
 function faceAngles(x,y){
+ if(tracked)return [clampAngle(tracked.yaw+params.yaw),clampAngle(tracked.pitch+params.pitch)];
  return [clampAngle(x+params.yaw),clampAngle(y+params.pitch)];
 }
 
-let crop,armDrag,headPointer=null,wrists=[];
+let crop,armDrag,liveGloves,skins,headPointer=null,wrists=[];
+let surface,facePoints=null,faceGuide=null,wideArms=false;
+const torso=typeof TorsoTracking==='undefined'?null:TorsoTracking.create();
+let bodyFrame=null;
+function resetBody(){
+ torso?.reset();bodyFrame=null;
+}
+function followBody(n,now){
+ if(!tracked||!torso?.calibrated)return null;
+ const motion=torso.sample(now);
+ if(!motion.confidence)return null;
+ // Compose at the collar, not at the top left of the artwork. The head,
+ // sockets, spring supports and gloves must all inherit this same root.
+ const base=model.root[n],[a,b]=base,{x,y,roll,turn,scale,lean}=motion;
+ const c=scale*Math.cos(roll),s=scale*Math.sin(roll),A=a*c-b*s,B=a*s+b*c;
+ const root=[A,B,0,-B,A,0,
+   base[6]+x+483*(a-A)-641*(b-B),base[7]+y+483*(b-B)+641*(a-A),1];
+ const spine=model.spine[n].slice();
+ spine[0]+=.45*lean;spine[2]+=lean;
+ return {n,root,spine,turn:Math.max(-.39,Math.min(.39,model.turn[n]+turn)),
+   pose:{...motion,rootRoll:Math.atan2(B,A)}};
+}
 let breeze=1,calm=false,world,substeps=0,previousDrive,interacting=false;
 const speech=stage&&document.querySelector('#b-voice')
  ? voicePlayer(model.lines)
@@ -1690,12 +2709,13 @@ void main(){
    xy.x+=draft*loose*(1.-smoothstep(73.,170.,abs(xy.x-482.)));
  }
  if(part>0.5){
+   hem=vec3(0.);
    float follow=part>1.5?1.-smoothstep(454.,860.,xy.y):1.;
    vec2 v=xy-vec2(483.,531.);
    vec2 spin=mat2(head.x,head.y,-head.y,head.x)*v;
    xy+=follow*(spin-v+head.zw);
  }else xy=ElbowSkin(xy,bone);
- tex=uv;world=xy;
+ tex=uv;world=part>0.5?xy:hinge;
  vec2 scene=(root*vec3(xy,1.)).xy;
  if(garment>0.){
    // Interpolate camera-space bending along the spine. Keep the shoulders
@@ -1719,9 +2739,15 @@ out vec4 frag;
 uniform sampler2D img;
 in vec2 tex,world;
 uniform int skin;
+uniform vec3 sleevePlane;
 uniform vec4 sockets[2];
+${Elbow.lining}
 void main(){
- vec4 base=texture(img,tex);
+ vec4 base=SleeveLining(texture(img,tex));
+ float depth=dot(sleevePlane,vec3(world,1.));
+ float edge=max(.6,fwidth(depth)*.65);
+ float cover=smoothstep(-edge,edge,depth);
+ base*=cover;
  if(skin==0){frag=base;return;}
  float x=min(world.x,963.-world.x);
  if((skin==1 && x>382.)||world.y<544.)discard;
@@ -1746,7 +2772,7 @@ void main(){
  vec3 col=mix(tissue,light,h);
  vec3 ink=mix(vec3(.33,.137,.118),vec3(.48,.24,.21),t);
  col=mix(ink,col,smoothstep(2.-aa,2.+aa,d));
- frag=vec4(col*alpha,alpha);
+ frag=vec4(col*alpha,alpha)*cover;
 }`;
 
 function setup(){
@@ -1764,8 +2790,9 @@ function setup(){
  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  for(let j=0;j<5;j++) gl.enableVertexAttribArray(j);
- loc=Object.fromEntries(['img','crop','head','factor','bone','part','draft','skin','sockets[0]','root','spine','turn','garment'].map(n=>[n,gl.getUniformLocation(p,n)]));
+ loc=Object.fromEntries(['img','crop','head','factor','bone','part','draft','skin','sockets[0]','root','spine','turn','garment','sleevePlane'].map(n=>[n,gl.getUniformLocation(p,n)]));
  gl.uniform1i(loc.img,0);
+ gl.uniform3f(loc.sleevePlane,0,0,1);
  return p;
 }
 const identity=[1,0,0,0,1,0,0,0,1];
@@ -1777,8 +2804,8 @@ function bone(a,b,p,q,width){
  return [A,B,0,C,D,0,p[0]-A*a[0]-C*a[1],p[1]-B*a[0]-D*a[1],1];
 }
 
-function drive(n,shift,arms=model.arms[n]){
- const root=model.root[n],base=shift||model.poses[n];
+function drive(n,shift,arms=model.arms[n],root=model.root[n]){
+ const base=shift||model.poses[n];
  const [x,y]=faceAngles(base[0],base[1]);
  const dx=root[0]*483+root[3]*641+root[6]-483;
  const dy=root[1]*483+root[4]*641+root[7]-641;
@@ -1860,8 +2887,9 @@ function floatAir(n,shift,dt){
  substeps+=dt*120;
  const count=Math.floor(substeps);
  if(!count)return false;
- const arms=armDrag.active?armDrag.frame(n,crop,model.root[n]):model.arms[n];
- const next=drive(n,shift,arms);
+ const root=bodyFrame?.root??model.root[n];
+ const arms=armDrag.active?armDrag.frame(n,crop,root):model.arms[n];
+ const next=drive(n,shift,arms,root);
  stepAir(world,previousDrive,next,count);
  previousDrive=next;substeps-=count;
  return true;
@@ -1870,15 +2898,26 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  if(!ready)return;
  const [ax,ay,spin,tx,ty]=model.poses[n];
  const current=thumbnail?defaults:params;
- const roll=spin+current.roll*Math.PI/180;
+ // A tracked angle is in screen space. Cancel the body's rotation and
+ // discard the dance frame's local head tilt and sway while tracking.
+ const capture=tracked&&!thumbnail,body=capture&&bodyFrame?.n===n?bodyFrame:null;
+ const root=body?.root??model.root[n];
+ const roll=capture?(tracked.roll+current.roll)*Math.PI/180-Math.atan2(root[1],root[0])
+                   :spin+current.roll*Math.PI/180;
+ if(body)body.pose.faceCenter=[483+121*Math.sin(roll),531-121*Math.cos(roll)];
  const [x,y]=thumbnail?[ax,ay]:faceAngles(shift?shift[0]:ax,shift?shift[1]:ay);
+ // Contact uses an expression-independent projection. A blink in response
+ // to a touch must not move its own trigger zone.
+ const contactPoints=capture&&liveGloves?surface.project(x,y,roll):null;
  const u=1+x/30,v=1-y/30,col=Math.min(1,Math.floor(u)),row=Math.min(1,Math.floor(v)),a=row*3+col;
  const ids=[a,a+1,a+3,a+4], ratio=thumbnail?1.25:canvas.width/canvas.height;
- const root=model.root[n];
- const h=near?697:1240;
+ // A fixed wide shot accommodates the full arm span without changing
+ // camera scale mid-gesture. Keep the lower crop at the artwork hem.
+ const wide=wideArms&&surface&&!near&&!thumbnail;
+ const h=near?697:wide?Math.max(1510,2490/ratio):1240;
  const faceX=root[0]*483+root[3]*410+root[6];
  const faceY=root[1]*483+root[4]*410+root[7];
- crop=[(near?faceX:481)-ratio*h/2,near?faceY-344:-110,ratio*h,h];
+ crop=[(near?faceX:481)-ratio*h/2,near?faceY-344:1130-h,ratio*h,h];
  const arms=thumbnail?model.arms[n]:armDrag.frame(n,crop,root);
  if(stage&&!thumbnail){
    wrists=arms.map(([,,x,y])=>[(root[0]*x+root[3]*y+root[6]-crop[0])/crop[2],
@@ -1895,17 +2934,32 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  gl.useProgram(program);
  gl.uniform4fv(loc.crop,crop);
  gl.uniformMatrix3fv(loc.root,false,root);
- gl.uniform4fv(loc.spine,model.spine[n]);
- gl.uniform1f(loc.turn,model.turn[n]);
+ gl.uniform4fv(loc.spine,body?.spine??model.spine[n]);
+ gl.uniform1f(loc.turn,body?.turn??model.turn[n]);
  gl.uniform2f(loc.factor,u-col,v-row);
- gl.uniform4f(loc.head,Math.cos(roll),Math.sin(roll),tx,ty);
+ const head=[Math.cos(roll),Math.sin(roll),capture?0:tx,capture?0:ty];
+ gl.uniform4fv(loc.head,head);
  if(stage&&!thumbnail){
-   const talking=speech?.sample();
-   face.update(n,talking&&expr==='auto'?'neutral':expr,x,y,attention.sample,current,talking);
+   if(tracked){
+     // Gaze rides on the tuning sliders; the lagged copy drives the
+     // jelly-eye highlight so a quick glance still leaves an overshoot.
+     const live={...tracked.face,clock:trackClock,
+       touch:contactPoints&&surface.touch.sample(contactPoints,arms,armDrag.cameraGoal,performance.now()),
+       lagX:(trackGaze[0]-tracked.gazeX)*.095,lagY:(trackGaze[1]-tracked.gazeY)*.057};
+     const tune={...current,gazeX:current.gazeX+tracked.gazeX,gazeY:current.gazeY+tracked.gazeY};
+     face.update(n,'live',x,y,null,tune,null,live);
+   }else{
+     const talking=speech?.sample();
+     face.update(n,talking&&expr==='auto'?'neutral':expr,x,y,attention.sample,current,talking);
+   }
  }
  else face.update(n,expr,x,y);
- function paint(name,matrix=identity,front=0){
-   Elbow.bind(gl,program,name,air,current.cloth/100);
+ if(surface&&!thumbnail){
+   facePoints=surface.project(x,y,roll,capture?0:tx,capture?0:ty,face.landmarks);
+   faceGuide?.(facePoints,root,crop);
+ }
+ function paint(name,matrix=identity,front=0,shape=null,bend=null,twist=0){
+   Elbow.bind(gl,program,name,air,current.cloth/100,shape,bend,twist);
    gl.uniform1i(loc.skin,front?1+front:name==="肩部"?1:0);
    const layer=byName.get(name);
    const {texture,points,step,mesh,scope}=layer;
@@ -1915,7 +2969,8 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
    gl.uniform1f(loc.part,headPart);gl.uniformMatrix3fv(loc.bone,false,matrix);
    if(layer.flow){
      const gain=(name==='上身'?current.cloth:name==='缎带'?current.ribbon:current.hair)/100;
-     layer.flow(air,gain);
+     layer.flow(air,gain,layer.bend&&(
+       offsets=>layer.bend(offsets,ids,u-col,v-row,head,arms,model.anchors,depths)));
    }
    else {gl.disableVertexAttribArray(5);gl.vertexAttrib2f(5,0,0)}
    gl.bindTexture(gl.TEXTURE_2D,face.get(name)||texture);
@@ -1934,40 +2989,78 @@ function render(n,expr=mode,near=zoom,shift=null,thumbnail=null){
  const across=[arms[0][0]<model.anchors[0][0][0],arms[1][0]>model.anchors[1][0][0]];
  const top=thumbnail||armDrag.front<0?Number(arms[0][5]>=arms[1][5]):armDrag.front;
  const order=[1-top,top];
- function limb(s,upper){
+ const behind=s=>!thumbnail&&armDrag.behindHead(s);
+ const depths=arms.map((arm,s)=>behind(s)?{upper:0,lower:0}:
+   HairContact.depth(arm,model.anchors[s][0],s?-1:1));
+ function limb(s,upper,cloth=true,glove=false){
    const suffix=s?'L':'R';
    const [A,,E,,W]=model.anchors[s];
    const [ex,ey,wx,wy,scale,z]=arms[s];
    const elbow=[ex,ey],wrist=[wx,wy];
+   const joints=!thumbnail&&liveGloves&&armDrag.joints(s);
+   const bend=Elbow.curve(model.anchors[s],elbow,wrist);
    if(upper){
-     paint(upper+suffix,bone(A,E,A,elbow,1));
+     Elbow.textile(gl,joints,()=>paint(upper+suffix,bone(A,E,A,elbow,1),0,null,bend));
      return;
    }
-   const breadth=.96+Math.max(-.04,Math.min(.13,(.69-z)*.45));
+   const span=Math.max(1,Math.hypot(wx-ex,wy-ey)),rest=Math.hypot(W[0]-E[0],W[1]-E[1]);
+   const facing=joints?(armDrag.facing(s)??Math.sqrt(Math.max(0,1-(span/rest)**2))):0;
+   const shape=joints?Elbow.profile(rest,span,facing):null;
+   const breadth=shape?.breadth??(.96+Math.max(-.04,Math.min(.13,(.69-z)*.45)));
    const mat=bone(E,W,elbow,wrist,breadth);
-   paint('宽袖'+suffix,mat);
-   paint('袖口'+suffix,mat);
-   hands.draw(s,n,wx,wy,scale,crop,thumbnail?root:armDrag.gloveRoot(s),mat,thumbnail?0:armDrag.turn(s));
+   if(cloth){
+     Elbow.textile(gl,joints,()=>{
+       const twist=thumbnail?0:armDrag.twist(s);
+       paint('宽袖'+suffix,mat,0,shape,bend,twist);
+       paint('袖口'+suffix,mat,0,shape,bend,twist);
+     });
+   }
+   if(!glove)return;
+   if(joints){
+     // The glove clips against the painted edge using its local tangent.
+     const k=rest*shape.tip/span;
+     const edge=shape.blend?bone(E,W,[wx+(ex-wx)*k,wy+(ey-wy)*k],wrist,breadth):mat;
+     liveGloves.draw(s,skins[s].deform(joints),wx,wy,crop,root,edge);
+   }else{
+     hands.draw(s,n,wx,wy,scale,crop,thumbnail?root:armDrag.gloveRoot(s),mat,thumbnail?0:armDrag.turn(s));
+   }
+ }
+ function upperSleeve(s){
+   // Keep lining, skin and folded lip together on whichever side of
+   // the hair the arm occupies. The red lining belongs behind the skin.
+   limb(s,'上臂内衬');
+   paint('肩部',identity,s+1);
+   limb(s,'上臂');
  }
  for(const [name] of byName){
    if(name==='肩部')continue;
    if(name==='上身'){
      // The rear lip wraps behind the skin, the folded front lip over it.
-     for(const s of order)if(!across[s])limb(s,'上臂内衬');
+     for(const s of order)if(!across[s]&&depths[s].upper<1)limb(s,'上臂内衬');
      paint('肩部');
-     for(const s of order)if(!across[s])limb(s,'上臂');
+     for(const s of order)if(!across[s]&&depths[s].upper<1)limb(s,'上臂');
    }
-   if(name==='长发')for(const s of order)if(across[s]){
-     limb(s,'上臂内衬');
-     paint('肩部',identity,s+1);
+   if(name==='长发')for(const s of order){
+     // The shoulder seam only selects the bodice underlay. It must
+     // never flip a whole lock behind the upper arm in a single frame.
+     if(across[s]&&depths[s].upper<1)upperSleeve(s);
+     if(depths[s].lower<1)limb(s,false,true,behind(s));
    }
    if(!/^(上臂|宽袖|袖口)/.test(name))paint(name);
  }
- // During the cross-body sweep the near upper arm travels in front
- // of the bodice. Blend out the root into the same shoulder underlay.
- for(const s of order){
-   if(across[s])limb(s,'上臂');
-   limb(s,false);
+ // Transitioning cloth already has an opaque backing below the hair.
+ // Draw the glove exactly once, keeping raised hands in front of the face.
+ for(const s of order)if(!behind(s)){
+   const {upper,lower}=depths[s];
+   const [ex,ey,wx,wy]=arms[s],sign=s?-1:1;
+   if(upper>0){
+     if(upper<1)gl.uniform3fv(loc.sleevePlane,HairContact.plane(model.anchors[s][0],[ex,ey],upper,sign));
+     upperSleeve(s);
+     if(upper<1)gl.uniform3f(loc.sleevePlane,0,0,1);
+   }
+   if(lower>0&&lower<1)gl.uniform3fv(loc.sleevePlane,HairContact.plane([ex,ey],[wx,wy],lower,sign));
+   limb(s,false,lower>0,true);
+   if(lower>0&&lower<1)gl.uniform3f(loc.sleevePlane,0,0,1);
  }
 }
 function label(n){
@@ -2040,10 +3133,18 @@ function idleLook(now,dt){
    a.at=at;a.sample={dx:a.x,dy:a.y,blink:blink*blink*(3-2*blink),phase:a.time};
  }
 }
+let renderedSample=null;
 function tick(now){
  if(!live)return;
  requestAnimationFrame(tick);
  if(document.hidden){lastTime=now;return}
+ // Facecap receives one new pose per camera frame. Skip duplicate draws
+ // and texture uploads, keeping wind and cloth moving through camera gaps.
+ // Playback and pointer interaction keep the display's full refresh rate.
+ if(!playing&&!drag&&!release&&!armDrag.active&&!interacting&&document.getElementById('cam')){
+   if(!bodyFrame&&tracked===renderedSample&&now-lastTime<(tracked?50:32))return;
+ }
+ renderedSample=tracked;
  const dt=Math.min(.25,Math.max(0,now-lastTime)/1000);lastTime=now;
  if(interacting&&!armDrag.active){
    interacting=false;
@@ -2059,10 +3160,16 @@ function tick(now){
    h=release.from.map((a,i)=>a+(model.poses[n][i]-a)*k);
    if(f===1)release=null;
  }
- if(stage)idleLook(now,dt);
+ if(stage&&!tracked)idleLook(now,dt);
+ if(tracked){
+   trackClock+=dt;
+   const k=1-Math.exp(-dt/.09);
+   trackGaze[0]+=(tracked.gazeX-trackGaze[0])*k;trackGaze[1]+=(tracked.gazeY-trackGaze[1])*k;
+ }
+ bodyFrame=followBody(n,now);
  const drift=floatAir(n,h,dt);
  if(n!==index)show(n,h);
- else if(drift||h||interacting)render(n,mode,zoom,h);
+ else if(drift||h||interacting||tracked)render(n,mode,zoom,h);
  if(stage)notifyState();
 }
 function button(container,label,id,click){
@@ -2148,10 +3255,15 @@ async function init(){
  face=await Expressions.create(gl,model.layers,model.reference);
  hands=Gloves.create(gl,model.gloves);
  await hands.ready;
- armDrag=HandDrag.create({canvas,model,hit:hands.hit});
+ if(stage&&typeof FaceSurface!=='undefined')surface=FaceSurface.create(model.layers);
+ if(model.gloveRig){
+   skins=model.gloveRig.map(side=>GloveSkin.create(side));
+   liveGloves=LiveGloves.create(gl,model.gloveRig,model.anchors);
+ }
+ armDrag=HandDrag.create({canvas,model,hit:hands.hit,liveHit:liveGloves?.hit});
  audio.loop=true;
  if(stage)sizeStage();else ui();
- pointerControl();ready=true;jump(132);lastTime=performance.now();
+ pointerControl();ready=true;jump(Math.min(132,frames-1));lastTime=performance.now();
  if(!stage)$('#failure').hidden=true;
  requestAnimationFrame(tick);
 }
@@ -2171,7 +3283,7 @@ const listeners=new Set();
 function state(){
  return {params,playing,calm,sound:audible,pin:pinned,frame:index,face:mode,wind:Math.round(breeze*100),
          voice:!!speech?.text,subtitle:speech?.text??'',
-         close:zoom,rate:speed,held:!!armDrag?.held,fixed:!!armDrag?.fixed};
+         close:zoom,rate:speed,held:!!armDrag?.held,fixed:!!armDrag?.fixed,tracking:!!tracked};
 }
 let prev=null;
 function notifyState(){
@@ -2184,6 +3296,7 @@ function notifyState(){
 // advancing the clock or resizing the visible drawing buffer.
 const thumbnails=new Map();
 function preview(n,expr='auto'){
+ n=Math.min(n,frames-1);
  const key=n+'-'+expr;
  if(thumbnails.has(key))return thumbnails.get(key);
  const target=document.createElement('canvas');
@@ -2207,6 +3320,16 @@ if(stage){
  window.Sand={
    ready:started,controls,set:setParam,resetParams,state,preview,wrists:()=>wrists,play:setPlaying,sound:music,pin:setPin,
    reset(){armDrag.unpin()},
+   handRest:()=>model.gloveRig.map(side=>side.joints),
+   shoulders:()=>model.anchors.map(([point])=>point.slice()),
+   pairPalms:()=>PalmContact.create(model.gloveRig,GloveSkin),
+   faceSurface:()=>facePoints,
+   observeBody(pose,t,aspect){return tracked?torso?.observe(pose,t,aspect):undefined},
+   bodyPose:()=>bodyFrame?.pose??null,
+   resetBody,
+   faceGuide(fn){faceGuide=fn;if(ready&&fn)render(index,mode,zoom,drag)},
+   handJoints:s=>armDrag.joints(s),
+   trackHands(goals){if(!goals)surface?.touch.reset();armDrag.track(goals)},
    pose(n){jump(Math.min(frames-1,Math.max(0,Math.round(n))))},
    face(id){if(Expressions.modes.some(x=>x.id===id)){mode=id;show(index)}},
    wind(value){setParam('wind',value)},
@@ -2216,7 +3339,17 @@ if(stage){
      notifyState();
    },
    calm(on){calm=!!on;notifyState()},
-   close(on){zoom=on;show(index)},
+   // Feed one tracking sample: {yaw,pitch,roll,gazeX,gazeY,face:{...}},
+   // or null to hand the head back to the dance frame.
+   track(sample){
+     if(!sample){surface?.touch.reset();resetBody()}
+     if(sample&&!tracked){setPlaying(false);drag=null;headPointer=null;release=null;speech?.stop();trackGaze=[sample.gazeX,sample.gazeY]}
+     const was=!!tracked;tracked=sample||null;
+     if(was&&!tracked)show(index);
+     if(was!==!!tracked)notifyState();
+   },
+   wideArms(on){wideArms=!!on;if(on)zoom=false;show(index);notifyState()},
+   close(on){zoom=on;if(on)wideArms=false;show(index);notifyState()},
    rate(value){speed=value;audio.playbackRate=speed},
    onchange(cb){listeners.add(cb);if(ready)cb(state());return ()=>listeners.delete(cb)}
  };
