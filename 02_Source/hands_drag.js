@@ -149,6 +149,34 @@ const HandDrag=(()=>{
       return {ax,ay,initial,angle:initial,upper,short,long,q,reach,
         base,pose:base,turn,startTurn:turn,bend,palm};
     }
+    // Pose elbows arrive every other camera frame. The fixed elbow spring
+    // that hides those steps trails a moving arm by about 80 ms, more while
+    // the speed limits bind. Estimate each target's velocity per sample.
+    // While the elbow moves, use a faster spring and speed limits no lower
+    // than the measured motion. Below the speed thresholds nothing changes:
+    // a still arm keeps its old smoothing. The wrist keeps its spring:
+    // a faster one, or extrapolating it, made a moving glove shake.
+    const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+    function motion(h,key,x,y,t,keep,cutoff){
+      const m=h[key];
+      const rest={x,y,t,u:0,v:0,su:0,sv:0};
+      if(!keep||!m||!(t>m.t)||t-m.t>150)return h[key]=rest;
+      const dt=(t-m.t)/1000,vx=(x-m.x)/dt,vy=(y-m.y)/dt;
+      // A remapped or corrected target jumps: not a velocity.
+      if(hypot(vx,vy)>9000)return h[key]=rest;
+      // Follow a slowing hand quickly, an accelerating one smoothly. The
+      // slower estimate decides whether the hand moves at all: on recorded
+      // clips a still hand passes 150 units/s in 20% of frames at 3 Hz, 2% at 1.5 Hz.
+      const ease=(a,b,hz)=>{
+        const k=1-Math.exp(-2*PI*(vx*vx+vy*vy<a*a+b*b?12:hz)*dt);
+        return [a+k*(vx-a),b+k*(vy-b)];
+      };
+      const [u,v]=ease(m.u,m.v,cutoff),[su,sv]=ease(m.su,m.sv,1.5);
+      return h[key]={x,y,t,u,v,su,sv};
+    }
+    const moving=(m,lo,range)=>m?smooth((hypot(m.su,m.sv)-lo)/range):0;
+    // Contact, chest, pressed palms and inferred hands keep the old springs.
+    const free=g=>!!g&&!g.inferred&&!g.pressed&&!g.behindHead&&!g.contact&&!g.chest&&!(g.palmContact?.weight>0);
     function down(e){
       if(n<0||e.button>0)return false;
       const p=point(e),s=pick(p);
@@ -192,7 +220,10 @@ const HandDrag=(()=>{
         }
         const h=slots[s];
         h.pair=null;
+        const keep=h.goal?.trackId===goal.trackId&&free(h.goal)&&free(goal);
         h.goal=goal;h.live=goal;h.seen=now;
+        h.keep=keep;
+        motion(h,'wm',...reachable(h,goal.x,goal.y),Number.isFinite(goal.t)?goal.t:now,keep,3);
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
       }
       if(goals[0]&&goals[1]&&slots.every(h=>h?.camera&&!h.released)){
@@ -203,6 +234,15 @@ const HandDrag=(()=>{
         joinElbows();
         // Do not reverse the sleeve overlay on tiny palm-size fluctuations.
         if(frontBefore>=0&&goals[frontBefore].size*1.16>=goals[1-frontBefore].size)latest=frontBefore;
+      }
+      // The elbow target changes with each Pose sample: measure it then.
+      for(let s=0;s<2;s++){
+        const h=slots[s],g=goals[s],seen=g?.forearm?.observation?.t;
+        if(!g||!h?.camera||h.released||h.goal!==g)continue;
+        if(!Number.isFinite(seen)){h.pm=null;continue}
+        if(h.keep&&h.pm?.seen===seen)continue;
+        const [x,y]=elbowPole(h,s,...reachable(h,g.x,g.y),g.forearm,0);
+        motion(h,'pm',x,y,seen,h.keep,2).seen=seen;
       }
     }
     // Nominal drawn lengths at full lateral extension. At the outer edge
@@ -386,7 +426,7 @@ const HandDrag=(()=>{
     // A straight spring aimed through a minimum-radius circle loses its
     // tangential component and can get stuck on the wrong side. Deflect
     // the step along the nearest tangent until the goal comes into view.
-    function steer(h,s,x,y,ex,ey,tx,ty,hi,max){
+    function steer(h,s,x,y,ex,ey,tx,ty,hi,max,reach=61){
       [tx,ty]=crossing(h,x,y,ex,ey,tx,ty,hi,max);
       const dx=tx-ex,dy=ty-ey,d=hypot(dx,dy);
       if(d<.001)return [tx,ty];
@@ -402,7 +442,7 @@ const HandDrag=(()=>{
         right=Math.max(right,offset+arc);
       }
       const turn=Math.abs(left+right)<.015?(s?left:right):left+right>0?left:right;
-      const step=Math.min(d,61);
+      const step=Math.min(d,reach);
       return [ex+step*cos(heading+turn),ey+step*sin(heading+turn)];
     }
 
@@ -424,21 +464,31 @@ const HandDrag=(()=>{
       // over or point at the camera without pulling its sleeve sideways.
       const v=h.velocity??=[0,0,0,0];
       const steps=Math.ceil(dt*120),step=dt/steps;
+      const wm=h.wm,pm=h.pm;
+      // A wrist still catching up (acquisition, a corrected target) keeps
+      // the old spring: only a hand it already follows moves faster.
+      const near=smooth((200-hypot(wx-x,wy-y))/100);
+      const fast=moving(wm,150,300)*near,elbowFast=moving(pm,500,500)*near;
+      const elbowRate=22+38*elbowFast;
+      // Speeds may be bounded, but never below the observed motion.
+      const elbowSpeed=Math.max(1220,1.25*elbowFast*hypot(pm?.u??0,pm?.v??0));
+      const swingSpeed=Math.max(2400,1.25*hypot(fast*(wm?.u??0)-elbowFast*(pm?.u??0),
+                                                  fast*(wm?.v??0)-elbowFast*(pm?.v??0)));
       let maxForearm;
       for(let i=0;i<steps;i++){
         [x,v[2]]=approach(x,v[2],wx,38,step);
         [y,v[3]]=approach(y,v[3],wy,38,step);
         const [px,py,hi,max]=elbowPole(h,s,x,y,arm,step);
         maxForearm=max;
-        const [tx,ty]=steer(h,s,x,y,ex,ey,px,py,hi,max);
-        const [a,vx]=approach(ex,v[0],tx,22,step);
-        const [b,vy]=approach(ey,v[1],ty,22,step);
+        const [tx,ty]=steer(h,s,x,y,ex,ey,px,py,hi,max,61*elbowRate/22);
+        const [a,vx]=approach(ex,v[0],tx,elbowRate,step);
+        const [b,vy]=approach(ey,v[1],ty,elbowRate,step);
         const [u,w]=cameraArm(h,x,y,a,b,hi,max);
         // A small radial change near tangent circles can move their
         // intersection by a large angle. Bound tangential and radial
         // speeds separately, preserving the upper-arm projection.
         const before=hypot(ex-h.ax,ey-h.ay),after=hypot(u-h.ax,w-h.ay);
-        const delta=1220*step;
+        const delta=elbowSpeed*step;
         const r=clamp(after,before-delta,before+delta);
         const start=atan2(ey-h.ay,ex-h.ax);
         const angle=start+clamp(wrap(atan2(w-h.ay,u-h.ax)-start),-delta/r,delta/r);
@@ -455,7 +505,7 @@ const HandDrag=(()=>{
       const previous=hypot(p-a,q-b),start=atan2(q-b,p-a);
       const span=hypot(x-ex,y-ey);
       const r=clamp(clamp(span,lowerMin,maxForearm),previous-2000*dt,previous+2000*dt);
-      const swing=wrap(atan2(y-ey,x-ex)-start),angleLimit=dt*Math.min(18,2400/r);
+      const swing=wrap(atan2(y-ey,x-ex)-start),angleLimit=dt*Math.min(18,swingSpeed/r);
       const fore=start+clamp(swing,-angleLimit,angleLimit);
       [x,y]=reachable(h,ex+r*cos(fore),ey+r*sin(fore));
       h.pose=[ex,ey,x,y,h.base[4],h.base[5]];

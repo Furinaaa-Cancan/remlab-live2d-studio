@@ -1069,6 +1069,8 @@ const HandMapping=(()=>{
       for(let s=0;s<2;s++)if(!goals[s]&&exits[s])follow(s);
       if(!goals.some(g=>g?.behindHead))pairElbows(goals,t,aspect,!!(bodyRoll||faceCenter));
       else pairedPose=null;
+      // The camera time of every target, for the arm's motion estimate.
+      for(const g of goals)if(g)g.t=t;
       return goals;
     }
     return {observe,update,get face(){return face}};
