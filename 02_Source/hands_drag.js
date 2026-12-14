@@ -286,8 +286,20 @@ const HandDrag=(()=>{
           const along=dx*u+dy*v,perp=dx*v-dy*u;
           const measured=Number.isFinite(arm.upper)?arm.upper*upperLength:span;
           const estimate=(2*measured+a*u+b*v)/3;
+          // The elbow where the shoulder ray meets the observed forearm line
+          // through the wrist keeps both directions. Move halfway towards it
+          // where the two lines cross clearly at believable arm lengths.
+          let est=estimate;
+          const fl=hypot(arm.dx,arm.dy);
+          if(fl>.001){
+            const fx=arm.dx/fl,fy=arm.dy/fl,det=fx*v-u*fy;
+            const rt=(fx*dy-dx*fy)/det,tt=(u*dy-v*dx)/det;
+            const fits=rt>upperMin&&rt<upperLength*1.15&&tt>lowerMin&&tt<lowerLength*1.15;
+            const w=fits?.5*clamp((Math.abs(det)-.15)/.25,0,1):0;
+            if(w>0)est+=w*(rt-est);
+          }
           const far=Math.sqrt(Math.max(0,max*max-perp*perp));
-          let r=clamp(estimate,along-far,along+far);
+          let r=clamp(est,along-far,along+far);
           if(Math.abs(perp)<lowerMin){
             const near=Math.sqrt(lowerMin*lowerMin-perp*perp);
             if(Math.abs(r-along)<near)r=along+(r>=along?near:-near);

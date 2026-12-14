@@ -54,6 +54,7 @@ function recording(s,{ratio=16/9,fps=60,gain=1,matched=false,faceOnly=false}={})
     const u=diff(elbow,anchors[s]),f=diff(elbow,wrist);
     assert.ok(u>=84.99&&u<=350.01&&f>=67.99&&f<=425.01,'sleeve length limits');
     return {elbow,wrist,target,desired:[ax+sign*ux*1000,ay+uy*1000],
+      forearm:[e.world.x-w.world.x,w.world.y-e.world.y],
       tilt:Math.atan2(sign*(x-ax),y-ay)/radians};
   };
 }
@@ -107,5 +108,18 @@ test('at an unreachable wrist the two segments extend up to the rig limit',()=>{
     assert.ok(Math.abs(diff(r.wrist,anchors[s])-773)<.1);
     const returned=tick(12,{ticks:120});
     assert.ok(diff(returned.wrist,returned.target)<.05);
+  }
+});
+
+test('the drawn forearm keeps the observed forearm direction when both segments are foreshortened',()=>{
+  // Human proportions, not the drawing's: the elbow on the shoulder ray is
+  // also placed where the observed forearm line through the wrist meets it.
+  const angle=(a,b)=>Math.abs(Math.atan2(a[0]*b[1]-a[1]*b[0],a[0]*b[0]+a[1]*b[1]))/radians;
+  for(const s of [0,1]){
+    for(const [heading,bend,upper,lower] of [[0,40,.14,.12],[30,60,.15,.1],[-20,-50,.12,.12],[45,90,.16,.1]]){
+      const row=recording(s)(bend,{heading,upper,lower,ticks:80});
+      const drawn=[row.wrist[0]-row.elbow[0],row.wrist[1]-row.elbow[1]];
+      assert.ok(angle(drawn,row.forearm)<3,`${s} ${heading} ${bend}: ${angle(drawn,row.forearm)}`);
+    }
   }
 });
