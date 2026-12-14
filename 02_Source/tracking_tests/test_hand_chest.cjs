@@ -335,3 +335,37 @@ test('a followed arm is held through a Pose gap and let go once the person has l
     assert.equal(left[10],null,`${s} let go`);
   }
 });
+
+test('palms pressed together keep both gloves on their own wrists while MediaPipe sees one hand',()=>{
+  const aspect=4/3;
+  const pair=gap=>[0,1].map(s=>scene(s,{u:(s?-1:1)*gap,v:.62,curl:.2,aspect}));
+  // Pose wrists of the pair; pressed palms bring them within a few cm.
+  const wristsOf=(hands,t,close)=>{
+    const [r,l]=hands.map(x=>x.h.points[0]),mx=(r.x+l.x)/2;
+    return close?{right:{...r,x:mx-.02,visibility:.9},left:{...l,x:mx+.02,visibility:.9},t}:
+      {right:{...r,visibility:.9},left:{...l,visibility:.9},t};
+  };
+  const m=mapping();
+  let t=0,g;
+  // Seen apart first, then pressed: MediaPipe now fits only the right hand
+  // and calls it a left hand, as it does for palms pressed together.
+  for(let i=0;i<10;i++,t+=33){
+    const hands=pair(.3);m.observe(hands[0].face,t,aspect);
+    g=m.update(hands.map(x=>x.h),t,aspect,1,null,{wrists:wristsOf(hands,t)});
+    assert.ok(g[0]&&g[1],`apart ${i}`);
+  }
+  for(let i=0;i<20;i++,t+=33){
+    const hands=pair(.04);m.observe(hands[0].face,t,aspect);
+    const one={...hands[0].h,side:'Left',trackId:5};
+    g=m.update([one],t,aspect,1,null,{wrists:wristsOf(hands,t,true)});
+  }
+  assert.ok(g[0]?.pressed&&g[1]?.pressed,'both gloves pressed');
+  // The person's right glove stays on the right wrist (drawn further right).
+  assert.ok(g[0].x>g[1].x,`sides ${g[0].x} ${g[1].x}`);
+  // Hands seen apart again: normal tracking.
+  for(let i=0;i<4;i++,t+=33){
+    const hands=pair(.3);m.observe(hands[0].face,t,aspect);
+    g=m.update(hands.map(x=>x.h),t,aspect,1,null,{wrists:wristsOf(hands,t)});
+  }
+  assert.ok(g[0]&&g[1]&&!g[0].pressed&&!g[1].pressed,'released');
+});

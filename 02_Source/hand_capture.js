@@ -459,7 +459,7 @@ const HandMapping=(()=>{
   }
 
   function create(bind,shoulders,pairPalms){
-    let face=null,torso=null,bodyFrame=null,clasp=null;
+    let face=null,torso=null,bodyFrame=null,clasp=null,pair=null,together=null;
     const exits=[null,null];
     const alignment=[null,null];
     const solve=bind.map(r=>skeleton(r));
@@ -833,26 +833,52 @@ const HandMapping=(()=>{
     // Pressed palms hide each other and the hand detector loses both. The
     // body model still sees the wrists. Keep the last pressed pose, moved
     // with the midpoint of the two body wrists, while they stay together.
-    function pressPalms(goals,wrists,t,aspect){
+    function pressPalms(goals,wrists,t,aspect,place){
       const fresh=wrists&&t-wrists.t<250&&
         [wrists.right,wrists.left].every(w=>Number.isFinite(w?.x)&&Number.isFinite(w?.y)&&(w.visibility??1)>=.3);
-      const mid=fresh?{x:(wrists.right.x+wrists.left.x)/2,y:(wrists.right.y+wrists.left.y)/2}:null;
-      const apart=fresh?Math.hypot(wrists.right.x-wrists.left.x,(wrists.right.y-wrists.left.y)/aspect)/face.width:null;
+      const W=fresh?[wrists.right,wrists.left]:null;
+      const apart=fresh?Math.hypot(W[0].x-W[1].x,(W[0].y-W[1].y)/aspect)/face.width:null;
+      const at=W&&W.map((w,s)=>place(w,s));
+      const mid=at&&[(at[0][0]+at[1][0])/2,(at[0][1]+at[1][1])/2];
+      const both=goals[0]&&goals[1];
+      // Hands seen apart, with their Pose wrists: they shape the gloves when
+      // the palms meet and MediaPipe no longer separates them.
+      if(both&&at&&!clasp)pair={targets:goals.map(g=>structuredClone(g)),at,t};
       if(goals[0]?.palmContact?.weight>.3&&goals[1]?.palmContact){
         clasp={targets:goals.map(g=>structuredClone(g)),mid,apart,t};
         return;
       }
-      if(!clasp)return;
-      if(goals[0]||goals[1]){clasp=null;return}
-      if(!fresh){if(t-clasp.t>400)clasp=null;return}
+      if(!clasp){
+        // Palms pressed together: MediaPipe reports one hand, a fit merged
+        // between both, or none, with unreliable labels. Pose still tells
+        // the two wrists apart. Enter once they stay close for 150 ms with
+        // one hand seen between them; each glove goes to its own wrist with
+        // the shape it had before the hands met. Two hands still reported
+        // separately are crossing or clapping, not pressed.
+        const seen=mid&&!both&&goals.some(g=>g&&Math.hypot(g.x-mid[0],g.y-mid[1])<244);
+        if(!(apart<.8&&seen&&pair&&t-pair.t<2000)){together=null;return}
+        together??=t;
+        if(t-together<150)return;
+        clasp={targets:pair.targets.map((g,s)=>{
+          const c=structuredClone(g);
+          c.x+=at[s][0]-pair.at[s][0];c.y+=at[s][1]-pair.at[s][1];
+          return c;
+        }),mid,apart,t};
+      }
+      together=null;
+      if(!at){if(t-clasp.t>400)clasp=null;return}
       if(!clasp.mid){clasp.mid=mid;clasp.apart=apart}
-      // Separate wrists end the pressed pose; normal tracking takes over.
-      if(apart>Math.max(1.1,clasp.apart+.5)){clasp=null;return}
-      const scale=244/face.width;
-      const dx=(clasp.mid.x-mid.x)*scale,dy=(mid.y-clasp.mid.y)*scale/aspect;
+      // Separate wrists, or two hands seen again without touching, each
+      // at its own Pose wrist, end the pressed pose; normal tracking takes
+      // over. Two hands on the wrong wrists are swapped labels: hold.
+      const d=(g,p)=>Math.hypot(g.x-p[0],g.y-p[1]);
+      const sides=both&&d(goals[0],at[0])+d(goals[1],at[1])<=d(goals[0],at[1])+d(goals[1],at[0]);
+      if(apart>Math.max(1.1,clasp.apart+.5)||sides){clasp=null;return}
+      // Both gloves move with the wrists together, whatever MediaPipe
+      // reports meanwhile.
       for(let s=0;s<2;s++){
         const g=goals[s]=structuredClone(clasp.targets[s]);
-        g.x+=dx;g.y+=dy;g.pressed=true;
+        g.x+=mid[0]-clasp.mid[0];g.y+=mid[1]-clasp.mid[1];g.pressed=true;
       }
       clasp.t=t;
     }
@@ -1039,7 +1065,7 @@ const HandMapping=(()=>{
         hands=hands.map(h=>({...h,points:h.points.map(point),body:h.body?.map(point)}));
       }
       pairPalms?.(hands,goals,t,aspect);
-      pressPalms(goals,pose?.wrists,t,aspect);
+      pressPalms(goals,pose?.wrists,t,aspect,place);
       for(let s=0;s<2;s++)if(!goals[s]&&exits[s])follow(s);
       if(!goals.some(g=>g?.behindHead))pairElbows(goals,t,aspect,!!(bodyRoll||faceCenter));
       else pairedPose=null;
