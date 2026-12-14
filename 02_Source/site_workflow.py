@@ -270,7 +270,7 @@ def workflow_section(write):
    <div><h4>LIMITATIONS</h4><p>The first version did not retain a reproducible Codex prompt or random seed. For a new character, the eye regions and the registration must be measured anew, as these values do not transfer. A single camera provides only an estimate of depth and contact, so a hand hovering in front of the face may be interpreted as touching it.</p></div>
   </div>
   <nav aria-label="Continue"><a class="wf-cta" href="#">Back to the control panel ↑</a><a class="wf-cta" href="./layers/" target="_blank" rel="noopener">Browse all 103 + 1 layers ↗</a>
-   <a href="{REPO}" target="_blank" rel="noopener">Full write-up on GitHub ↗</a><a href="{REPO}/blob/main/LICENSE.md" target="_blank" rel="noopener">Non-commercial use only ↗</a></nav>
+   <a href="{REPO}/blob/main/00_Start/Writeup.en.md" target="_blank" rel="noopener">Full write-up on GitHub ↗</a><a href="{REPO}/blob/main/LICENSE.md" target="_blank" rel="noopener">Non-commercial use only ↗</a></nav>
  </footer>"""
 
     return f"""<style>{css}</style>
