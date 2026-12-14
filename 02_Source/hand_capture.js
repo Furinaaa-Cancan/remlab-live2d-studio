@@ -931,8 +931,7 @@ const HandMapping=(()=>{
         alignment[s]={...offset,t,id:h.trackId};
         goal.x+=offset.x;goal.y+=offset.y;
         goal.contact=offset.primary;
-        const pb=pose?.bodyAge<95?pose.body:null,w=pb?.[5-s],e=pb?.[3-s];
-        const ok=v=>Number.isFinite(v?.x)&&Number.isFinite(v?.y);
+        const {w,e}=arm(s),ok=v=>Number.isFinite(v?.x)&&Number.isFinite(v?.y);
         exits[s]={id:h.trackId,goal:{...goal},t,centre:{x:palmCentre(h.points,'x'),y:palmCentre(h.points,'y')},
           point:p,ref:ok(w)&&Math.hypot(w.x-p.x,(w.y-p.y)/aspect)<1.2*face.width?{x:w.x,y:w.y}:null,last:null,
           fore:ok(e)?Math.hypot(e.x-p.x,(e.y-p.y)/aspect):null};
@@ -948,6 +947,15 @@ const HandMapping=(()=>{
           localize(goals[s]);
         }
       }
+      // The latest Pose wrist and elbow of slot s: from the hand engine
+      // while it runs Pose, else from the body model running beside the face.
+      function arm(s){
+        const b=pose?.body,age=pose?.bodyAge??Infinity;
+        if(age<95&&Number.isFinite(b?.[5-s]?.x))return {w:b[5-s],e:b[3-s],at:t-age};
+        const r=pose?.wrists;
+        if(r&&Math.abs(t-r.t)<250)return s?{w:r.left,e:r.leftElbow,at:r.t}:{w:r.right,e:r.rightElbow,at:r.t};
+        return {};
+      }
       // The model position of a wrist at image point q, as for a hand.
       function place(q,s){
         const [x,y]=toModel(483+(face.x-q.x)*scale,410+(q.y-face.y)*scale/aspect);
@@ -960,29 +968,40 @@ const HandMapping=(()=>{
       // hangs there.
       function follow(s){
         const ex=exits[s],m=.14,since=t-ex.t,c=ex.centre;
-        const edge=c.y<=1-m&&(c.y<m||c.x<m||c.x>1-m);
-        if(!edge||since<0||since>8000||hands.some(h=>!h.held&&h.trackId===ex.id)){exits[s]=null;return}
-        const b=pose?.body,age=pose?.bodyAge??Infinity,w=b?.[5-s],e=b?.[3-s];
+        if(since<0||since>8000||hands.some(h=>!h.held&&h.trackId===ex.id)){exits[s]=null;return}
+        const {w,e,at}=arm(s);
         const ok=v=>Number.isFinite(v?.x)&&Number.isFinite(v?.y);
         const dist=(u,v)=>Math.hypot(u.x-v.x,(u.y-v.y)/aspect)/face.width;
         // Pose rates a joint outside the image as barely visible but still
         // places it. Accept it when the elbow is clearly seen and the
         // forearm keeps the length it had when the hand left.
-        const forearm=ok(e)&&ex.fore?dist(w,e)*face.width/ex.fore:0;
-        const fresh=age<95&&ok(w)&&((w.visibility??0)>=.1||
-          (e.visibility??0)>=.5&&forearm>.55&&forearm<1.45);
+        const forearm=ok(e)&&ok(w)&&ex.fore?dist(w,e)*face.width/ex.fore:0;
+        const fresh=ok(w)&&((w.visibility??0)>=.35||
+          (e?.visibility??0)>=.5&&forearm>.55&&forearm<1.45);
         if(fresh){
           // The same arm: close to the hand when it left, then continuous.
+          // Pose lags a fast hand and catches up, so the step allowed grows
+          // with the time between samples (about 3 m/s).
           if(!ex.ref&&dist(w,ex.point)<1.2)ex.ref={x:w.x,y:w.y};
-          if(ex.ref&&dist(w,ex.last??ex.ref)<.9){
-            // Back inside the frame without a hand detection: let go soon.
-            const inside=w.x>.06&&w.x<.94&&w.y>.06&&w.y<.94;
-            if(edge&&inside&&since>500){exits[s]=null;return}
-            ex.last={x:w.x,y:w.y};ex.seen=t;
-          }else if(ex.last){exits[s]=null;return}
+          const step=.5+.02*Math.max(0,at-(ex.at??ex.t));
+          if(ex.ref&&dist(w,ex.last??ex.ref)<step){ex.last={x:w.x,y:w.y};ex.seen=t;ex.at=at}
+          else if(ex.last){exits[s]=null;return}
         }
-        // Without a Pose wrist HandDrag holds, then releases, as before.
-        if(!ex.last)return;
+        // Out through the top or a side: the last palm seen was at that
+        // edge, or, after a fast exit, the Pose wrist followed there.
+        const atEdge=p=>p.y<=1-m&&(p.y<m||p.x<m||p.x>1-m);
+        ex.edge||=atEdge(c)||!!ex.last&&ex.last.y<=.94&&(ex.last.y<.06||ex.last.x<.06||ex.last.x>.94);
+        if(!ex.edge){if(since>400)exits[s]=null;return}
+        // Back inside the frame: keep following while the hand detector
+        // picks it up, and let go if it has not within half a second.
+        // Lowered to the bottom edge, the arm hangs there: rest as for a
+        // hand that left through the bottom.
+        const inside=fresh&&w.x>.06&&w.x<.94&&w.y>.06&&w.y<.94;
+        ex.inside=inside?ex.inside??t:null;
+        if(inside&&t-ex.inside>500||fresh&&w.y>.94){exits[s]=null;return}
+        // Without a Pose wrist HandDrag holds, then releases, as before. An
+        // exit Pose did not pick up at once is not revived later.
+        if(!ex.last){if(since>300)exits[s]=null;return}
         if(t-ex.seen>300){exits[s]=null;return}
         const [x0,y0]=place(ex.ref,s),[x1,y1]=place(ex.last,s);
         const g=goals[s]={...ex.goal,x:ex.goal.x+x1-x0,y:ex.goal.y+y1-y0,inferred:true,contact:null};
@@ -990,7 +1009,7 @@ const HandMapping=(()=>{
         if(fresh&&(e?.visibility??0)>.48&&Number.isFinite(e.x)){
           const reach=dist(w,e),k=Math.min(244,340/Math.max(reach,1e-3));
           g.forearm={dx:(w.x-e.x)/face.width*k,dy:(e.y-w.y)/(face.width*aspect)*k,
-            weight:Math.min(1,e.visibility),observation:{x:e.x,y:e.y,t:t-age}};
+            weight:Math.min(1,e.visibility),observation:{x:e.x,y:e.y,t:at}};
         }
       }
       if(pairPalms&&bodyRoll&&goals[0]&&goals[1]){

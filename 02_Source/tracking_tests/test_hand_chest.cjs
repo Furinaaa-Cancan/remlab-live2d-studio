@@ -245,3 +245,42 @@ test('one hand followed out of the top while the other stays in view',()=>{
     assert.ok(g[0]?.inferred&&g[1],`frame ${i}`);
   }
 });
+
+test('a fast exit is followed by the body model alone; a stale exit is not revived',()=>{
+  const aspect=4/3;
+  for(const s of [0,1]){
+    const sign=s?-1:1;
+    const {face,h}=scene(s,{u:sign*.85,v:-.75,curl:.8,aspect});
+    const body=h.body.map(p=>({...p}));
+    body[3-s]={...body[3-s],x:h.points[0].x+sign*.05,y:h.points[0].y+.2};
+    const wrist=h.points[0],elbow=body[3-s];
+    // The body model only: the hand engine runs Pose only with a hand.
+    // The hand leaves in one frame; the wrist then lags and catches up.
+    const model=(t,dy,vis=.1)=>{
+      const w={x:wrist.x,y:wrist.y+dy,visibility:vis},e={...elbow,y:elbow.y+dy,visibility:.95};
+      return {wrists:s?{left:w,leftElbow:e,right:null,rightElbow:null,t}:{right:w,rightElbow:e,left:null,leftElbow:null,t}};
+    };
+    const m=mapping();
+    m.observe(face,0,aspect);
+    const seen=m.update([{...h,body}],0,aspect,1,null,{bodyAge:0,body,...model(0,0,.9)})[s];
+    let g;
+    for(const [i,dy] of [[1,0],[2,-.2],[3,-.2],[4,-.24],[5,-.26],[6,-.27]]){
+      const t=i*33;m.observe(face,t,aspect);
+      g=m.update([],t,aspect,1,null,model(t,dy))[s];
+      assert.ok(g?.inferred,`${s} frame ${i}`);
+    }
+    assert.ok(g.y<seen.y-30,`${s} followed upwards`);
+    // Pose has no wrist for 0.6 s after the exit, then reports one there
+    // again: that is not the hand that left.
+    const n=mapping();
+    n.observe(face,0,aspect);
+    n.update([{...h,body}],0,aspect,1,null,{bodyAge:0,body});
+    let late;
+    for(let i=1;i<=30;i++){
+      const t=i*33;n.observe(face,t,aspect);
+      const back=body.map((p,k)=>k===5-s?{...p,x:wrist.x,y:wrist.y-.05,visibility:.9}:p);
+      late=n.update([],t,aspect,1,null,i<18?null:{bodyAge:0,body:back,...model(t,-.05,.9)})[s];
+    }
+    assert.equal(late,null);
+  }
+});

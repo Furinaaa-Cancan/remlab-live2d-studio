@@ -237,7 +237,7 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
-  function observeBody(pts,t){bodyWrists=pts?{right:pts[16],left:pts[15],t}:null}
+  function observeBody(pts,t){bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null}
   return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};
 })();

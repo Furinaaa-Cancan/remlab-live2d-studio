@@ -390,4 +390,18 @@ test('palms pressed together stay two hands; one hand fitted twice stays one',()
   // A copy that coincides joint for joint is still one hand.
   const copy=structuredClone(r);for(const p of copy.points)p.x+=.002;
   assert.equal(tick(HandTracking.create(),[{...r,body:together},{...copy,extra:true,body:together}],0).hands.length,1);
+  // The detector misses one pressed hand and fits the other twice, the
+  // copy shifted, its wrist slid into the palm and labelled as the missed
+  // hand. Both wrists are at the pair, but both fits continue the left
+  // track: the right track must not jump onto the left hand.
+  const pair=HandTracking.create(),body=[...together.slice(0,4),joint(.53,.66),joint(.47,.66)];
+  let t=0;
+  for(let n=0;n<20;n++,t+=33){const [a,b]=pressed(.06);tick(pair,[{...a,body},{...b,body}],t)}
+  const [,left]=pressed(.06),size=HandTracking.measure(left,W,H).size,twice=structuredClone(left),q=twice.points;
+  const cx=(q[5].x+q[9].x+q[13].x+q[17].x)/4,cy=(q[5].y+q[9].y+q[13].y+q[17].y)/4;
+  for(const p of q){p.x+=.1*size/W;p.y+=.05*size/H}
+  q[0]={...q[0],x:q[0].x+.3*(cx-q[0].x),y:q[0].y+.3*(cy-q[0].y)};
+  twice.label='Right';
+  const seen=tick(pair,[{...left,body},{...twice,body}],t).hands;
+  assert.deepEqual(seen.map(h=>h.side),['Left']);
 });

@@ -131,12 +131,18 @@ const HandTracking=(()=>{
     // Palms pressed together look like one hand fitted twice: corresponding
     // joints are only a palm's thickness apart. Keep both when Pose puts
     // both wrists at the pair, or when the two fits continue the two
-    // established tracks one to one. A copy that coincides joint for
-    // joint is still one hand.
-    if(!(palm<.12&&tips<.15&&a.handVote*b.handVote>=0)){
+    // established tracks one to one. Not when both fits continue the same
+    // track (a copy of one hand, the other hand missed), when a copy
+    // coincides joint for joint, or for a fit from the second exposure
+    // pass, which retries when a hand is missing.
+    const p=slotOf?.get(a),q=slotOf?.get(b);
+    const same=p&&q&&[0,1].some(k=>p[k]>p[1-k]+.2&&q[k]>q[1-k]+.2);
+    if(!same&&!a.extra&&!b.extra&&!(palm<.12&&tips<.15&&a.handVote*b.handVote>=0)){
       if(bothWrists(a,b,w,h,scale))return false;
-      const p=slotOf?.get(a),q=slotOf?.get(b);
-      if(p&&q&&Math.max(Math.min(p[0],q[1]),Math.min(p[1],q[0]))>=.35)return false;
+      // Each fit must also prefer its own track: a copy of one hand
+      // prefers that hand's track.
+      const one=(i,j)=>Math.min(p[i],q[j])>=.35&&p[i]>p[j]&&q[j]>q[i];
+      if(p&&q&&(one(0,1)||one(1,0)))return false;
     }
     if(wrist<.4&&palm<.48&&tips<.65)return true;
     // During an actual crossing, Pose may report only one wrist. Keep two
