@@ -80,6 +80,16 @@ const rise = new IntersectionObserver(es => es.forEach(e => {
 }), {rootMargin: '0px 0px -8% 0px'});
 $$('.wf-rise').forEach(el => rise.observe(el));
 
+// Figure 14 loops while it is on screen; with reduced motion it waits for
+// the viewer to press play.
+$$('video.wf-nine').forEach(v => {
+  if (REDUCE) { v.controls = true; return; }
+  new IntersectionObserver(es => {
+    if (es[0].isIntersecting) { v.preload = 'auto'; v.play().catch(() => { v.controls = true; }); }
+    else v.pause();
+  }, {threshold: .2}).observe(v);
+});
+
 // ---------------------------------------------------------------- 3D stack
 // Layers are placed by canvas coordinates, ordered front to back, and pulled
 // apart along z by `explode`. New layers start where their parent was.

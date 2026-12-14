@@ -140,9 +140,6 @@ html{scroll-behavior:smooth}
 .wf-src{position:relative;aspect-ratio:4/5}
 .wf-src .pic{position:absolute;inset:0;background-size:100% 100%}
 .wf-src svg{position:absolute;inset:0;width:100%;height:100%}
-.wf-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:10px 0 0;font-size:12.5px}
-.wf-kv dt{color:var(--dim);font-family:var(--mono);font-size:11px;padding-top:2px}
-.wf-kv dd{margin:0;color:var(--ink)}
 
 /* 2 Flow replay */
 .wf-flow{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(12px,1.4vw,20px);align-items:stretch}

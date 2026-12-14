@@ -37,7 +37,8 @@ def section(no, title, en, tools, tone, body, span="", anchor=""):
 
 def figure_images(write):
     """The nine-way renders (relabelled in English by workflow_assets.py) and
-    the vision figure, as WebP."""
+    the vision figure, as WebP; the nine-way loop (workflow_nine_video.py)
+    as MP4."""
     from PIL import Image
 
     out = {}
@@ -53,6 +54,7 @@ def figure_images(write):
             small.save(buf, "WEBP", quality=86, method=6)
         out[key] = {
             "web": write(key, buf.getvalue(), "webp"),
+            **({"video": write(key, (DATA / "nine.mp4").read_bytes(), "mp4")} if key == "nine" else {}),
             "full": write(key, full, "jpg"),
             "w": width,
             "h": small.height,
@@ -121,9 +123,7 @@ def workflow_section(write):
 
     s1 = section("1", "Source and working canvas", "SOURCE", ["Codex"], "red", """
   <figure class="wf-fig"><div class="wf-box wf-src" id="wf-src"><div class="pic"></div><svg viewBox="0 0 960 1200" aria-hidden="true" id="wf-src-grid"></svg></div>
-   <figcaption class="wf-cap"><b>Figure 2.</b>The selected v04 illustration overlaid with the coordinate system of the Flow working canvas. The origin lies at the top left, with x increasing to the right and y downward; all subsequent masks, offsets and registrations are expressed in this frame.</figcaption></figure>
-  <dl class="wf-kv"><dt>Source</dt><dd>1122 × 1402 PNG</dd><dt>SHA-256</dt><dd class="wf-mono">ee2dddad54e8…</dd>
-   <dt>Canvas</dt><dd>960 × 1200, as returned by Flow</dd><dt>Left / right</dt><dd>Defined from the viewer's perspective; “Left” denotes the character's right side</dd></dl>""", "wf-s4", "wf-s1")
+   <figcaption class="wf-cap"><b>Figure 2.</b>The selected v04 illustration overlaid with the coordinate system of the Flow working canvas. The origin lies at the top left, with x increasing to the right and y downward; all subsequent masks, offsets and registrations are expressed in this frame.</figcaption></figure>""", "wf-s4", "wf-s1")
 
     s2 = section("2", "Tabbit × Google Flow: seven scissor cuts, 5 → 12 layers", "IMAGE EXTRACT", ["Tabbit", "Google Flow"], "flow", """
   <p class="wf-p">Tabbit uploads the illustration to a previously unused Image Extract tool, and Flow initially returns <b>five layers</b>. In each subsequent round <b>exactly one</b> layer is selected and the scissor tool is applied; once generation has completed, the in-place images are exported and the result is verified as two layers added and one removed. After the seventh round twelve layers remain and the scissor tool is disabled. Each paid operation is confirmed individually.</p>
@@ -231,8 +231,8 @@ def workflow_section(write):
 
     s7 = section("7", "Nine-view mesh and corner blending", "NINE-VIEW MESH · CORNER BLEND", ["Python", "WebGL 2"], "hair", f"""
   <p class="wf-p">The geometry is transferred from Rem v34: X and Y each take the values −30, 0 and +30, giving nine poses. Offsets are measured relative to the frontal view and fitted in the local frame of each feature (a rigid translation for the nose tip, an additional first-order deformation for the brows, eyes and mouth, and a second-order term for the ears). Each active part thus receives <b>nine XY vertex sets of identical topology</b>, while UV coordinates continue to come from the Sandrone parts.</p>
-  <figure class="wf-fig"><a href="{images['nine']['full']}" target="_blank" rel="noopener"><img class="wf-img wf-frame" src="{images['nine']['web']}" width="{images['nine']['w']}" height="{images['nine']['h']}" loading="lazy" decoding="async" alt="The finished head turned in nine directions: up-left, up, up-right, left, front, right, down-left, down, down-right"></a>
-   <figcaption class="wf-cap"><b>Figure 14.</b>Renders at the nine sampled directions. X and Y are model parameters; positive X turns the head towards the right of the image, and positive Y raises it.</figcaption></figure>
+  <figure class="wf-fig"><video class="wf-img wf-frame wf-nine" src="{images['nine']['video']}" poster="{images['nine']['web']}" width="1600" height="900" muted loop playsinline preload="none" aria-label="The finished head turning through the nine sampled directions: front, right, up-right, up, up-left, left, down-left, down, down-right and back"></video>
+   <figcaption class="wf-cap"><b>Figure 14.</b>The head turning through the nine sampled directions, rendered by the live player (12.5 s loop). The label gives the nearest sample and the current X and Y; the pad marks the position among the nine samples, and between samples the pose is blended as described below. X and Y are model parameters; positive X turns the head towards the right of the image, and positive Y raises it. <a href="{images['nine']['full']}" target="_blank" rel="noopener">Still renders of the nine samples</a>.</figcaption></figure>
   <div class="wf-row wf-c64 wf-gap">
    <div><p class="wf-formula">P = C + <span class="x">a</span>(H − C) + <span class="x">b</span>(V − C) + <span class="c">ab</span>(D − H − V + C)</p>
     <p class="wf-cap">Within the current quadrant, C denotes the frontal pose, H the horizontal extreme, V the vertical extreme and D the sampled diagonal; a and b are the absolute parameter values divided by 30. The final term contributes only along diagonals: it vanishes for a pure horizontal turn, a pure vertical tilt and the frontal pose, and reaches the sampled D when both axes are at their extremes.</p>

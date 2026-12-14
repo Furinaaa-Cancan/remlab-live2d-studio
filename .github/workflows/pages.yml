@@ -49,9 +49,9 @@ jobs:
           test "$(find . -type f -name '*.bin' | wc -l)" -eq 7
           test "$(find . -type f -name 'line*.m4a' | wc -l)" -eq 3
           test "$(find . -type f -name 'vision-*' | wc -l)" -eq 2
-          test "$(find . -type f -name 'nine-*' | wc -l)" -eq 2
+          test "$(find . -type f -name 'nine-*' | wc -l)" -eq 3
           test "$(find . -type f -name 'wf-*.webp' | wc -l)" -eq 2
-          test "$(find . -type f | wc -l)" -eq 18
+          test "$(find . -type f | wc -l)" -eq 19
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/player/dist
