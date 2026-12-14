@@ -76,13 +76,12 @@ test('raised hands, distant palms, clenched fingers and unreliable shoulders sta
     m.observe(face,0,aspect);
     const g=m.update([h],0,aspect,1)[0];
     assert.equal(g.chest,undefined,JSON.stringify(opts));
-    // Free of chest contact, the wrist still follows the shoulder frame
-    // below the neck (span .36 around .47,.46), and the face above it.
+    // Free of chest contact, the wrist follows the shoulder frame (span .36
+    // around .47,.46) off the head, and the face without trusted shoulders.
     const {x,y}=h.points[0],fx=483+244*(.55-x)/.13,fy=410+244*(y-.20)/(.13*aspect);
-    const u=-(x-.47)/.36,v=(y-.46)/(.36*aspect),k=Math.min(1,Math.max(0,(v+.35)/.45));
-    const trusted=!(opts.confidence||opts.age),w=trusted?k*k*(3-2*k):0;
-    assert.ok(Math.abs(g.x-(fx+w*(481.5+359*u-fx)))<1e-6,JSON.stringify(opts));
-    assert.ok(Math.abs(g.y-(fy+w*(679+359*v-fy)))<1e-6,JSON.stringify(opts));
+    const u=-(x-.47)/.36,v=(y-.46)/(.36*aspect);
+    const [ex,ey]=opts.confidence||opts.age?[fx,fy]:[481.5+359*u,679+359*v];
+    assert.ok(Math.abs(g.x-ex)<1e-6&&Math.abs(g.y-ey)<1e-6,JSON.stringify(opts));
   }
 });
 
@@ -119,6 +118,42 @@ test('a hand lowered from the face to the waist stays within reach and moves con
         assert.ok(Math.hypot(g.x-ax,g.y-ay)<600);
         assert.ok(Math.hypot(f.x-ax,f.y-ay)>700);
       }
+    }
+  }
+});
+
+test('a raised arm keeps the user proportions and the range slider extends only the free arm',()=>{
+  for(const s of [0,1]){
+    const sign=s?-1:1,[ax,ay]=shoulders[s],span=.27,aspect=4/3;
+    let last=-Infinity;
+    // Palm on a circle .85 shoulder widths from the user's shoulder, raised
+    // from horizontal to vertical beside the head. Face-width scaling put
+    // it 1.4 of her shoulder widths from her shoulder (shoulders 2.1 face
+    // widths apart against her 1.47); the shoulder frame keeps the ratio.
+    for(let deg=0;deg<=90;deg+=10){
+      const a=deg*Math.PI/180;
+      const {face,h}=scene(s,{u:sign*(.5+.85*Math.cos(a)),v:-.85*Math.sin(a),span,curl:.8,aspect,head:0});
+      const w=h.points[0],u=-(w.x-.47)/span,v=(w.y-.46)/(span*aspect);
+      const m=mapping();m.observe(face,0,aspect);
+      const g=m.update([h],0,aspect,1)[s];
+      assert.ok(g,`${s} ${deg} ${w.x} ${w.y}`);
+      const dx=sign*(g.x-ax),dy=ay-g.y,angle=Math.atan2(dy,dx)*180/Math.PI;
+      assert.ok(Math.hypot(dx,dy)<450,`${s} ${deg} reach ${Math.hypot(dx,dy)}`);
+      assert.ok(angle>last,`${s} ${deg} angle ${angle}`);
+      last=angle;
+      if(deg<=40){
+        assert.ok(Math.hypot(g.x-481.5-359*u,g.y-679-359*v)<1,`${s} ${deg}`);
+        // Beside the shoulder the arm is free: 130% reaches 1.3 times as far.
+        const far=m.update([h],20,aspect,1.3)[s];
+        assert.ok(Math.abs(Math.hypot(far.x-ax,far.y-ay)/Math.hypot(dx,dy)-1.3)<.01,`${s} ${deg}`);
+      }
+    }
+    // On the torso and on the cheek the slider changes nothing.
+    for(const opts of [{u:sign*.2,v:.6},{u:sign*.1,v:-.72}]){
+      const {face,h}=scene(s,{...opts,curl:.8,aspect,head:sign*.03});
+      const m=mapping();m.observe(face,0,aspect);
+      const a=m.update([h],0,aspect,1)[s],b=m.update([h],20,aspect,1.35)[s];
+      assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1,JSON.stringify(opts));
     }
   }
 });

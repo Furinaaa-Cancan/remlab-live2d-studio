@@ -490,26 +490,50 @@ const HandMapping=(()=>{
         weight,t:stamp,aspect};
     }
 
-    // Below the neck, place the wrist in the user's own shoulder frame and
-    // carry it to the model's shoulders. Face widths do not transfer: the
-    // model's shoulders sit 1.1 face widths below her face and 1.47 apart,
-    // a person's about 1.7 below and 2.5 apart, so face-scaled hands at the
-    // waist land past her hips, beyond her reach. Near the face keep the
-    // face mapping, which face contact and hair layering rely on. Like
-    // chest contact, this ignores the range slider: a hand on the waist
-    // stays on her waist.
-    function bodyMap(p,t,aspect){
+    // Place the wrist in the user's own shoulder frame and carry it to the
+    // model's shoulders. Face widths do not transfer: the model's shoulders
+    // sit 1.1 face widths below her face and 1.47 apart, a person's about
+    // 1.7 below and 2.5 apart, so face-scaled hands land past her hips or
+    // far beyond her reach when raised. Her head is larger relative to her
+    // shoulders, so on the head the face mapping stays exact for face
+    // contact. Outside the head its correction keeps its size and fades
+    // over about a head radius: the two mappings differ by a nearly
+    // constant offset there, so motion never reverses.
+    // The range slider extends only the free arm, away from the torso and
+    // the head: a hand on the waist or cheek stays on her waist or cheek.
+    function bodyMap(p,c,s,t,aspect,gain,toModel){
       if(!shoulders||!bodyFrame||bodyFrame.aspect!==aspect||t<bodyFrame.t)return null;
       const age=ease((4000-(t-bodyFrame.t))/1500)*bodyFrame.weight;
       if(!(age>0))return null;
       const f=face.width,dx=bodyFrame.dx*f,dy=bodyFrame.dy*f,span2=dx*dx+dy*dy;
-      const px=p.x-face.x-bodyFrame.x*f,py=(p.y-face.y)/aspect-bodyFrame.y*f;
-      const u=-(px*dx+py*dy)/span2,v=(py*dx-px*dy)/span2;
-      const w=age*ease((v+.35)/.45);
-      if(!(w>0))return null;
       const [[rx,ry],[lx,ly]]=shoulders;
-      const x=(rx+lx)/2+u*(rx-lx)-v*(ry-ly),y=(ry+ly)/2+u*(ry-ly)+v*(rx-lx);
-      return {x,y,w};
+      function body(q){
+        const px=q.x-face.x-bodyFrame.x*f,py=(q.y-face.y)/aspect-bodyFrame.y*f;
+        const u=-(px*dx+py*dy)/span2,v=(py*dx-px*dy)/span2;
+        return {u,v,x:(rx+lx)/2+u*(rx-lx)-v*(ry-ly),y:(ry+ly)/2+u*(ry-ly)+v*(rx-lx)};
+      }
+      const out=body(p);
+      // Head ellipse in face widths: ears, crown and mouth. Her chin is
+      // shorter than a person's; below the mouth the shoulder frame is
+      // closer. On the head the palm centre lands where the face mapping
+      // puts it and the wrist follows at body scale, which matches the
+      // glove's own wrist to palm distance.
+      const ex=(c.x-face.x)/f,ey=(c.y-face.y)/(f*aspect);
+      const e=Math.hypot(ex/.72,ey/(ey<0?1.05:.45));
+      const head=e<=1?1:Math.max(0,1-(e-1)/1.1);
+      if(head>0){
+        const k=1/Math.max(1,e),q={x:face.x+(c.x-face.x)*k,y:face.y+(c.y-face.y)*k};
+        const [fx,fy]=toModel(483+(face.x-q.x)*244/f,410+(q.y-face.y)*244/(f*aspect));
+        const b=body(q);
+        out.x+=head*(fx-b.x);out.y+=head*(fy-b.y);
+      }
+      // The free arm: beside the shoulders, or raised above the head.
+      if(gain!==1){
+        const free=Math.max(ease((Math.abs(out.u)-.5)/.6),ease((-out.v-1.2)/.6))*(1-head);
+        const g=1+(gain-1)*free,[sx,sy]=shoulders[s];
+        out.x=sx+(out.x-sx)*g;out.y=sy+(out.y-sy)*g;
+      }
+      return {x:out.x,y:out.y,w:age};
     }
 
     // Within the upper torso, map the palm in shoulder widths. A hand
@@ -796,6 +820,10 @@ const HandMapping=(()=>{
       // Pose history and occluded hands stay in camera space. Convert only
       // the current output so a held sample follows a changing root exactly
       // once. The supplied face surface is already in drawing coordinates.
+      function toModel(x,y){
+        x-=483;y-=410;
+        return [(faceCenter?.[0]??483)+c*x+sn*y,(faceCenter?.[1]??410)+c*y-sn*x];
+      }
       function localize(g){
         if(!bodyRoll&&!faceCenter)return;
         const x=g.x-483,y=g.y-410;
@@ -833,7 +861,7 @@ const HandMapping=(()=>{
         if(hidden){
           alignment[s]=null;goal.contact=null;continue;
         }
-        const body=bodyMap(p,t,aspect);
+        const body=bodyMap(p,{x:palmCentre(h.points,'x'),y:palmCentre(h.points,'y')},s,t,aspect,gain,toModel);
         if(body){goal.x+=body.w*(body.x-goal.x);goal.y+=body.w*(body.y-goal.y)}
         const offset=alignTips(h,goal,project),last=alignment[s];
         if(offset.primary){
