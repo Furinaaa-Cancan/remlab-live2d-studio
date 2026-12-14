@@ -130,11 +130,13 @@ const FaceEngine=(()=>{
     }
     function onWorkerError(e){e.preventDefault?.();demote(e.message||e)}
 
-    function consume(result,t,cost){
+    // frame: the video's currentTime when the frame was captured. Other
+    // trackers use it to pair their results from the same camera image.
+    function consume(result,t,cost,frame){
       const now=performance.now();
       stats.frames++;stats.ms+=.1*(cost-stats.ms);stats.count++;
       if(now-stats.since>1000){stats.fps=Math.round(stats.count*1000/(now-stats.since));stats.since=now;stats.count=0}
-      onResult?.(result,t,cost);
+      onResult?.(result,t,cost,frame);
     }
     // Strictly increasing timestamps, as detectForVideo requires (MediaPipe uses whole ms).
     const stamp=()=>{const t=Math.max(performance.now(),lastTs+1);lastTs=t;return t};
@@ -155,11 +157,11 @@ const FaceEngine=(()=>{
       const result=landmarker.detectForVideo(video,t0);
       const cost=performance.now()-t0;
       stats.rtt+=.1*(cost-stats.rtt);
-      consume(result,t0,cost);
+      consume(result,t0,cost,lastStamp);
     }
     async function send(){
       busy=true;pending=false;
-      const sid=session,w=worker,t=stamp();
+      const sid=session,w=worker,t=stamp(),frame=lastStamp;
       const vw=video.videoWidth,vh=video.videoHeight;
       let bitmap;
       try{
@@ -167,6 +169,7 @@ const FaceEngine=(()=>{
       }catch(e){busy=false;return}
       if(sid!==session||w!==worker||!running){bitmap.close();busy=false;return}
       inflight={id:++frameId,t,sid};
+      inflight.frame=frame;
       w.postMessage({type:'frame',bitmap,ts:t,id:frameId},[bitmap]);
     }
     function onWorkerMessage({data}){
@@ -178,7 +181,7 @@ const FaceEngine=(()=>{
       if(data.names)names=data.names;
       const rtt=performance.now()-f.t;
       stats.rtt+=.1*(rtt-stats.rtt);
-      consume(pose?data:rebuild(data),f.t,data.ms);
+      consume(pose?data:rebuild(data),f.t,data.ms,f.frame);
       // A newer frame arrived while busy: take the current one right away.
       if(pending&&running&&worker&&video.readyState>=2&&video.currentTime!==lastStamp){lastStamp=video.currentTime;send()}
       else pending=false;

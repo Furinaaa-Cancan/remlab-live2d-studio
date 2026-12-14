@@ -164,9 +164,9 @@ bodyBtn.onclick=()=>{
   bodyBtn.setAttribute('aria-pressed',String(bodyOn));bodyBtn.textContent=bodyOn?'身体开':'身体关';
   restartBody();
 };
-function onBody(result,t){
+function onBody(result,t,cost,frame){
   const pts=result.landmarks?.[0],world=result.worldLandmarks?.[0];
-  window.Handcap?.observeBody?.(pts,t);
+  window.Handcap?.observeBody?.(pts,t,world,frame);
   if(!pts){outline=null;return}
   const point=i=>({...pts[i],world:world?.[i]});
   const body=[point(11),point(12)],hips=[point(23),point(24)];

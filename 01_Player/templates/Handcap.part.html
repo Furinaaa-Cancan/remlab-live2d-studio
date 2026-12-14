@@ -77,7 +77,7 @@ window.Handcap=(()=>{
       s.trackHands(null);mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());assignment(false);
     };
   }
-  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null;
+  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null,bodyFeed=null,bodyFeeds=[];
   const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
@@ -170,19 +170,38 @@ window.Handcap=(()=>{
     note.textContent='载入双手识别…';
     window.LiveAssets?.startHand();
     let busy=false,pending=false,last=-1;
+    // Camera frame interval and arrival of the newest frame. A frame may end
+    // up to 45% of an interval after the next one arrives; extra passes that
+    // would run later wait for a frame with time to spare.
+    let period=33.3,frameAt=0,presented=0,seen=-1;
+    bodyFeeds.length=0;
     function fail(e){
       if(id!==epoch)return;
       window.LiveAssets?.failed('hand');
       clear();note.textContent='手捕启动失败，面捕仍可用';console.error(e);
     }
+    // The body worker sees the same camera frames. Its pose for this very
+    // frame usually arrives first: then it counts as captured together.
+    // Newer frames' poses may arrive meanwhile, so keep the last few.
+    function pair(r,frame,t){
+      const f=bodyFeeds.findLast(f=>f.frame===frame);
+      if(!r.body||!f?.pts||r.ownPose)return;
+      f.t=t;
+      const body=f.pts.slice(3,9);
+      r.body=body;r.bodyAge=0;r.head={nose:f.pts[0],leftEar:f.pts[1],rightEar:f.pts[2]};
+      for(const d of r.candidates){d.body=body;d.bodyAge=0}
+    }
     async function detect(){
       if(id!==epoch||source.readyState<2||source.currentTime===last)return;
       if(busy){pending=true;return}
       busy=true;last=source.currentTime;
-      const t=performance.now();
+      const t=performance.now(),frame=last;
       try{
-        const r=await task.detect(source,t);
+        // Faster cameras still leave each kept frame 1/30 s of work.
+        const P=Math.max(period,33.3),budget=frameAt?frameAt+1.45*P-performance.now():undefined;
+        const r=await task.detect(source,t,{budget,period:P,body:bodyFeed});
         if(id!==epoch)return;
+        pair(r,frame,t);
         const w=source.videoWidth,h=source.videoHeight;
         const sample=tracker.update(r.candidates,t,w,h);
         const body=s.bodyPose();
@@ -198,10 +217,15 @@ window.Handcap=(()=>{
         if(pending&&id===epoch){pending=false;detect()}
       }
     }
-    function loop(){
+    function loop(now,md){
       if(id!==epoch)return;
       if(source.requestVideoFrameCallback)source.requestVideoFrameCallback(loop);
       else requestAnimationFrame(loop);
+      if(source.currentTime!==seen){
+        const at=performance.now(),n=md?.presentedFrames??presented+1,p=(at-frameAt)/Math.max(1,n-presented);
+        if(frameAt&&p>4&&p<150)period+=.05*(p-period);
+        seen=source.currentTime;frameAt=at;presented=n;
+      }
       detect();
     }
     try{
@@ -237,7 +261,13 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
-  function observeBody(pts,t){bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null}
+  function observeBody(pts,t,world,frame){
+    bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null;
+    // Nose, ears, shoulders, elbows and wrists replace the hand worker's own
+    // pose model. frame pairs them with the hand result of the same image.
+    bodyFeed={t,frame,pts:pts?[0,7,8,11,12,13,14,15,16].map(i=>({...pts[i],world:world?.[i]})):null};
+    bodyFeeds.push(bodyFeed);if(bodyFeeds.length>4)bodyFeeds.shift();
+  }
   return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};
 })();
