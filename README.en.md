@@ -1,8 +1,8 @@
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong> · <a href="LICENSE.md">Noncommercial use only</a></p>
 
-<h1 align="center">Sandrone · Live2D</h1>
+<h1 align="center">REM Lab · Live2D</h1>
 
-<p align="center"><strong>103</strong> parts + 1 background · <strong>9</strong> poses · <strong>13</strong> controls</p>
+<p align="center">Sandrone interactive portrait · <strong>103</strong> parts + 1 background · <strong>9</strong> poses · <strong>13</strong> controls</p>
 
 <p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><strong>Live tracking ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/">Explore layers ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/raw/refs/heads/main/01_Player/Live.html">Download the offline tracker</a></p>
 

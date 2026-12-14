@@ -1,8 +1,8 @@
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="LICENSE.md">仅限非商用</a></p>
 
-<h1 align="center">桑多涅 · Live2D</h1>
+<h1 align="center">REM Lab · Live2D</h1>
 
-<p align="center"><strong>103</strong> 个部件 + 1 层背景 · <strong>9</strong> 个朝向 · <strong>13</strong> 项参数</p>
+<p align="center">桑多涅互动立绘 · <strong>103</strong> 个部件 + 1 层背景 · <strong>9</strong> 个朝向 · <strong>13</strong> 项参数</p>
 
 <p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"><strong>实时捕捉 ↗</strong></a> &nbsp;·&nbsp; <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/">分层浏览 ↗</a> &nbsp;·&nbsp; <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/raw/refs/heads/main/01_Player/Live.html">下载实时版 HTML</a></p>
 

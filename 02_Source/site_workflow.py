@@ -80,8 +80,7 @@ def workflow_section(write):
   <div class="wf-seal" aria-hidden="true">REM<b>LAB</b>2026</div>
   <div>
    <h2 id="workflow-title">From a Single Illustration to a 104-Layer Real-Time Character<small>Layer extraction in Google Flow operated by Tabbit · occlusion inpainting with Nano Banana 3 · refinement and reconstruction in Python · nine-view mesh with corner blending</small></h2>
-   <p class="wf-authors">REM Lab<sup>1</sup> · Sandrone v1 production record<sup>2</sup></p>
-   <p class="wf-affil"><sup>1</sup> remlab-live2d-studio&ensp;<sup>2</sup> All images, coordinates and pixel counts are taken from the layer snapshots and re-measured records of the first version</p>
+   <p class="wf-authors">© 2026 REM Lab</p>
   </div>
   <a class="wf-qr" href="{REPO}" target="_blank" rel="noopener" aria-label="Open the project on GitHub">{qr}<span>GitHub</span></a>
  </header>"""
