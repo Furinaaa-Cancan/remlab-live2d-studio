@@ -491,9 +491,16 @@ const HandMapping=(()=>{
       // The face can drop out (head thrown back, turned away, covered by a
       // hand) while the body is in view. Carry the last face reference with
       // the shoulders, so hands on the body stay put while the person moves.
+      // A lean turns and scales the shoulders: turn and scale the face
+      // offset with them.
       if(t-face.t>120&&bodyFrame?.aspect===aspect&&stamp>bodyFrame.t){
-        face.x=next.x-bodyFrame.x*f;face.y=next.y-bodyFrame.y*f*aspect;
-        face.carried=t;bodyFrame.t=stamp;bodyFrame.weight=weight;
+        const {x:ox,y:oy,dx:bx,dy:by}=bodyFrame,span0=Math.hypot(bx,by)*f;
+        const turn=Math.atan2(next.dy,next.dx)-Math.atan2(by,bx),c=Math.cos(turn),sn=Math.sin(turn);
+        face.width=f*Math.hypot(next.dx,next.dy)/span0;
+        const g=face.width,x=c*ox-sn*oy,y=sn*ox+c*oy;
+        face.x=next.x-x*g;face.y=next.y-y*g*aspect;
+        Object.assign(bodyFrame,{x,y,dx:next.dx/g,dy:next.dy/g,t:stamp,weight});
+        face.carried=t;
         return;
       }
       // Remember the shoulders relative to the face, in face widths. The
