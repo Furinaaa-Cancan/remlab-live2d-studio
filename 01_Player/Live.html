@@ -431,14 +431,28 @@ const PalmContact=(()=>{
     };
   }
 
+  // Chord over path length of each finger. On recorded tracking a
+  // trusted finger at the tracker's open/closed boundary (curl .56)
+  // has a median straightness of about .74.
+  function fingersOpen(q){
+    const d=(a,b)=>len(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    let open=0;
+    for(let r=5;r<=17;r+=4){
+      const path=d(q[r],q[r+1])+d(q[r+1],q[r+2])+d(q[r+2],q[r+3]);
+      if(path>0&&d(q[r],q[r+3])>=.74*path)open++;
+    }
+    return open;
+  }
+
   function measure(h,g,s,aspect){
     if(!h||!g||h.small||h.held||h.inferred||g.behindHead||g.inferred||g.contact?.weight>.45||
        !h.points||!g.joints)return null;
     const q=g.joints,p=h.points,[a,b,c]=q[9],length=len(a,b);
     if(!(length>0&&length>=.60*len(a,b,c)))return null;
-    let open=0;
-    for(const f of h.fingers.slice(1))if(f.reliable&&!(f.curl>.56))open++;
-    if(open<3)return null;
+    // Judge open fingers on the estimated pose, not the tracker's trust
+    // flags: pressed palms hide each other's fingers, which the tracker
+    // then distrusts although the mapping still estimates them.
+    if(fingersOpen(q)<3)return null;
     // The two mirrored rigs have opposite landmark winding.
     const [u,v,w]=q[5].map((z,j)=>z-q[17][j]);
     const nx=b*w-c*v,ny=c*u-a*w,nz=a*v-b*u;
@@ -2429,7 +2443,7 @@ const HandDrag=(()=>{
         const h=slots[s];
         if(!h)return pose;
         if(h.camera&&!h.released){
-          if(now-h.seen>170)release(h,now);
+          if(now-h.seen>holdFor(h,s))release(h,now);
           else follow(h,s,now);
         }
         if(h.released){
@@ -2443,6 +2457,16 @@ const HandDrag=(()=>{
         }
         return h.pose;
       });
+    }
+    // Pressed or clasped hands hide each other and the tracker often
+    // drops one or both. A hand last seen in palm contact keeps its place
+    // for a while unless the other, still visible hand moves away from it.
+    function holdFor(h,s){
+      if(!(h.live?.palmContact?.weight>.3))return 170;
+      const o=slots[1-s];
+      if(o?.camera&&!o.released&&o.seen>h.seen&&h.pairGap!=null&&
+         hypot(o.pose[2]-h.pose[2],o.pose[3]-h.pose[3])>h.pairGap+80)return 170;
+      return 1200;
     }
     function point(e){
       const r=canvas.getBoundingClientRect();
@@ -2523,6 +2547,10 @@ const HandDrag=(()=>{
         h.pair=null;
         h.goal=goal;h.live=goal;h.seen=now;
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
+      }
+      if(goals[0]&&goals[1]&&slots.every(h=>h?.camera&&!h.released)){
+        const gap=hypot(slots[0].pose[2]-slots[1].pose[2],slots[0].pose[3]-slots[1].pose[3]);
+        slots[0].pairGap=slots[1].pairGap=gap;
       }
       if(goals[0]?.elbow&&goals[1]?.elbow&&slots.every(h=>h?.camera&&!h.released)){
         joinElbows();

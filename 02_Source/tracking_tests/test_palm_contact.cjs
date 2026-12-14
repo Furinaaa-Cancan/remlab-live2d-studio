@@ -118,7 +118,8 @@ test('one hand, inferred samples, gestures near the face and other active contac
     ({goals})=>{goals[0].contact={weight:.95}},
     ({goals})=>{goals[1].chest={weight:.85}},
     ({hands})=>{hands[0].held=true},
-    ({hands})=>{hands[1].fingers.forEach(f=>{f.curl=.96})}
+    // A fist: the estimated fingertips fold back to the knuckles.
+    ({goals})=>{for(let r=5;r<=17;r+=4){const q=goals[1].joints;q[r+2]=q[r+1].map((v,k)=>(v+q[r][k])/2);q[r+3]=q[r].slice()}}
   ]){
     const pair=PalmContact.create(rigs,Skin);
     for(let i=0;i<14;i++){

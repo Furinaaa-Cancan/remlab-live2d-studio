@@ -90,7 +90,7 @@ const HandDrag=(()=>{
         const h=slots[s];
         if(!h)return pose;
         if(h.camera&&!h.released){
-          if(now-h.seen>170)release(h,now);
+          if(now-h.seen>holdFor(h,s))release(h,now);
           else follow(h,s,now);
         }
         if(h.released){
@@ -104,6 +104,16 @@ const HandDrag=(()=>{
         }
         return h.pose;
       });
+    }
+    // Pressed or clasped hands hide each other and the tracker often
+    // drops one or both. A hand last seen in palm contact keeps its place
+    // for a while unless the other, still visible hand moves away from it.
+    function holdFor(h,s){
+      if(!(h.live?.palmContact?.weight>.3))return 170;
+      const o=slots[1-s];
+      if(o?.camera&&!o.released&&o.seen>h.seen&&h.pairGap!=null&&
+         hypot(o.pose[2]-h.pose[2],o.pose[3]-h.pose[3])>h.pairGap+80)return 170;
+      return 1200;
     }
     function point(e){
       const r=canvas.getBoundingClientRect();
@@ -184,6 +194,10 @@ const HandDrag=(()=>{
         h.pair=null;
         h.goal=goal;h.live=goal;h.seen=now;
         if(!holding(slots[1-s])&&(!goals[1-s]||goal.size>=goals[1-s].size))latest=s;
+      }
+      if(goals[0]&&goals[1]&&slots.every(h=>h?.camera&&!h.released)){
+        const gap=hypot(slots[0].pose[2]-slots[1].pose[2],slots[0].pose[3]-slots[1].pose[3]);
+        slots[0].pairGap=slots[1].pairGap=gap;
       }
       if(goals[0]?.elbow&&goals[1]?.elbow&&slots.every(h=>h?.camera&&!h.released)){
         joinElbows();

@@ -42,14 +42,28 @@ const PalmContact=(()=>{
     };
   }
 
+  // Chord over path length of each finger. On recorded tracking a
+  // trusted finger at the tracker's open/closed boundary (curl .56)
+  // has a median straightness of about .74.
+  function fingersOpen(q){
+    const d=(a,b)=>len(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+    let open=0;
+    for(let r=5;r<=17;r+=4){
+      const path=d(q[r],q[r+1])+d(q[r+1],q[r+2])+d(q[r+2],q[r+3]);
+      if(path>0&&d(q[r],q[r+3])>=.74*path)open++;
+    }
+    return open;
+  }
+
   function measure(h,g,s,aspect){
     if(!h||!g||h.small||h.held||h.inferred||g.behindHead||g.inferred||g.contact?.weight>.45||
        !h.points||!g.joints)return null;
     const q=g.joints,p=h.points,[a,b,c]=q[9],length=len(a,b);
     if(!(length>0&&length>=.60*len(a,b,c)))return null;
-    let open=0;
-    for(const f of h.fingers.slice(1))if(f.reliable&&!(f.curl>.56))open++;
-    if(open<3)return null;
+    // Judge open fingers on the estimated pose, not the tracker's trust
+    // flags: pressed palms hide each other's fingers, which the tracker
+    // then distrusts although the mapping still estimates them.
+    if(fingersOpen(q)<3)return null;
     // The two mirrored rigs have opposite landmark winding.
     const [u,v,w]=q[5].map((z,j)=>z-q[17][j]);
     const nx=b*w-c*v,ny=c*u-a*w,nz=a*v-b*u;
