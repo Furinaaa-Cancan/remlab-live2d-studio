@@ -504,9 +504,17 @@ const HandMapping=(()=>{
         return;
       }
       // Remember the shoulders relative to the face, in face widths. The
-      // body model does not run every frame; the face does.
-      bodyFrame={x:(next.x-face.x)/f,y:(next.y-face.y)/(f*aspect),dx:next.dx/f,dy:next.dy/f,
-        weight,t:stamp,aspect};
+      // body model does not run every frame; the face does. Relative to the
+      // face the shoulders move only when the person leans or shrugs:
+      // smooth Pose noise out, which a raised arm would multiply, but follow
+      // a real change quickly.
+      const fresh={x:(next.x-face.x)/f,y:(next.y-face.y)/(f*aspect),dx:next.dx/f,dy:next.dy/f};
+      if(t-face.t<50&&bodyFrame?.aspect===aspect&&stamp>bodyFrame.t&&stamp-bodyFrame.t<1000){
+        const change=Math.hypot(fresh.x-bodyFrame.x,fresh.y-bodyFrame.y,fresh.dx-bodyFrame.dx,fresh.dy-bodyFrame.dy);
+        const k=1-Math.exp(-(stamp-bodyFrame.t)/(60+240*ease((.3-change)/.25)));
+        for(const key of ['x','y','dx','dy'])fresh[key]=bodyFrame[key]+k*(fresh[key]-bodyFrame[key]);
+      }
+      bodyFrame={...fresh,weight,t:stamp,aspect};
     }
 
     // Place the wrist in the user's own shoulder frame and carry it to the
@@ -537,18 +545,25 @@ const HandMapping=(()=>{
       // closer. On the head the palm centre lands where the face mapping
       // puts it and the wrist follows at body scale, which matches the
       // glove's own wrist to palm distance.
+      // Her head is larger than the shoulder frame scales it, so the face
+      // mapping runs ahead of the shoulder frame at the edge of the head.
+      // Leaving the head, the hand gives that lead back: beside and above
+      // the head spread it so the hand moves at least 65% of the shoulder
+      // frame's rate, within 1.8 face widths. From the brows down to below
+      // the chin shorten that to half a face width, so the throat and chest
+      // stay on the body; there the hand slides back a little faster.
       const ex=(c.x-face.x)/f,ey=(c.y-face.y)/(f*aspect);
       const e=Math.hypot(ex/.72,ey/(ey<0?1.05:.45));
-      const head=e<=1?1:Math.max(0,1-(e-1)/1.1);
-      if(head>0){
-        const k=1/Math.max(1,e),q={x:face.x+(c.x-face.x)*k,y:face.y+(c.y-face.y)*k};
-        const [fx,fy]=toModel(483+(face.x-q.x)*244/f,410+(q.y-face.y)*244/(f*aspect));
-        const b=body(q);
-        out.x+=head*(fx-b.x);out.y+=head*(fy-b.y);
-      }
+      const k=1/Math.max(1,e),q={x:face.x+(c.x-face.x)*k,y:face.y+(c.y-face.y)*k};
+      const [fx,fy]=toModel(483+(face.x-q.x)*244/f,410+(q.y-face.y)*244/(f*aspect));
+      const b=body(q),lead=Math.hypot(fx-b.x,fy-b.y),rate=359/Math.sqrt(span2)*f;
+      const outside=Math.hypot(c.x-q.x,(c.y-q.y)/aspect)/f;
+      const reach=clamp(lead/(.35*rate),.8,1.8);
+      const head=Math.max(0,1-outside/(reach+(.5-reach)*ease((ey+.4)/1.1)));
+      if(head>0){out.x+=head*(fx-b.x);out.y+=head*(fy-b.y)}
       // The free arm: beside the shoulders, or raised above the head.
       if(gain!==1){
-        const free=Math.max(ease((Math.abs(out.u)-.5)/.6),ease((-out.v-1.2)/.6))*(1-head);
+        const free=Math.max(ease((Math.abs(out.u)-.5)/.6),ease((-out.v-.3)/.5))*(1-head);
         const g=1+(gain-1)*free,[sx,sy]=shoulders[s];
         out.x=sx+(out.x-sx)*g;out.y=sy+(out.y-sy)*g;
       }
@@ -710,8 +725,9 @@ const HandMapping=(()=>{
     // when the performer's arm lengths differ from the drawing. Measure
     // that relationship once, in the same shoulder frame for both arms.
     function pairElbows(goals,t,aspect,local){
-      if(!goals.every(g=>g?.forearm)){pairedPose=null;return}
       const [r,l]=elbows;
+      // A goal following an arm out of frame has a forearm but no elbow.
+      if(!goals.every(g=>g?.forearm)||!r||!l){pairedPose=null;return}
       // One noisy elbow may still be awaiting confirmation. Do not pair
       // it with the other elbow from a different instant, or jerk apart.
       if(Math.abs(r.stamp-l.stamp)<.5){
@@ -918,7 +934,7 @@ const HandMapping=(()=>{
         const pb=pose?.bodyAge<95?pose.body:null,w=pb?.[5-s],e=pb?.[3-s];
         const ok=v=>Number.isFinite(v?.x)&&Number.isFinite(v?.y);
         exits[s]={id:h.trackId,goal:{...goal},t,centre:{x:palmCentre(h.points,'x'),y:palmCentre(h.points,'y')},
-          point:p,ref:ok(w)?{x:w.x,y:w.y}:null,last:null,
+          point:p,ref:ok(w)&&Math.hypot(w.x-p.x,(w.y-p.y)/aspect)<1.2*face.width?{x:w.x,y:w.y}:null,last:null,
           fore:ok(e)?Math.hypot(e.x-p.x,(e.y-p.y)/aspect):null};
       }
       if(pose)for(let s=0;s<2;s++){
@@ -958,7 +974,7 @@ const HandMapping=(()=>{
         if(fresh){
           // The same arm: close to the hand when it left, then continuous.
           if(!ex.ref&&dist(w,ex.point)<1.2)ex.ref={x:w.x,y:w.y};
-          if(ex.ref&&(!ex.last||dist(w,ex.last)<.9)){
+          if(ex.ref&&dist(w,ex.last??ex.ref)<.9){
             // Back inside the frame without a hand detection: let go soon.
             const inside=w.x>.06&&w.x<.94&&w.y>.06&&w.y<.94;
             if(edge&&inside&&since>500){exits[s]=null;return}

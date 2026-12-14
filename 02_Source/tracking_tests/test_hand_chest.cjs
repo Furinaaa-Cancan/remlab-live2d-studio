@@ -110,7 +110,9 @@ test('a hand lowered from the face to the waist stays within reach and moves con
       m.observe(face,t,aspect);free.observe(face,t,aspect);
       const g=m.update([h],t,aspect,1)[s],f=free.update([h],t,aspect,1)[s];
       assert.equal(g.chest,undefined);
-      if(prior)assert.ok(Math.hypot(g.x-prior.x,g.y-prior.y)<14,`jump at v ${v.toFixed(2)}`);
+      // Body rate is 7.2 a step. Passing the jaw the hand gives back the
+      // face mapping's lead over half a face width, up to 2.5 times as fast.
+      if(prior)assert.ok(Math.hypot(g.x-prior.x,g.y-prior.y)<18,`jump at v ${v.toFixed(2)}`);
       prior=g;
       if(v>1.04){
         // A person's waist is about 1.05 shoulder widths below the shoulders,
@@ -224,5 +226,22 @@ test('a lost face is carried by the shoulders: hands keep their place while the 
       assert.ok(Math.hypot(g.x-r.x,g.y-r.y)<3,`${s} frame ${i} ${g.x-r.x} ${g.y-r.y}`);
       if(i>=30)assert.ok(Math.hypot(g.x-before.x,g.y-before.y)<3,`${s} frame ${i}`);
     }
+  }
+});
+
+test('one hand followed out of the top while the other stays in view',()=>{
+  const aspect=4/3,m=mapping();
+  const up=scene(0,{u:.85,v:-.75,curl:.8,aspect}),low=scene(1,{u:-.3,v:.6,curl:.8,aspect});
+  const body=up.h.body.map((p,i)=>i===4?low.h.body[4]:p);
+  body[3]={...body[3],x:up.h.points[0].x+.05,y:up.h.points[0].y+.2,visibility:.95};
+  const other={...low.h,body};
+  m.observe(up.face,0,aspect);
+  // Seen without its own body landmarks, so it never gets an elbow record.
+  assert.ok(m.update([{...up.h,body:null},other],0,aspect,1,null,{bodyAge:0,body})[0]);
+  for(let i=1;i<=40;i++){
+    const t=i*33,b=body.map((p,j)=>j===5?{...p,y:up.h.points[0].y-.004*i,visibility:.05}:j===3?{...p,y:p.y-.004*i}:p);
+    m.observe(up.face,t,aspect);
+    const g=m.update([{...other,body:b}],t,aspect,1,null,{bodyAge:0,body:b});
+    assert.ok(g[0]?.inferred&&g[1],`frame ${i}`);
   }
 });
