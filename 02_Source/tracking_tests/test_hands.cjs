@@ -405,3 +405,21 @@ test('palms pressed together stay two hands; one hand fitted twice stays one',()
   const seen=tick(pair,[{...left,body},{...twice,body}],t).hands;
   assert.deepEqual(seen.map(h=>h.side),['Left']);
 });
+
+test('palms closing fast across a dropped frame meet instead of passing each other',()=>{
+  // Extrapolated past the point where they meet, two closing hands always
+  // look as if they had passed; pressed together, that swaps their tracks.
+  const {W:w,H:h,frames}=require('./meet_palms.json');
+  const P=a=>a.map(([x,y,z])=>({x,y,z}));
+  const tr=HandTracking.create();
+  let onFirst=null;
+  for(const f of frames){
+    const hands=tr.update(f.candidates.map(c=>({...c,points:P(c.points),world:P(c.world)})),f.t,w,h).hands.filter(x=>!x.held);
+    if(hands.length!==2)continue;
+    const d=(x,k)=>Math.hypot(x.raw[0].x-f.wrists[k][0],x.raw[0].y-f.wrists[k][1]);
+    const id=d(hands[0],0)+d(hands[1],1)<d(hands[0],1)+d(hands[1],0)?hands[0].trackId:hands[1].trackId;
+    onFirst??=id;
+    assert.equal(id,onFirst,`tracks swapped at ${f.t} ms`);
+  }
+  assert.ok(onFirst!=null);
+});

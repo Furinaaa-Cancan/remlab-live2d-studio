@@ -235,10 +235,10 @@ const HandTracking=(()=>{
     return {x:f.x,y:f.y};
   }
   const labels=['Left','Right'];
-  function affinity(d,last,t,w,h){
+  function affinity(d,last,t,w,h,meet=Infinity){
     if(!last)return 0;
-    const dt=Math.min(80,t-last.t);
-    const guess={x:last.center.x+last.vx*dt,y:last.center.y+last.vy*dt};
+    const dt=Math.min(80,t-last.t),ahead=Math.min(dt,meet);
+    const guess={x:last.center.x+last.vx*ahead,y:last.center.y+last.vy*ahead};
     const scale=Math.max(d.size,last.size);
     const shift=px(guess,d.center,w,h)/scale;
     // Compare wrist and knuckle layout relative to each palm. Translation
@@ -251,6 +251,18 @@ const HandTracking=(()=>{
     }
     const error=shift+.28*shape+.45*Math.abs(Math.log(d.size/last.size));
     return clamp(1-error/(1.25+.009*dt)-.5*ramp(t-last.t,80,220));
+  }
+
+  // When two hands close on each other, the time from the last frame at
+  // which they would meet, if they come within half a palm.
+  function meeting(slots,t,w,h){
+    const [a,b]=slots;
+    if(!a||!b||a.t!==b.t||t-a.t>110)return Infinity;
+    const rx=(b.center.x-a.center.x)*w,ry=(b.center.y-a.center.y)*h;
+    const ux=(b.vx-a.vx)*w,uy=(b.vy-a.vy)*h,u2=ux*ux+uy*uy;
+    const tau=u2>0?-(rx*ux+ry*uy)/u2:-1;
+    if(!(tau>0&&tau<t-a.t))return Infinity;
+    return Math.hypot(rx+ux*tau,ry+uy*tau)<.5*Math.max(a.size,b.size)?tau:Infinity;
   }
 
   function associate(ds,slots,t,previous,w,h){
@@ -272,7 +284,7 @@ const HandTracking=(()=>{
     }
     // First associate physical tracks, allowing a new hand to arrive even
     // while the previous one is missing. A single detection gets one track.
-    const fits=ds.map(d=>slots.map((a,s)=>{
+    const fitsAt=meet=>ds.map(d=>slots.map((a,s)=>{
       if(!a)return 0;
       if(solo&&a.t!==previous&&d.label!==a.out.handedness&&d.vote*(s?1:-1)<-.5){
         // A different hand can enter at the exact spot just vacated. Check
@@ -281,15 +293,27 @@ const HandTracking=(()=>{
         const reversed=dot(unit(axis(a.out.raw)),unit(axis(d.points)))<-.5;
         if(reversed||t-a.t>110)return 0;
       }
-      const fit=affinity(d,a,t,w,h);
+      const fit=affinity(d,a,t,w,h,meet);
       if(!solo||a.t!==previous||t-a.t>110)return fit;
       // Turning a horizontal palm can move all knuckles while the wrist
       // stays put. Preserve this match through the unreliable interval.
       const wrist=px(a.out.raw[0],d.points[0],w,h)/Math.max(a.size,d.size);
       return Math.max(fit,.55*ramp(wrist,1.1,.2));
     }));
+    let fits=fitsAt(Infinity);
     const cost=(i,s)=>fits[i][s]+.08*(s?1:-1)*ds[i].vote;
     const score=s=>cost(0,s)+(ds[1]?cost(1,1-s):0);
+    // Two hands closing on each other either pass, one in front of the
+    // other, or meet, as palms pressed together do. Extrapolated past the
+    // meeting point, as across a dropped frame, they always pass, and a
+    // pair that met looks swapped. Predict both only up to where they meet
+    // as well, and keep whichever motion explains both hands better.
+    const meet=ds.length===2?meeting(slots,t,w,h):Infinity;
+    if(meet<Infinity){
+      const pass=fits,best=Math.max(score(0),score(1));
+      fits=fitsAt(meet);
+      if(Math.max(score(0),score(1))<=best)fits=pass;
+    }
     const first=score(1)>score(0)?1:0;
     const rows=ds.map((d,i)=>{
       const s=first^i;
