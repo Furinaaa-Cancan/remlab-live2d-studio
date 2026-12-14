@@ -422,11 +422,6 @@ The browser receives the runtime layers, geometry, and voice clips. Visitors can
 
 REM Lab is an independent research lab working in four areas: Live2D character modelling and motion, AI speech synthesis, AI song covers, and 3D character modelling. Its work covers asset construction, experimental validation and finished pieces. This repository belongs to the Live2D character modelling and motion area.
 
-REM Lab's research collaborators currently come from universities in China and abroad, together with an engineer based in Toronto, and work jointly on research questions and engineering practice.
-
-- **China:** Tsinghua University, Peking University, University of Chinese Academy of Sciences, Shanghai Jiao Tong University, Zhejiang University, Nanjing University, Beihang University, The Hong Kong University of Science and Technology, Wuhan University, Tianjin University, Xi'an Jiaotong University, East China Normal University and others
-- **Overseas:** Imperial College London, University of Cambridge, ETH Zurich, University College London, Nanyang Technological University, University of Melbourne, Technical University of Munich, Australian National University, University of Toronto, University of Glasgow, Boston University and others
-
 ## License
 
 **Noncommercial use only.** Original code is available under [PolyForm Noncommercial 1.0.0](../LICENSES/PolyForm-Noncommercial-1.0.0.txt). Characters, artwork, layers, motion data, recordings, music and bundles containing these assets are excluded. Public downloads grant no right to redistribute the assets or bundles. See the [scope and required notice](../LICENSE.md).
