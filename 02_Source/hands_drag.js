@@ -255,7 +255,7 @@ const HandDrag=(()=>{
       }
     }
 
-    function elbowPole(h,s,x,y,arm){
+    function elbowPole(h,s,x,y,arm,dt=0){
       const weight=arm?.weight||0;
       const dx=x-h.ax,dy=y-h.ay,drop=Math.max(0,dy);
       const [hi,max]=limits(hypot(dx,dy));
@@ -289,15 +289,18 @@ const HandDrag=(()=>{
           // The elbow where the shoulder ray meets the observed forearm line
           // through the wrist keeps both directions. Move halfway towards it
           // where the two lines cross clearly at believable arm lengths.
-          let est=estimate;
+          // The forearm direction is noisy frame to frame: smooth the shift.
+          let shift=0;
           const fl=hypot(arm.dx,arm.dy);
           if(fl>.001){
             const fx=arm.dx/fl,fy=arm.dy/fl,det=fx*v-u*fy;
             const rt=(fx*dy-dx*fy)/det,tt=(u*dy-v*dx)/det;
             const fits=rt>upperMin&&rt<upperLength*1.15&&tt>lowerMin&&tt<lowerLength*1.15;
-            const w=fits?.5*clamp((Math.abs(det)-.15)/.25,0,1):0;
-            if(w>0)est+=w*(rt-est);
+            if(fits)shift=.5*clamp((Math.abs(det)-.15)/.25,0,1)*(rt-estimate);
           }
+          h.triangulated??=shift;
+          h.triangulated+=(1-Math.exp(-dt/.4))*(shift-h.triangulated);
+          const est=estimate+h.triangulated;
           const far=Math.sqrt(Math.max(0,max*max-perp*perp));
           let r=clamp(est,along-far,along+far);
           if(Math.abs(perp)<lowerMin){
@@ -425,7 +428,7 @@ const HandDrag=(()=>{
       for(let i=0;i<steps;i++){
         [x,v[2]]=approach(x,v[2],wx,38,step);
         [y,v[3]]=approach(y,v[3],wy,38,step);
-        const [px,py,hi,max]=elbowPole(h,s,x,y,arm);
+        const [px,py,hi,max]=elbowPole(h,s,x,y,arm,step);
         maxForearm=max;
         const [tx,ty]=steer(h,s,x,y,ex,ey,px,py,hi,max);
         const [a,vx]=approach(ex,v[0],tx,22,step);
