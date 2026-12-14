@@ -371,10 +371,17 @@ const HandMapping=(()=>{
   // most so a fingertip can slide over a cheek without snapping to a marker.
   function faceMap(face,surface,aspect){
     if(!surface||!face.points)return null;
+    // Landmarks move with the face reference since they were seen: while
+    // the shoulders carry a covered face, shift, scale and turn them with it.
+    const {seen}=face,k=face.width/seen.width,c=Math.cos(face.turn),sn=Math.sin(face.turn);
+    const carry=p=>{
+      const x=p.x-seen.x,y=(p.y-seen.y)/aspect;
+      return {x:face.x+k*(c*x-sn*y),y:face.y+k*(sn*x+c*y)*aspect,z:k*p.z};
+    };
     const anchors=[];
     for(const key in surface){
       const p=face.points[key],[x,y]=surface[key];
-      if(p&&Number.isFinite(p.x+p.y+x+y))anchors.push({p,x,y,visible:1});
+      if(p&&Number.isFinite(p.x+p.y+x+y))anchors.push({p:carry(p),x,y,visible:1});
     }
     if(anchors.length<6)return null;
     // In a turned face the far temple can project onto an eye corner.
@@ -469,6 +476,7 @@ const HandMapping=(()=>{
       const k=1-Math.exp(-(t-Math.max(face.t,face.carried??-Infinity))/85);
       face.x+=(x-face.x)*k;face.y+=(y-face.y)*k;
       face.width+=(width-face.width)*k*.5;face.t=t;face.points=points;
+      face.seen={x:face.x,y:face.y,width:face.width};face.turn=0;
     }
     // Keep a single shoulder frame for both hands. Sample in image-width
     // units so a tilted torso has the same axes in portrait and landscape.
@@ -500,7 +508,7 @@ const HandMapping=(()=>{
         const g=face.width,x=c*ox-sn*oy,y=sn*ox+c*oy;
         face.x=next.x-x*g;face.y=next.y-y*g*aspect;
         Object.assign(bodyFrame,{x,y,dx:next.dx/g,dy:next.dy/g,t:stamp,weight});
-        face.carried=t;
+        face.carried=t;face.turn+=turn;
         return;
       }
       // Remember the shoulders relative to the face, in face widths. The
@@ -878,7 +886,9 @@ const HandMapping=(()=>{
         if(f)g.forearm={...f,dx:c*f.dx+sn*f.dy,dy:c*f.dy-sn*f.dx};
         if(u)g.forearm.upperAxis={...u,x:c*u.x+sn*u.y,y:c*u.y-sn*u.x};
       }
-      const project=t-face.t<200&&hands.length?faceMap(face,surface,aspect):null;
+      // A hand over the cheek can hide the face. Its carried landmarks keep
+      // the fingertip on the cheek; without the shoulders release it.
+      const project=(t-face.t<200||carried)&&hands.length?faceMap(face,surface,aspect):null;
       for(const h of hands){
         // Hand size relative to the face, not in camera pixels: a hand at
         // the waist is foreshortened but still the user's own hand.

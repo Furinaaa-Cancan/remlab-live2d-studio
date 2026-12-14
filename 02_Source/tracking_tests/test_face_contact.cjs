@@ -103,3 +103,20 @@ test('overlapping a cheek with the wrist well in front of the nose is not a poke
   pose.body[5].world.z=-.17;
   assert.equal(m.update([h],30,aspect,1,surface.project(0,0),pose)[0].contact.tip,8);
 });
+
+test('a hand covering the face keeps its fingertip on the cheek while the shoulders are seen',()=>{
+  const shoulders=model.anchors.map(a=>a[0]),surfaceNow=surface.project(0,0,0);
+  const v=p=>({...p,visibility:.99,z:0,world:{z:0}});
+  const body=[v({x:.75,y:.73}),v({x:.25,y:.73}),v({x:.8,y:1}),v({x:.2,y:1}),v({x:.7,y:.9}),v({x:.3,y:.9})];
+  for(const s of [0,1]){
+    const m=Mapping.create(rest,shoulders),h={...finger(s,8,face[50]),body,bodyAge:0};
+    let g;
+    for(let t=0;t<=900;t+=20){
+      // The face mesh is lost after 0.3 s: the hand covers it.
+      if(t<=300)m.observe(face,t,aspect);
+      g=m.update([h],t,aspect,1,surfaceNow)[s];
+    }
+    assert.ok(g.contact,`${s} contact`);
+    assert.ok(Math.hypot(g.contact.x-surfaceNow[50][0],g.contact.y-surfaceNow[50][1])<1,`${s} on the cheek`);
+  }
+});
