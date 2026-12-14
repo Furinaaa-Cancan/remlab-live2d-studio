@@ -21,12 +21,18 @@ const HandMapping=(()=>{
 
   // Exponential damping on the unit sphere, measured in palm space. A wrist
   // rotation must not itself bend a finger. Larger changes have less lag.
-  function filterDir(a,b,dt){
+  function filterDir(a,b,dt,base=15,gain=110){
     if(!a||dt>.16)return b;
     const r=length(sub(a,b));
-    const k=1-Math.exp(-dt*(15+110*r));
+    const k=1-Math.exp(-dt*(base+gain*r));
     return unit(add(a,sub(b,a),k))||b;
   }
+  // The image correction pulls each phalanx back to this frame's tracked
+  // points and so reintroduces their per-frame jitter. A second, slower
+  // damping of the corrected directions halves it on recorded tracking
+  // (joint jitter 8.4 to 4.3 degrees) for about 0.3 degrees of added lag on
+  // simulated motion (tracking_tests/compare_smoothing.cjs).
+  const SETTLE={base:20,gain:30};
 
   // A side-on hand can lose the sign of its width for a single image.
   // Preserve the aiming direction and unwrap roll around that direction.
@@ -305,7 +311,7 @@ const HandMapping=(()=>{
     const sizes=rest.map((p,i)=>i?length(sub(p,rest[i-1])):0);
     const span=length(base[9]);
     let frame,last,trackId,stamp=-Infinity,heading=-Math.PI/2,pose=null;
-    const previous=[];
+    const previous=[],settled=[];
     return (hand,t,aspect)=>{
       const raw=measure(hand,aspect),axes=raw&&palm(raw);
       if(!axes||length(raw[9])<1e-4)return null;
@@ -335,6 +341,13 @@ const HandMapping=(()=>{
         }
       }
       projectHand(q,hand,aspect,span);
+      for(const root of roots)for(let i=root+1;i<=root+3;i++){
+        const d=unit(local(frame,sub(q[i],q[i-1])));
+        if(!d)continue;
+        const dir=filterDir(dt<=.16?settled[i]:null,d,dt,SETTLE.base,SETTLE.gain);
+        settled[i]=dir;
+        q[i]=add(q[i-1],global(frame,dir),sizes[i]);
+      }
       if(!hand.edge)contacts(q,raw,sizes,span);
       // At the optical axis the projected heading is undefined. Bound its
       // angular velocity as it reappears and tell the arm how much is visible.
@@ -817,6 +830,6 @@ const HandMapping=(()=>{
     const raw=measure(hand,aspect),axes=raw&&palm(raw);
     return axes?phalanges(raw,axes,hand,aspect):null;
   };
-  return {create,skeleton,model:{PRIOR,features,measured,estimate,directions,toSwing,FORWARD}};
+  return {create,skeleton,model:{PRIOR,SETTLE,features,measured,estimate,directions,toSwing,FORWARD}};
 })();
 if(typeof module!=='undefined')module.exports=HandMapping;
