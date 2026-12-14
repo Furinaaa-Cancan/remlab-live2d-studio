@@ -706,7 +706,7 @@ if(stage){
    shoulders:()=>model.anchors.map(([point])=>point.slice()),
    pairPalms:()=>PalmContact.create(model.gloveRig,GloveSkin),
    faceSurface:()=>facePoints,
-   observeBody(pose,t,aspect){if(tracked)torso?.observe(pose,t,aspect)},
+   observeBody(pose,t,aspect){return tracked?torso?.observe(pose,t,aspect):undefined},
    bodyPose:()=>bodyFrame?.pose??null,
    resetBody,
    faceGuide(fn){faceGuide=fn;if(ready&&fn)render(index,mode,zoom,drag)},

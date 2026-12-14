@@ -145,7 +145,7 @@ const FORCE=new URLSearchParams(location.search).get('facecap')||'';
 const engine=FaceEngine.create({bytes:FaceEngine.inlined,force:FORCE,
   onError:e=>{running&&stop();say('<b>识别模型载入失败</b>：'+(e.message||e))}});
 const stats=engine.stats;
-let tracker=null,stream=null,running=false,last=null,raw=null;
+let tracker=null,stream=null,running=false,last=null,raw=null,lastFace=null;
 const bodyBtn=$('#body-toggle');
 let bodyOn=true,bodyReady=false,outline=null;
 const bodyEngine=FaceEngine.create({bytes:FaceEngine.inlined,pose:true,onError:bodyError});
@@ -169,8 +169,13 @@ function onBody(result,t){
   if(!pts){outline=null;return}
   const point=i=>({...pts[i],world:world?.[i]});
   const body=[point(11),point(12)],hips=[point(23),point(24)];
-  s.observeBody({body,hips},t,video.videoWidth/video.videoHeight);
-  outline=body.every(p=>p.visibility>=.5)?{body,hips,t}:null;
+  // The torso tracker replaces a shoulder a hand covers. Pass the hands
+  // and face seen around the same time, in the same image coordinates.
+  const hc=window.Handcap?.last?.();
+  const hands=hc&&Math.abs(hc.t-t)<160?hc.hands.filter(h=>!h.held).map(h=>h.points):null;
+  const face=lastFace&&Math.abs(lastFace.t-t)<160?lastFace.points:null;
+  const shown=s.observeBody({body,hips,hands,face},t,video.videoWidth/video.videoHeight)||body;
+  outline=shown.every(p=>p.visibility>=.5)?{body:shown,hips,t}:null;
 }
 
 function overlay(points){
@@ -195,6 +200,7 @@ function overlay(points){
 
 function onResult(result,t){
   settings.sample(t);
+  if(result.faceLandmarks?.[0])lastFace={points:result.faceLandmarks[0],t};
   window.Handcap?.observe(result.faceLandmarks?.[0],t);
   const out=tracker.update(result,t);
   fitting.sample(result,t,out);
