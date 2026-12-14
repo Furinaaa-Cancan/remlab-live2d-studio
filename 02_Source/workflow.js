@@ -242,31 +242,31 @@ nameOf.portrait = ['Codex illustration', '1122 × 1402 source · 960 × 1200 can
 for (const k in N0) nameOf[fkey(k)] = [N0[k], flowName(k)];
 M.eyes.forEach((e, i) => { nameOf[`e:${i + 1}`] = [e.name, `Flow native ${e.native[0]} × ${e.native[1]}`]; });
 M.refined.forEach((r, i) => { nameOf[r.key] = [r.name, `Refined layer ${String(i + 1).padStart(2, '0')} of 28`]; });
-const SRC = {NB3: 'drawn by Nano Banana 3', Flow: 'from Flow’s inner-hair texture'};
+const SRC = {NB3: 'synthesised by Nano Banana 3', Flow: 'mapped from the Flow inner-hair texture'};
 M.parts.forEach(p => {
-  nameOf[p.key] = [`#${pad3(p.num)} · ${p.name}`, `${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden swap part'}${p.src ? ' · ' + SRC[p.src] : ''}`];
+  nameOf[p.key] = [`#${pad3(p.num)} · ${p.name}`, `${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}${p.src ? ' · ' + SRC[p.src] : ''}`];
 });
 nameOf.BG = ['Background', 'Off-white, 960 × 1200'];
 
 const STAGES = [
-  {n: '1', short: 'Source', name: 'Codex illustration', d: 'The v04 streamer illustration, aligned to Flow’s 960 × 1200 working canvas.', list: [{key: 'portrait', tone: T.grey}], mode: 'flat'},
-  {n: '5', short: 'Flow', name: 'Flow · first extract', d: 'Image Extract returns five layers: headdress, hair, face & neck, body and background.', list: first5, mode: 'stack'},
-  {n: '12', short: 'Cuts', name: 'Seven scissor cuts', d: 'One layer per round; every cut adds two layers and removes one.', list: list12, mode: 'stack'},
-  {n: '15', short: 'Eyes', name: 'Second eye split', d: 'The transparent eyes go back to Flow and return as lash lines, highlights, iris and eye whites.', list: list15, mode: 'stack'},
-  {n: '28', short: 'Refine', name: 'Python refinement', d: 'Connected components split left from right and top from bottom. The front view changes by 0 px.', list: list28, mode: 'stack'},
-  {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Cut along partings, curls and overlaps into 103 independently moving parts, pulled apart here by group.', list: list104, mode: 'bands'},
-  {n: '103', short: 'Catalogue', name: 'Every part, laid out', d: 'All 103 parts in PSD order, numbered and framed by group — including the 9 hidden swap parts. Hover one to see where it sits.', list: listAll, mode: 'grid'},
-  {n: '104', short: 'Assembled', name: 'Back together', d: 'All 104 layers composited again: 0 px difference from the 15-layer reference front view.', list: list104, mode: 'flat'},
+  {n: '1', short: 'Source', name: 'Source illustration', d: 'The selected v04 illustration, registered to the 960 × 1200 working canvas of Flow.', list: [{key: 'portrait', tone: T.grey}], mode: 'flat'},
+  {n: '5', short: 'Flow', name: 'Initial Flow extraction', d: 'The initial Image Extract yields five layers: headdress, hair, face and neck, body, and background.', list: first5, mode: 'stack'},
+  {n: '12', short: 'Cuts', name: 'Seven scissor operations', d: 'One layer is separated per round; each operation adds two layers and removes one.', list: list12, mode: 'stack'},
+  {n: '15', short: 'Eyes', name: 'Second eye split', d: 'The transparent eye layer is processed again by Flow and returns as lash lines, highlights, iris and sclera.', list: list15, mode: 'stack'},
+  {n: '28', short: 'Refine', name: 'Python refinement', d: 'Connected components separate left from right and upper from lower parts; the frontal composite is unchanged (0 px).', list: list28, mode: 'stack'},
+  {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Segmentation along partings, curls and overlaps yields 103 independently articulated parts, shown here separated by group.', list: list104, mode: 'bands'},
+  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'All 103 parts in PSD order, numbered and framed by group, including the 9 hidden replacement parts. Hovering over a part indicates its position on the character.', list: listAll, mode: 'grid'},
+  {n: '104', short: 'Assembled', name: 'Recomposited', d: 'All 104 layers recomposited, with a difference of 0 px from the 15-layer frontal reference.', list: list104, mode: 'flat'},
 ];
 const PIPE = [
   {k: '01', t: 'Codex illustration', d: 'v04 streamer version, 1122 × 1402', n: '1', u: 'image', tool: 'Codex', tone: T.grey, stage: 0, sec: 'wf-s1'},
-  {k: '02', t: 'Google Flow Image Extract', d: 'driven by Tabbit, seven scissor cuts', n: '12', u: 'layers', tool: 'Tabbit', tone: T.flow, stage: 2, sec: 'wf-s2'},
-  {k: '03', t: 'Second eye split', d: 'only the transparent eyes: 12 − 1 + 4', n: '15', u: 'layers', tool: 'Flow', tone: T.face, stage: 3, sec: 'wf-s3'},
-  {k: '04', t: 'Nano Banana 3 inpainting', d: 'neck, back of head, blink, mouth; masked paste-back', n: '3', u: 'repairs', tool: 'NB3', tone: T.face, stage: 4, hot: 'r:27', sec: 'wf-s4'},
+  {k: '02', t: 'Google Flow Image Extract', d: 'operated by Tabbit; seven scissor operations', n: '12', u: 'layers', tool: 'Tabbit', tone: T.flow, stage: 2, sec: 'wf-s2'},
+  {k: '03', t: 'Second eye split', d: 'transparent eye layer only: 12 − 1 + 4', n: '15', u: 'layers', tool: 'Flow', tone: T.face, stage: 3, sec: 'wf-s3'},
+  {k: '04', t: 'Nano Banana 3 inpainting', d: 'neck, back of head, eyes and mouth; masked compositing', n: '3', u: 'syntheses', tool: 'NB3', tone: T.face, stage: 4, hot: 'r:27', sec: 'wf-s4'},
   {k: '05', t: 'Python refinement', d: '15 → 28 → 103 parts + background', n: '104', u: 'layers', tool: 'Python', tone: T.cos, stage: 6, sec: 'wf-s6'},
-  {k: '06', t: 'Nine-way mesh + corner blend', d: 'Rem v34 geometry, diagonals sampled', n: '9', u: 'directions', tool: 'Python', tone: T.hair, stage: 7, sec: 'wf-s7'},
-  {k: '07', t: 'Physics · expression · bones', d: 'all on the same 103 parts', n: '9', u: 'swap parts', tool: 'WebGL 2', tone: T.neck, stage: 7, sec: 'vision'},
-  {k: '08', t: 'Live render · single HTML', d: 'face and hand tracking on device', n: '60', u: 'fps', tool: 'WebGL 2', tone: T.flow, stage: 7, sec: 'vision'},
+  {k: '06', t: 'Nine-view mesh + corner blend', d: 'Rem v34 geometry with sampled diagonals', n: '9', u: 'directions', tool: 'Python', tone: T.hair, stage: 7, sec: 'wf-s7'},
+  {k: '07', t: 'Physics · expression · skeleton', d: 'applied to the same 103 parts', n: '9', u: 'replacement parts', tool: 'WebGL 2', tone: T.neck, stage: 7, sec: 'vision'},
+  {k: '08', t: 'Real-time render · single HTML', d: 'on-device face and hand tracking', n: '60', u: 'fps', tool: 'WebGL 2', tone: T.flow, stage: 7, sec: 'vision'},
 ];
 
 // Target poses for the WebGL teardown, in world units (canvas px, y up).
@@ -373,8 +373,8 @@ function showStage(i, pipeIdx) {
   }
   heroBox.dataset.mode = s.mode;
   $('#wf-hero-n').innerHTML = s.n.replace('+1', '<small>+1</small>');
-  $('#wf-hero-name').textContent = hot ? 'NB3 fills the upper neck (#27)' : s.name;
-  $('#wf-hero-d').textContent = hot ? 'Layer 27, neck & shoulders: the gap under the chin was continued by Nano Banana 3 and pasted back through a mask.' : s.d;
+  $('#wf-hero-name').textContent = hot ? 'Upper neck synthesised by NB3 (#27)' : s.name;
+  $('#wf-hero-d').textContent = hot ? 'Layer 27 (neck and shoulders): the region beneath the chin was synthesised by Nano Banana 3 and composited through a mask.' : s.d;
   $$('button', scrub).forEach((b, j) => b.setAttribute('aria-current', j === i));
   $$('button', pipe).forEach((b, j) => b.setAttribute('aria-current', j === heroPipe));
 }
@@ -766,7 +766,7 @@ whenReady(() => {
   const sbox = $('#wf-split'), refinedName = Object.fromEntries(M.refined.map(r => [r.key, r.name]));
   const kidsOf = k => M.parts.filter(p => k === 'add' ? !p.from : p.from === k);
   const SOURCES = [...M.refined.filter(r => !r.bg).map((r, i) => ({key: r.key, no: String(i + 1).padStart(2, '0'), name: r.name})),
-    {key: 'add', no: '+', name: 'Repainted by NB3 / Flow, not cut from a layer'}];
+    {key: 'add', no: '+', name: 'Synthesised by NB3 or Flow rather than cut from a layer'}];
   const sourceOf = p => p.from || 'add';
   let group = -1, sel = null, cur = null, sAuto = !REDUCE, sTimer = 0;
   const tiles = [];
@@ -813,7 +813,7 @@ whenReady(() => {
     b.type = 'button'; b.dataset.key = src.key;
     const g = byKey[kidsOf(src.key)[0].key].group;
     b.style.setProperty('--tone', src.key === 'add' ? T.flow : GROUP_TONE[g]);
-    b.innerHTML = `<span class="k">${src.no}</span><span class="nm">${src.key === 'add' ? 'Repainted by NB3 / Flow' : src.name}</span><b>${n}</b>`;
+    b.innerHTML = `<span class="k">${src.no}</span><span class="nm">${src.key === 'add' ? 'Synthesised by NB3 / Flow' : src.name}</span><b>${n}</b>`;
     b.addEventListener('click', () => { stopSplit(); showSplit(src.key); });
   });
 
@@ -848,10 +848,10 @@ whenReady(() => {
     $$('button', chips).forEach(b => b.setAttribute('aria-current', b.dataset.key === k));
     const src = SOURCES.find(s => s.key === k), n = kidsOf(k).length;
     sn.textContent = n;
-    sname.textContent = k === 'add' ? 'Repainted, not cut' : src.name;
+    sname.textContent = k === 'add' ? 'Synthesised parts' : src.name;
     $('#wf-split-d').textContent = k === 'add'
-      ? '4 closed-eye and 5 open-mouth swap parts drawn by NB3, and 3 back-hair layers mapped from Flow’s inner-hair texture.'
-      : `Refined layer ${src.no} of 28, cut into ${n} part${n > 1 ? 's' : ''}${n > 1 ? ' along partings, curls and overlaps' : ''}.`;
+      ? 'Four closed-eye and five open-mouth replacement parts synthesised by NB3, and three back-hair layers mapped from the Flow inner-hair texture.'
+      : `Refined layer ${src.no} of 28, divided into ${n} part${n > 1 ? 's' : ''}${n > 1 ? ' along partings, curls and overlaps' : ''}.`;
     if (!gl) return;
     const {list, w, h: hh} = splitLayout(k);
     const r = sbox.getBoundingClientRect(), asp = r.width / Math.max(r.height, 1);
@@ -873,15 +873,15 @@ whenReady(() => {
     const it = AI[p.key];
     info.style.setProperty('--tone', GROUP_TONE[p.group]);
     info.innerHTML = `<span class="num">#${pad3(p.num)} · ${M.groups[p.group]} · ${p.sub}</span><h4>${p.name}</h4>
-      <p>Canvas origin (${it.x}, ${it.y}) · ${it.w} × ${it.h} px · ${p.on ? 'shown by default' : 'swap part, hidden by default'}<br>
-      ${p.from ? 'Cut from refined layer ' + (SOURCES.find(s => s.key === p.from).no) + ': ' + refinedName[p.from] : p.src === 'NB3' ? 'Drawn by Nano Banana 3, registered and masked in' : 'Inner-hair texture from Flow, mapped through a mask'}</p>`;
+      <p>Canvas origin (${it.x}, ${it.y}) · ${it.w} × ${it.h} px · ${p.on ? 'visible by default' : 'replacement part, hidden by default'}<br>
+      ${p.from ? 'Derived from refined layer ' + (SOURCES.find(s => s.key === p.from).no) + ': ' + refinedName[p.from] : p.src === 'NB3' ? 'Synthesised by Nano Banana 3, registered and composited through a mask' : 'Inner-hair texture from Flow, mapped through a mask'}</p>`;
   }
   function pick(key) {
     sel = key;
     tiles.forEach(t => t.classList.toggle('sel', t.dataset.key === key));
     const p = byKey[key];
     describe(p);
-    pinfo.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b> — ${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden swap part'}`;
+    pinfo.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b> · ${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}`;
     pinfo.style.setProperty('--tone', GROUP_TONE[p.group]);
     if (cur !== sourceOf(p)) showSplit(sourceOf(p));
     if (gl) gl.highlight(key);
@@ -891,7 +891,7 @@ whenReady(() => {
     gl.onHover = key => {
       const p = key && byKey[key];
       if (!p) { stip.classList.remove('on'); return; }
-      stip.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b><span>${p.sub}${p.on ? '' : ' · hidden swap part'}</span>`;
+      stip.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b><span>${p.sub}${p.on ? '' : ' · hidden replacement part'}</span>`;
       stip.style.setProperty('--tone', GROUP_TONE[p.group]);
       stip.classList.add('on');
       describe(p);
