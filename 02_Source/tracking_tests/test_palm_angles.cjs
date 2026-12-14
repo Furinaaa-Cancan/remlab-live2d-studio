@@ -85,6 +85,28 @@ test('one-frame depth reversal on a horizontal palm cannot turn the glove over',
   }
 });
 
+test('a depth reversal repeated for a few images is held; a real fast turn is not',()=>{
+  for(const {joints:rest} of rig){
+    // A horizontal palm read reversed in three of four images at 30 Hz.
+    let solve=skeleton(rest);
+    const pose=rest.map(v=>rotate(v,Math.PI/2,0,Math.PI/2));
+    for(let i=0;i<20;i++){
+      const h=sample(pose,i);
+      if(i>=6&&i<10&&i!==8)for(const p of h.world)p.z*=-1;
+      const {joints:q}=solve(h,i*1000/30,aspect);
+      assert.ok(angle(normal(q),normal(pose))<12);
+    }
+    // Half a turn about the forearm in 0.3 s at 30 Hz is followed at once.
+    solve=skeleton(rest);
+    for(let i=0;i<=20;i++){
+      const a=Math.PI*(1-Math.cos(Math.PI*Math.min(i/9,1)))/2;
+      const pose=rest.map(v=>rotate(v,a,0,Math.PI/2));
+      const {joints:q}=solve(sample(pose,i),i*1000/30,aspect);
+      assert.ok(angle(normal(q),normal(pose))<15);
+    }
+  }
+});
+
 test('exactly centred optical crossing has no half-turn in one frame',()=>{
   for(const {joints:rest} of rig){
     const solve=skeleton(rest);

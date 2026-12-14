@@ -306,25 +306,43 @@ const HandMapping=(()=>{
     }
   }
 
+  // A fist seen knuckles-on can read its palm roll either way from one
+  // image to the next: the index and little knuckles swap depth, and the
+  // wrong reading can repeat for a few images. A wrist does not turn that
+  // fast. Hold the last output while the palm is more than FLIP.angle
+  // (FLIP.rate rad/s over a longer gap) from the last accepted reading.
+  // Accept the new orientation after FLIP.confirm ms of readings within
+  // FLIP.agree of each other, or after FLIP.give ms of held readings.
+  // A real 180 degree turn in 0.3 s moves at most 31 degrees per image at
+  // 30 Hz, 61 at 15 Hz: never held.
+  const FLIP={angle:50*Math.PI/180,rate:16,agree:40*Math.PI/180,confirm:150,give:400};
+  const turned=(a,b)=>Math.acos(clamp((dot(a[0],b[0])+dot(a[1],b[1])+dot(a[2],b[2])-1)/2,-1,1));
+
   function skeleton(rest,model=PRIOR){
     const neutral=palm(rest),base=rest.map(p=>local(neutral,sub(p,rest[0])));
     const sizes=rest.map((p,i)=>i?length(sub(p,rest[i-1])):0);
     const span=length(base[9]);
-    let frame,last,trackId,stamp=-Infinity,heading=-Math.PI/2,pose=null;
+    let frame,last,trackId,stamp=-Infinity,seen=-Infinity,heading=-Math.PI/2,pose=null;
+    let accepted=null,candidate=null,holding=-Infinity;
     const previous=[],settled=[];
     return (hand,t,aspect)=>{
       const raw=measure(hand,aspect),axes=raw&&palm(raw);
       if(!axes||length(raw[9])<1e-4)return null;
       // Never smooth a newly acquired hand against another person's or
       // the opposite hand's previous orientation after a correction.
-      const dt=trackId===hand.trackId?(t-stamp)/1000:Infinity;
-      trackId=hand.trackId;
-      // Verify a sudden width reversal for one more observation. A single
-      // depth sign error would also invert all phalanx directions.
-      if(last&&dt<.08&&dot(frame[0],axes[0])<-.5&&dot(frame[1],axes[1])>.8){
-        const held=last;last=null;
-        return held;
+      const gap=trackId===hand.trackId?(t-seen)/1000:Infinity;
+      trackId=hand.trackId;seen=t;
+      if(gap>.16)accepted=null;
+      // A flipped reading also inverts all phalanx directions: hold it all.
+      if(accepted&&last&&turned(accepted,axes)>Math.max(FLIP.angle,FLIP.rate*gap)){
+        if(!(holding>-Infinity))holding=t;
+        if(candidate&&turned(candidate.axes,axes)<FLIP.agree)candidate.axes=axes;
+        else candidate={axes,since:t};
+        if(t-candidate.since<FLIP.confirm&&t-holding<FLIP.give)return last;
       }
+      accepted=axes;candidate=null;holding=-Infinity;
+      // Time since the last reading used, at most .16 s along one track.
+      const dt=gap>.16?Infinity:Math.min((t-stamp)/1000,.16);
       stamp=t;
       frame=filterPalm(frame,axes,dt);
       const q=Array(21);q[0]=[0,0,0];
