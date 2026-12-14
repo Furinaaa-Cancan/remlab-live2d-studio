@@ -111,8 +111,8 @@ test('a hand lowered from the face to the waist stays within reach and moves con
       const g=m.update([h],t,aspect,1)[s],f=free.update([h],t,aspect,1)[s];
       assert.equal(g.chest,undefined);
       // Body rate is 7.2 a step. Passing the jaw the hand gives back the
-      // face mapping's lead over half a face width, up to 2.5 times as fast.
-      if(prior)assert.ok(Math.hypot(g.x-prior.x,g.y-prior.y)<18,`jump at v ${v.toFixed(2)}`);
+      // face mapping's lead, at most 2.2 times as fast.
+      if(prior)assert.ok(Math.hypot(g.x-prior.x,g.y-prior.y)<16,`jump at v ${v.toFixed(2)}`);
       prior=g;
       if(v>1.04){
         // A person's waist is about 1.05 shoulder widths below the shoulders,
@@ -282,5 +282,56 @@ test('a fast exit is followed by the body model alone; a stale exit is not reviv
       late=n.update([],t,aspect,1,null,i<18?null:{bodyAge:0,body:back,...model(t,-.05,.9)})[s];
     }
     assert.equal(late,null);
+  }
+});
+
+test('a hand slid out sideways from the face at eye level keeps moving',()=>{
+  for(const s of [0,1]){
+    const sign=s?-1:1,m=mapping();let prior,t=0,min=Infinity;
+    // The face mapping is faster than the shoulder frame (7.2 a step);
+    // leaving the head the hand gives back its lead without stalling.
+    for(let u=-.1;u<=1.3;u+=.02,t+=20){
+      const {face,h,aspect}=scene(s,{u:sign*u,v:-.62,curl:.8,aspect:4/3,head:0});
+      m.observe(face,t,aspect);
+      const g=m.update([h],t,aspect,1)[s];
+      if(prior&&u>.3)min=Math.min(min,Math.hypot(g.x-prior.x,g.y-prior.y));
+      prior=g;
+    }
+    assert.ok(min>.75*7.18,`${s} min step ${min}`);
+  }
+});
+
+test('a followed arm is held through a Pose gap and let go once the person has left',()=>{
+  const aspect=4/3;
+  for(const s of [0,1]){
+    const sign=s?-1:1;
+    const {face,h}=scene(s,{u:sign*.85,v:-.75,curl:.8,aspect});
+    const body=h.body.map(p=>({...p}));
+    body[3-s]={...body[3-s],x:h.points[0].x+sign*.05,y:h.points[0].y+.2};
+    const wrist=h.points[0],elbow=body[3-s];
+    const model=(t,dy)=>{
+      const w={x:wrist.x,y:wrist.y+dy,visibility:.9},e={...elbow,y:elbow.y+dy,visibility:.95};
+      return {wrists:s?{left:w,leftElbow:e,right:null,rightElbow:null,t}:{right:w,rightElbow:e,left:null,leftElbow:null,t}};
+    };
+    const run=seen=>{
+      const m=mapping();
+      m.observe(face,0,aspect);
+      m.update([{...h,body}],0,aspect,1,null,{bodyAge:0,body,...model(0,0)});
+      const out=[];
+      for(let i=1;i<=13;i++){
+        const t=i*33;
+        // Out through the top with Pose following, then no Pose at all.
+        if(i<=3||seen)m.observe(face,t,aspect);
+        out.push(m.update([],t,aspect,1,null,i<=3?model(t,-.06*i):null)[s]);
+      }
+      return out;
+    };
+    // The face is still seen: Pose skipped frames, the glove holds.
+    const gap=run(true);
+    assert.ok(gap[10]?.inferred,`${s} held through the gap`);
+    // Face and Pose both gone a quarter second: the person walked out.
+    const left=run(false);
+    assert.ok(left[9]?.inferred,`${s} still following`);
+    assert.equal(left[10],null,`${s} let go`);
   }
 });

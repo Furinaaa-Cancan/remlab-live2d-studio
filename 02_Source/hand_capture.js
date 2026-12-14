@@ -548,18 +548,20 @@ const HandMapping=(()=>{
       // Her head is larger than the shoulder frame scales it, so the face
       // mapping runs ahead of the shoulder frame at the edge of the head.
       // Leaving the head, the hand gives that lead back: beside and above
-      // the head spread it so the hand moves at least 65% of the shoulder
-      // frame's rate, within 1.8 face widths. From the brows down to below
-      // the chin shorten that to half a face width, so the throat and chest
-      // stay on the body; there the hand slides back a little faster.
+      // the head spread it so the hand moves at least 80% of the shoulder
+      // frame's rate, within 2.6 face widths. Where it leaves the head
+      // below the eyes, shorten that to half a face width at the chin, so
+      // the throat and chest stay on the body. The shortening follows the
+      // point where the hand left the head outline, which moves slower than
+      // the hand: passing the jaw the lead comes back over a longer way.
       const ex=(c.x-face.x)/f,ey=(c.y-face.y)/(f*aspect);
       const e=Math.hypot(ex/.72,ey/(ey<0?1.05:.45));
       const k=1/Math.max(1,e),q={x:face.x+(c.x-face.x)*k,y:face.y+(c.y-face.y)*k};
       const [fx,fy]=toModel(483+(face.x-q.x)*244/f,410+(q.y-face.y)*244/(f*aspect));
       const b=body(q),lead=Math.hypot(fx-b.x,fy-b.y),rate=359/Math.sqrt(span2)*f;
       const outside=Math.hypot(c.x-q.x,(c.y-q.y)/aspect)/f;
-      const reach=clamp(lead/(.35*rate),.8,1.8);
-      const head=Math.max(0,1-outside/(reach+(.5-reach)*ease((ey+.4)/1.1)));
+      const reach=clamp(lead/(.2*rate),.8,2.6),qy=(q.y-face.y)/(f*aspect);
+      const head=Math.max(0,1-outside/(reach+(.5-reach)*ease((qy+.1)/.5)));
       if(head>0){out.x+=head*(fx-b.x);out.y+=head*(fy-b.y)}
       // The free arm: beside the shoulders, or raised above the head.
       if(gain!==1){
@@ -1002,7 +1004,11 @@ const HandMapping=(()=>{
         // Without a Pose wrist HandDrag holds, then releases, as before. An
         // exit Pose did not pick up at once is not revived later.
         if(!ex.last){if(since>300)exits[s]=null;return}
-        if(t-ex.seen>300){exits[s]=null;return}
+        // Pose skips frames, so a gap without its wrist is held; once
+        // neither the face nor the shoulders carrying it are seen, the
+        // person has left: let go soon.
+        const gone=t-Math.max(face.t,face.carried??-Infinity)>250;
+        if(t-ex.seen>(gone?100:300)){exits[s]=null;return}
         const [x0,y0]=place(ex.ref,s),[x1,y1]=place(ex.last,s);
         const g=goals[s]={...ex.goal,x:ex.goal.x+x1-x0,y:ex.goal.y+y1-y0,inferred:true,contact:null};
         delete g.chest;delete g.palmContact;
