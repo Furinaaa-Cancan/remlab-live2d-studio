@@ -221,7 +221,13 @@ def publish(dest):
       <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio" target="_blank" rel="noopener">GitHub ↗</a>
       <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/blob/main/LICENSE.md"
          target="_blank" rel="noopener">仅限非商用 ↗</a></nav>"""
-    css = """<link rel="icon" href="data:,"><style>
+    # Start the portrait's download from <head>; the boot script, at the end
+    # of a 700 KB page, picks up the same response.
+    preload = (
+        f'<link rel="preload" href="{assets["scene"][0]}" as="fetch" '
+        'crossorigin fetchpriority="high">'
+    )
+    css = preload + """<link rel="icon" href="data:,"><style>
 .live-links{display:flex;align-items:center;gap:14px;padding:14px var(--gutter);flex-wrap:wrap}
 .live-links a{color:var(--muted);font-size:12px;text-decoration:none;line-height:2}
 .live-links a:hover,.live-links a:focus-visible{color:var(--accent);text-decoration:underline}

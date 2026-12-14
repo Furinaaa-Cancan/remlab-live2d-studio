@@ -5,7 +5,7 @@ const meter=document.getElementById('live-meter');
 const text=meter.querySelector('span'),bar=meter.querySelector('progress');
 const loading=new Map(),received=new Map(),done=new Set(),errors=new Set();
 const selected=['scene','face','body'];
-const labels={scene:'角色',face:'面部',body:'身体',hand:'双手'};
+const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别'};
 const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand']};
 let ticker,hide,retrying=0,startTime=0;
 function progress(){

@@ -46,6 +46,7 @@ const whenReady = f => atlas ? f() : waiting.push(f);
 function load() {
   if (load.done) return;
   load.done = true;
+  $$('video[data-poster]').forEach(v => { v.poster = v.dataset.poster; });
   root.style.setProperty('--wf-atlas', `url("${root.dataset.atlas}")`);
   root.style.setProperty('--wf-figs', `url("${root.dataset.figures}")`);
   const img = new Image();
@@ -54,8 +55,20 @@ function load() {
   const done = () => { atlas = img; root.classList.remove('wf-wait'); waiting.splice(0).forEach(f => f()); };
   img.decode ? img.decode().then(done, done) : (img.onload = done);
 }
-new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { load(); o.disconnect(); } },
+// The portrait above shares the connection. Its download comes first: the
+// figures wait until it is on screen (or 20 s), unless the reader has
+// already scrolled into the poster.
+const portrait = new Promise(done => {
+  const main = document.querySelector('main[data-loading]');
+  if (!main) return done();
+  new MutationObserver((_, o) => { if (!main.hasAttribute('data-loading')) { o.disconnect(); done(); } })
+    .observe(main, {attributes: true, attributeFilter: ['data-loading']});
+  setTimeout(done, 20000);
+});
+new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); portrait.then(load); } },
   {rootMargin: '1400px 0px'}).observe(root);
+new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); load(); } },
+  {rootMargin: '0px 0px -50% 0px'}).observe(root);
 
 function sprite(el, it, k) {
   const [ax, ay] = it.a, f = k / it.s;
@@ -566,7 +579,7 @@ const tree = (() => {
   [['First 5', 0], ['Cut once', 1], ['Cut twice', 2], ['Final 12', 3]].forEach(([t, r]) => {
     const e = sv('text', {x: 4, y: rows[r] + chh / 2, class: 'lvl'}, svg); e.textContent = t;
   });
-  const edges = {}, cuts = {}, cards = {};
+  const edges = {}, cuts = {}, cards = {}, pics = [];
   const top = k => rows[pos[k].row], bot = k => rows[pos[k].row] + chh + LH;
   const edge = (a, b, id) => {
     const xa = pos[a].x, ya = bot(a), xb = pos[b].x, yb = top(b), my = ya + 16;
@@ -582,7 +595,7 @@ const tree = (() => {
     if (tk) {
       const it = AI[tk], [ax, ay, aw, ah] = it.a, hh = ah * tw / aw;
       const box = sv('svg', {x: x - tw / 2, y: y + (chh - hh) / 2, width: tw, height: hh, viewBox: `${ax} ${ay} ${aw} ${ah}`, preserveAspectRatio: 'none'}, g);
-      sv('image', {href: root.dataset.atlas, width: AZ[0], height: AZ[1]}, box);
+      pics.push(sv('image', {width: AZ[0], height: AZ[1]}, box));  // href once the atlas is in
     } else sv('rect', {x: x - tw / 2, y: y + (chh - tw * 1.25) / 2, width: tw, height: tw * 1.25, fill: M.bg, stroke: '#17212b22'}, g);
     const real = k.replace(/^r/, '');
     const code = real === 'BG' ? 'BG' : real, tabW = 8 + code.length * 6.4;
@@ -603,7 +616,11 @@ const tree = (() => {
   });
   let mounted = false;
   return {
-    mount() { if (!mounted) { $('#wf-tree').appendChild(svg); mounted = true; } },
+    mount() {
+      if (mounted) return;
+      pics.forEach(p => p.setAttribute('href', root.dataset.atlas));
+      $('#wf-tree').appendChild(svg); mounted = true;
+    },
     hot(r) {
       $$('.hot', svg).forEach(e => e.classList.remove('hot'));
       if (r >= 1 && r <= 7) {
