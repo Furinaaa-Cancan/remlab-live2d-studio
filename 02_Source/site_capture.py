@@ -18,6 +18,67 @@ MODEL = '<script id="model" type="application/json">'
 VISION = re.compile(
     r'<script id="mp-([a-z]+)" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>'
 )
+# Homepage character roster, shown in place of the name title. The entry
+# without "href" is the character on this page; give another character its
+# own page and add it here with that link. "crop" is the head square in the
+# 800 x 1024 opening frame.
+ROSTER = [{"name": "桑多涅", "en": "Sandrone", "crop": (240, 225, 560, 545)}]
+
+
+def roster_html():
+    from io import BytesIO
+    from PIL import Image
+
+    items = []
+    for who in ROSTER:
+        frame = Image.open(POSTER).convert("RGBA").crop(who["crop"])
+        head = Image.new("RGBA", frame.size, (238, 242, 245, 255))
+        head.alpha_composite(frame)
+        f = BytesIO()
+        head.convert("RGB").resize((112, 112), Image.LANCZOS).save(f, "WEBP", quality=88)
+        img = (
+            f'<img src="data:image/webp;base64,{b64encode(f.getvalue()).decode()}" '
+            f'alt="" width="56" height="56">'
+        )
+        label = f'{who["name"]} · {who["en"]}'
+        if "href" in who:
+            items.append(
+                f'<a class="roster-item" href="{who["href"]}" title="切换到{label}" '
+                f'aria-label="切换到{label}">{img}</a>'
+            )
+        else:
+            items.append(
+                f'<span class="roster-item" aria-current="page" title="当前角色：{label}" '
+                f'role="img" aria-label="当前角色：{label}">{img}</span>'
+            )
+    items.append(
+        '<span class="roster-item roster-soon" title="更多角色制作中" role="img" '
+        'aria-label="更多角色制作中"><svg viewBox="0 0 24 24" aria-hidden="true">'
+        '<path d="M12 5v14M5 12h14"/></svg></span>'
+    )
+    return (
+        '<nav id="roster" aria-label="切换角色"><span class="roster-label">角色</span>'
+        + "".join(items)
+        + "</nav>"
+    )
+
+
+def homepage_top(page):
+    """Swap the name title for the roster and move the voice button right."""
+    title = re.compile(
+        r'(<div class="identity quiet">)\s*<h1>[^<]*</h1>\s*<div class="logo">[^<]*</div>\s*'
+        r'(<button id="b-voice".*?</button>)\s*(</div>)',
+        re.S,
+    )
+    found = title.findall(page)
+    if len(found) != 1:
+        raise ValueError("Unexpected title block")
+    voice = found[0][1]
+    page = title.sub(lambda m: m[1] + roster_html() + m[3], page, count=1)
+    utility = '<div class="utility">'
+    if page.count(utility) != 1:
+        raise ValueError("Missing utility bar")
+    return page.replace(utility, utility + "\n     " + voice, 1)
 def export():
     """Retain the calibrated standing pose and its two matching glove cels."""
     page = (ROOT / "01_Player/Handcap.html").read_text(encoding="utf-8")
@@ -235,6 +296,7 @@ def publish(dest):
         1,
     )
     page = page.replace('id="b-loading"', 'id="b-loading" hidden', 1)
+    page = homepage_top(page)
     page = page.replace(
         '<div class="portrait">',
         """<div class="portrait">

@@ -10,3 +10,26 @@ main[data-loading] button,main[data-loading] input{pointer-events:none}
 #live-meter button{pointer-events:auto;text-decoration:underline;margin-left:10px;color:white}
 #live-meter[hidden],#live-meter progress[hidden],main.clean #live-meter{display:none}
 @media(max-width:555px){#live-meter{font-size:11px;min-width:150px;bottom:6px;padding:6px 10px}}
+/* Character roster in place of the name title; the camera card sits below it. */
+#roster{display:flex;align-items:center;gap:6px;padding:4px;border-radius:24px;background:#ffffffd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 24px #1a25301a;pointer-events:auto}
+#roster .roster-label{font:600 11px system-ui;letter-spacing:.14em;color:var(--muted);padding:0 3px 0 8px}
+.roster-item{position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;overflow:hidden;background:#eef2f5;transition:transform .2s,box-shadow .2s}
+.roster-item img{display:block;width:100%;height:100%;object-fit:cover}
+.roster-item[aria-current]{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--accent)}
+a.roster-item:hover,a.roster-item:focus-visible{transform:translateY(-1px);box-shadow:0 0 0 2px #fff,0 0 0 3.5px #23334455}
+.roster-soon{background:none;border:1.5px dashed #2333443d;color:#8a96a1;cursor:default}
+.roster-soon svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+html #cam{top:calc(var(--safe) + 50px)}
+main.clean~#cam{display:none}
+.utility #b-voice{height:38px;min-height:0;margin:0 2px 0 0;padding:0 6px;gap:5px;border:none;border-radius:0;background:none;font-weight:500;font-size:12px}
+.utility #b-voice[aria-pressed=true]{background:none;color:var(--accent)}
+.utility #b-voice .ico{width:19px;height:19px}
+@media(max-width:670px),(min-aspect-ratio:113/100) and (max-width:1000px){
+ .utility #b-voice{width:30px;min-width:30px;margin:0;padding:0;justify-content:center}
+ .utility #b-voice span{display:none}
+}
+@media(max-width:555px),(max-height:690px){
+ #roster{padding:4px;gap:5px}
+ #roster .roster-label{display:none}
+ html #cam{left:var(--pad);top:calc(var(--safe) + 46px)}
+}
