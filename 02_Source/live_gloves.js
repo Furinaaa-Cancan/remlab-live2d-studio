@@ -272,6 +272,12 @@ const LiveGloves=(()=>{
       gl.bindFramebuffer(fb,old.frame);gl.bindTexture(target,old.texture);
     }
     const old=bindings(),renderbuffer=gl.getParameter(gl.RENDERBUFFER_BINDING);
+    // Depth and colour masks are not cached on the client. Each query is a
+    // synchronous round trip that waits for the GPU process, which is busy
+    // with the camera workers: three per glove cost several ms per frame.
+    // Only this renderer changes them, always restoring, so read them once.
+    const func=gl.getParameter(gl.DEPTH_FUNC),mask=gl.getParameter(gl.DEPTH_WRITEMASK);
+    const channels=gl.getParameter(gl.COLOR_WRITEMASK);
     const hands=rigs.map(mesh),surface=layer(true),art=layer(false);
     gl.bindRenderbuffer(gl.RENDERBUFFER,renderbuffer);restore(old);
     const clear=new Float32Array(4),far=new Float32Array([1]);
@@ -285,8 +291,6 @@ const LiveGloves=(()=>{
       const port=gl.getParameter(gl.VIEWPORT),unit=gl.getParameter(gl.ACTIVE_TEXTURE)-gl.TEXTURE0;
       const blend=gl.isEnabled(gl.BLEND),depth=gl.isEnabled(gl.DEPTH_TEST);
       const cull=gl.isEnabled(gl.CULL_FACE),scissor=gl.isEnabled(gl.SCISSOR_TEST);
-      const func=gl.getParameter(gl.DEPTH_FUNC),mask=gl.getParameter(gl.DEPTH_WRITEMASK);
-      const channels=gl.getParameter(gl.COLOR_WRITEMASK);
       try{
         gl.colorMask(true,true,true,true);
         gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);
