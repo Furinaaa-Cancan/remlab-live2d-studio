@@ -29,11 +29,16 @@ jobs:
             /02_Source/requirements.txt
             /02_Source/site_build.py
             /02_Source/site_capture.py
+            /02_Source/site_workflow.py
+            /02_Source/workflow.css
+            /02_Source/workflow.js
+            /02_Source/workflow_gl.js
+            /03_Assets/Workflow/
             /05_Artwork/Layers.html
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Build live capture and the layer viewer
+      - name: Build live capture, the workflow poster and the layer viewer
         run: |
           grep -E '^(numpy|Pillow)==' 02_Source/requirements.txt > "$RUNNER_TEMP/web.txt"
           python -m pip install -r "$RUNNER_TEMP/web.txt"
@@ -44,7 +49,9 @@ jobs:
           test "$(find . -type f -name '*.bin' | wc -l)" -eq 7
           test "$(find . -type f -name 'line*.m4a' | wc -l)" -eq 3
           test "$(find . -type f -name 'vision-*' | wc -l)" -eq 2
-          test "$(find . -type f | wc -l)" -eq 14
+          test "$(find . -type f -name 'nine-*' | wc -l)" -eq 3
+          test "$(find . -type f -name 'wf-*.webp' | wc -l)" -eq 2
+          test "$(find . -type f | wc -l)" -eq 19
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/player/dist
