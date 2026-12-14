@@ -522,12 +522,24 @@ flow.onUser = () => {};
 if (REDUCE) $('#wf-auto').setAttribute('aria-pressed', 'false');
 whenReady(() => { flowTo(0, true); flowLoop(); });
 
-// The split tree, as a dendrogram with real thumbnails.
+// The split tree, as a dendrogram with real thumbnails. Each card shows the
+// layer in place on the whole canvas; the layer code sits on a tab at its
+// top-left corner and the name wraps onto at most two lines below it.
+const TREE_SHORT = {'4F': 'Headdress & bows'};
+const wrap = (t, max = 12) => {
+  const lines = [''];
+  for (const w of t.split(' ')) {
+    const cur = lines[lines.length - 1];
+    if (cur && (cur + ' ' + w).length > max) lines.push(w); else lines[lines.length - 1] = cur ? cur + ' ' + w : w;
+  }
+  return lines;
+};
 const tree = (() => {
   const kids = {};
   for (const [p, a, b] of M.flow.rounds) kids[p] = [a, b];
   const leaves = flowList(7);
-  const col = 76, x0 = 64, rows = [24, 156, 288, 420], cw = 64, chh = 104;
+  const col = 90, x0 = 74, cw = 76, chh = 92, LH = 33, pitch = chh + LH + 44;
+  const rows = [14, 14 + pitch, 14 + 2 * pitch, 14 + 3 * pitch];
   const pos = {};
   leaves.forEach((k, i) => { pos[k] = {x: x0 + i * col + col / 2, row: 3}; });
   const depthOf = k => { let d = 0; while (PARENT[k]) { k = PARENT[k]; d++; } return d; };
@@ -539,37 +551,42 @@ const tree = (() => {
   };
   M.flow.first.forEach(k => { if (kids[k]) place(k); });
   for (const k of ['L1', 'BG']) pos['r' + k] = {x: pos[k].x, row: 0};
-  const W = x0 + leaves.length * col + 16, H = rows[3] + chh + 12;
+  const W = x0 + leaves.length * col + 12, H = rows[3] + chh + LH + 8;
   const svg = sv('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Flow split tree: five first layers become twelve after seven cuts'});
   [['First 5', 0], ['Cut once', 1], ['Cut twice', 2], ['Final 12', 3]].forEach(([t, r]) => {
-    const e = sv('text', {x: 6, y: rows[r] + chh / 2, class: 'lvl'}, svg); e.textContent = t;
+    const e = sv('text', {x: 4, y: rows[r] + chh / 2, class: 'lvl'}, svg); e.textContent = t;
   });
   const edges = {}, cuts = {}, cards = {};
-  const top = k => rows[pos[k].row], bot = k => rows[pos[k].row] + chh;
+  const top = k => rows[pos[k].row], bot = k => rows[pos[k].row] + chh + LH;
   const edge = (a, b, id) => {
-    const xa = pos[a].x, ya = bot(a), xb = pos[b].x, yb = top(b), my = ya + 14;
+    const xa = pos[a].x, ya = bot(a), xb = pos[b].x, yb = top(b), my = ya + 16;
     edges[id] = (edges[id] || []).concat(sv('path', {class: 'edge', d: `M${xa} ${ya} V${my} H${xb} V${yb}`}, svg));
   };
   M.flow.rounds.forEach(([p, a, b], i) => { edge(p, a, i + 1); edge(p, b, i + 1); });
   for (const k of ['L1', 'BG']) edge('r' + k, k, 'r' + k);
   const card = (k, img) => {
     const {x} = pos[k], y = top(k), g = sv('g', {class: 'card' + (pos[k].row === 3 ? ' leaf' : '')}, svg);
-    const frame = sv('rect', {class: 'frame', x: x - cw / 2, y, width: cw, height: chh, rx: 6}, g);
+    const frame = sv('rect', {class: 'frame', x: x - cw / 2, y, width: cw, height: chh, rx: 5}, g);
     if (M.flow.composite.includes(k)) frame.setAttribute('stroke-dasharray', '4 3');
-    const tk = img === 'BG' ? null : 't:' + img;
+    const tw = cw - 10, tk = img === 'BG' ? null : 't:' + img;
     if (tk) {
-      const it = AI[tk], [ax, ay, aw, ah] = it.a, w = 56, s = w / aw, hh = ah * s;
-      const box = sv('svg', {x: x - w / 2, y: y + 4, width: w, height: hh, viewBox: `${ax} ${ay} ${aw} ${ah}`, preserveAspectRatio: 'none'}, g);
+      const it = AI[tk], [ax, ay, aw, ah] = it.a, hh = ah * tw / aw;
+      const box = sv('svg', {x: x - tw / 2, y: y + (chh - hh) / 2, width: tw, height: hh, viewBox: `${ax} ${ay} ${aw} ${ah}`, preserveAspectRatio: 'none'}, g);
       sv('image', {href: root.dataset.atlas, width: AZ[0], height: AZ[1]}, box);
-    } else sv('rect', {x: x - 28, y: y + 4, width: 56, height: 70, fill: M.bg, stroke: '#17212b22'}, g);
+    } else sv('rect', {x: x - tw / 2, y: y + (chh - tw * 1.25) / 2, width: tw, height: tw * 1.25, fill: M.bg, stroke: '#17212b22'}, g);
     const real = k.replace(/^r/, '');
-    const t1 = sv('text', {class: 'nm', x, y: y + chh - 17}, g); t1.textContent = N[real] || real;
-    const t2 = sv('text', {x, y: y + chh - 5}, g); t2.textContent = real === 'BG' ? 'BG' : real;
+    const code = real === 'BG' ? 'BG' : real, tabW = 8 + code.length * 6.4;
+    sv('rect', {class: 'tab', x: x - cw / 2 - 3, y: y - 7, width: tabW, height: 14, rx: 3}, g);
+    const tc = sv('text', {class: 'code', x: x - cw / 2 - 3 + tabW / 2, y: y + .5}, g); tc.textContent = code;
+    wrap(TREE_SHORT[real] || N[real] || real).slice(0, 2).forEach((line, i) => {
+      const t = sv('text', {class: 'nm', x, y: y + chh + 14 + i * 13.5}, g); t.textContent = line;
+    });
+    const tip = sv('title', {}, g); tip.textContent = `${code} · ${N[real] || real}`;
     cards[k] = g;
   };
   Object.keys(pos).forEach(k => card(k, k.replace(/^r(?=L1|BG)/, '')));
   M.flow.rounds.forEach(([p], i) => {
-    const g = sv('g', {class: 'cut'}, svg), x = pos[p].x, y = bot(p) + 14;
+    const g = sv('g', {class: 'cut'}, svg), x = pos[p].x, y = bot(p) + 16;
     sv('circle', {cx: x, cy: y, r: 10}, g);
     const t = sv('text', {x, y}, g); t.textContent = i + 1;
     cuts[i + 1] = g;

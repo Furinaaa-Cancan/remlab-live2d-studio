@@ -170,7 +170,7 @@ html{scroll-behavior:smooth}
 .wf-tree-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);gap:clamp(14px,2vw,28px);align-items:start}
 .wf-side .wf-key:first-child{margin-top:26px}
 .wf-tree{overflow-x:auto;scrollbar-width:thin;border:1px solid var(--line2);background:#fff;padding:8px 6px 4px}
-.wf-tree svg{display:block;min-width:880px;width:100%;height:auto}
+.wf-tree svg{display:block;min-width:960px;width:100%;height:auto}
 .wf-tree .edge{fill:none;stroke:#17212b40;stroke-width:1.2}
 .wf-tree .edge.hot{stroke:var(--red);stroke-width:2.4}
 .wf-tree .cut circle{fill:#fff;stroke:#17212b55}
@@ -179,9 +179,14 @@ html{scroll-behavior:smooth}
 .wf-tree .card rect.frame{fill:#f4f1ea;stroke:#17212b26}
 .wf-tree .card.leaf rect.frame{fill:#fff;stroke:#2084a8aa}
 .wf-tree .card.hot rect.frame{stroke:var(--red);stroke-width:2.4}
-.wf-tree .card text{fill:var(--mute);font:10px var(--mono);text-anchor:middle}
-.wf-tree .card text.nm{fill:var(--ink);font:700 11px system-ui,"PingFang SC",sans-serif}
-.wf-tree .lvl{fill:var(--dim);font:10px var(--mono)}
+.wf-tree .card text{text-anchor:middle}
+.wf-tree .card text.nm{fill:var(--ink);font:600 11.5px var(--sans,system-ui,sans-serif)}
+.wf-tree .card .tab{fill:var(--ink)}
+.wf-tree .card text.code{fill:#fff;font:700 9px var(--mono);dominant-baseline:central}
+.wf-tree .card.leaf .tab{fill:#2084a8}
+.wf-tree .card.hot .tab{fill:var(--red)}
+.wf-tree .card.hot text.nm{fill:var(--red)}
+.wf-tree .lvl{fill:var(--dim);font:10.5px var(--mono)}
 
 /* Booktabs tables */
 .wf-table{width:100%;border-collapse:collapse;font-size:12.5px;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
