@@ -157,3 +157,47 @@ test('a raised arm keeps the user proportions and the range slider extends only 
     }
   }
 });
+
+test('frame edges: a wrist just below the frame is used, a hand out through the top follows Pose',()=>{
+  const aspect=4/3,move=(h,dx,dy)=>{for(const p of h.points){p.x+=dx;p.y+=dy}};
+  for(const s of [0,1]){
+    const sign=s?-1:1;
+    // Palm in frame, wrist 2% below it: still a hand.
+    {
+      const {face,h}=scene(s,{u:sign*.3,v:.9,curl:.8,aspect,angle:Math.PI/2});
+      move(h,0,1.02-h.points[0].y);
+      assert.ok(centre(h.points,'y')<.98);
+      const m=mapping();m.observe(face,0,aspect);
+      assert.ok(m.update([h],0,aspect,1)[s]);
+    }
+    // Raised beside the head, then out through the top. The elbow stays in
+    // view; Pose rates the wrist outside the image as barely visible.
+    const {face,h}=scene(s,{u:sign*.85,v:-.75,curl:.8,aspect});
+    assert.ok(centre(h.points,'y')<.14&&centre(h.points,'y')>0);
+    const m=mapping();
+    const body=h.body.map(p=>({...p}));
+    body[3-s]={...body[3-s],x:h.points[0].x+sign*.05,y:h.points[0].y+.2};
+    const pose=(dy,vis)=>({bodyAge:0,body:body.map((p,i)=>i===5-s||i===3-s?
+      {...p,y:(i===5-s?h.points[0].y:p.y)+dy,x:i===5-s?h.points[0].x:p.x,visibility:i===5-s?vis:.95}:p)});
+    m.observe(face,0,aspect);
+    const seen=m.update([{...h,body}],0,aspect,1,null,pose(0,.9))[s];
+    let t=0,g;
+    for(let i=1;i<=30;i++){
+      t=i*33;m.observe(face,t,aspect);
+      g=m.update([],t,aspect,1,null,pose(-.004*i,.05))[s];
+      assert.ok(g?.inferred,`${s} frame ${i}`);
+    }
+    // Followed the raised arm upwards on her side.
+    assert.ok(g.y<seen.y-20&&Math.abs(g.x-seen.x)<20);
+    // Pose loses the wrist: released.
+    for(let i=1;i<=12;i++){t+=33;m.observe(face,t,aspect);g=m.update([],t,aspect,1,null,{bodyAge:0,body:body.map(p=>({...p,visibility:0}))})[s]}
+    assert.equal(g,null);
+    // Lowered out through the bottom: no following.
+    const low=scene(s,{u:sign*.3,v:.9,curl:.8,aspect,angle:Math.PI/2}),n=mapping();
+    move(low.h,0,.95-centre(low.h.points,'y'));
+    n.observe(low.face,0,aspect);
+    assert.ok(n.update([low.h],0,aspect,1,null,{bodyAge:0,body:low.h.body})[s]);
+    n.observe(low.face,33,aspect);
+    assert.equal(n.update([],33,aspect,1,null,{bodyAge:0,body:low.h.body})[s],null);
+  }
+});
