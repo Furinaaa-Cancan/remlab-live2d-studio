@@ -78,6 +78,7 @@ window.Handcap=(()=>{
     };
   }
   let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false;
+  const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
   gain.oninput=()=>{
@@ -120,6 +121,14 @@ window.Handcap=(()=>{
       }
       g.stroke();
       p.forEach((point,i)=>joint(point,i===0?1.9:i%4===0?1.55:1));
+    }
+    // ?palm shows why the two gloves are or are not pressed together.
+    if(PALM_DEBUG&&typeof PalmContact!=='undefined'&&latest.t-PalmContact.debug.t<300){
+      const text='双手贴合：'+(PalmContact.debug.text||'—'),size=13*devicePixelRatio;
+      g.font=`${size}px -apple-system,'PingFang SC',sans-serif`;
+      const pad=6*devicePixelRatio,tw=g.measureText(text).width;
+      g.fillStyle='rgba(0,0,0,.65)';g.fillRect(pad,pad,tw+2*pad,size+2*pad);
+      g.fillStyle='#fff';g.textBaseline='top';g.fillText(text,2*pad,2*pad);
     }
     g.restore();
   }

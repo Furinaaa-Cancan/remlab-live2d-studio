@@ -396,6 +396,10 @@ const PalmContact=(()=>{
   const dot=(x,y,u,v)=>x*u+y*v;
   const len=Math.hypot;
   const cuts=11;
+  // Why the last frame did or did not pair, for an on-screen readout.
+  const debug={t:-Infinity,text:''};
+  let why='';
+  const fail=reason=>{why=reason;return null};
 
   // Only the palm and base of the thumb can define palm contact. The
   // opening follows the sleeve and distal phalanges can cross freely.
@@ -445,14 +449,19 @@ const PalmContact=(()=>{
   }
 
   function measure(h,g,s,aspect){
-    if(!h||!g||h.small||h.held||h.inferred||g.behindHead||g.inferred||g.contact?.weight>.45||
-       !h.points||!g.joints)return null;
+    if(!h||!g||!h.points||!g.joints)return fail('没识别到');
+    if(h.held)return fail('这一帧没识别到');
+    if(h.small)return fail('手太小或太远');
+    if(h.inferred||g.inferred)return fail('位置是推测的');
+    if(g.behindHead)return fail('在头后面');
+    if(g.contact?.weight>.45)return fail('正在碰脸');
     const q=g.joints,p=h.points,[a,b,c]=q[9],length=len(a,b);
-    if(!(length>0&&length>=.60*len(a,b,c)))return null;
+    if(!(length>0&&length>=.60*len(a,b,c)))return fail('手掌太朝向镜头');
     // Judge open fingers on the estimated pose, not the tracker's trust
     // flags: pressed palms hide each other's fingers, which the tracker
     // then distrusts although the mapping still estimates them.
-    if(fingersOpen(q)<3)return null;
+    const open=fingersOpen(q);
+    if(open<3)return fail(`伸直的手指只有 ${open} 根`);
     // The two mirrored rigs have opposite landmark winding.
     const [u,v,w]=q[5].map((z,j)=>z-q[17][j]);
     const nx=b*w-c*v,ny=c*u-a*w,nz=a*v-b*u;
@@ -494,13 +503,16 @@ const PalmContact=(()=>{
     return (hands,goals,t,aspect)=>{
       const right=hands.find(h=>h.side==='Right'),left=hands.find(h=>h.side==='Left');
       const [r,l]=goals;
-      const a=measure(right,r,0,aspect),b=measure(left,l,1,aspect);
+      debug.t=t;
+      const a=measure(right,r,0,aspect),whyA=why,b=measure(left,l,1,aspect),whyB=why;
+      const stop=text=>{debug.text=text;state=null};
+      if(!a||!b)return stop([!a&&'右手：'+whyA,!b&&'左手：'+whyB].filter(Boolean).join('　'));
       // Preserve a single planted palm. With both palms on the torso
       // their shared midpoint is preserved by the symmetric adjustment.
-      if(!a||!b||(r.chest?.weight>.45)!==(l.chest?.weight>.45)){state=null;return}
+      if((r.chest?.weight>.45)!==(l.chest?.weight>.45))return stop('只有一只手贴着身体');
       const size=(a.span+b.span)*.5;
       const parallel=dot(a.dx,a.dy,b.dx,b.dy);
-      if(!(size>1e-5&&parallel>.6)){state=null;return}
+      if(!(size>1e-5&&parallel>.6))return stop(`两只手方向不平行（${parallel.toFixed(2)}，要 >0.60）`);
       // Tangent along both palms and across-axis towards screen right.
       const k=len(a.dx+b.dx,a.dy+b.dy);
       const x=(a.dx+b.dx)/k,y=(a.dy+b.dy)/k,direction=y>0?1:-1;
@@ -515,17 +527,23 @@ const PalmContact=(()=>{
         ease((.45-Math.abs(along))/.25)*ease((apart+.04)/.12)*
         ease((Math.min(a.span,b.span)/size-.69)/.18)*
         (Number.isFinite(depth)?ease((.12-depth)/.07):1);
-      if(!(weight>0)){state=null;return}
+      if(!(weight>0)){
+        const f=[['掌心没有相对，也不是并排',Math.max(prayer,side)],['两只手没有竖着',ease((nx-.55)/.25)],
+          ['两只手上下错开',ease((.45-Math.abs(along))/.25)],['两只手交叉了',ease((apart+.04)/.12)],
+          ['两只手大小差太多',ease((Math.min(a.span,b.span)/size-.69)/.18)],
+          ['两只手前后距离差太多',Number.isFinite(depth)?ease((.12-depth)/.07):1]].filter(x=>!(x[1]>0)).map(x=>x[0]);
+        return stop(f.join('、')+`（相对 ${facing.toFixed(2)}，间距 ${apart.toFixed(2)}，竖直 ${nx.toFixed(2)}，错开 ${along.toFixed(2)}）`);
+      }
       const offset=dot(r.x-l.x,r.y-l.y,x,y);
       const start=Math.max(.30*a.length,.30*b.length-offset);
       const end=Math.min(.80*a.length,.80*b.length-offset);
-      if(end-start<10){state=null;return}
+      if(end-start<10)return stop('手掌重叠的长度太短');
       const step=(end-start)/(cuts-1);
       const one=profiles[0](r.joints,x,y,-direction,start,step);
       const two=profiles[1](l.joints,x,y,direction,start+offset,step);
       const widths=[];
       for(let i=0;i<cuts;i++)if(Number.isFinite(one[i]+two[i]))widths.push(one[i]+two[i]);
-      if(widths.length<cuts/2){state=null;return}
+      if(widths.length<cuts/2)return stop('量不到手套的轮廓');
       // Use a band of the actual contour, not one protruding vertex.
       widths.sort((u,v)=>u-v);
       // Opposed palms share a longer contact patch than two convex
@@ -539,7 +557,7 @@ const PalmContact=(()=>{
       if(t>state.t&&Math.abs(state.apart-apart)>.005*(t-state.t))state.start=t;
       state.apart=apart;state.t=t;
       const strength=weight*ease((t-state.start-24)/85);
-      if(!strength)return;
+      if(!strength){debug.text='正在贴合（要保持一下）';return}
       const delta=.5*strength*clamp(gap-1,-120,120);
       r.x-=delta*nx;r.y-=delta*ny;
       l.x+=delta*nx;l.y+=delta*ny;
@@ -555,9 +573,10 @@ const PalmContact=(()=>{
         }
       }
       r.palmContact=l.palmContact={weight:strength,gap};
+      debug.text=`已贴合 ${Math.round(strength*100)}%`;
     };
   }
-  return {create};
+  return {create,debug};
 })();
 if(typeof module!=='undefined')module.exports=PalmContact;
 
@@ -7862,6 +7881,7 @@ window.Handcap=(()=>{
     };
   }
   let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false;
+  const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
   gain.oninput=()=>{
@@ -7904,6 +7924,14 @@ window.Handcap=(()=>{
       }
       g.stroke();
       p.forEach((point,i)=>joint(point,i===0?1.9:i%4===0?1.55:1));
+    }
+    // ?palm shows why the two gloves are or are not pressed together.
+    if(PALM_DEBUG&&typeof PalmContact!=='undefined'&&latest.t-PalmContact.debug.t<300){
+      const text='双手贴合：'+(PalmContact.debug.text||'—'),size=13*devicePixelRatio;
+      g.font=`${size}px -apple-system,'PingFang SC',sans-serif`;
+      const pad=6*devicePixelRatio,tw=g.measureText(text).width;
+      g.fillStyle='rgba(0,0,0,.65)';g.fillRect(pad,pad,tw+2*pad,size+2*pad);
+      g.fillStyle='#fff';g.textBaseline='top';g.fillText(text,2*pad,2*pad);
     }
     g.restore();
   }
