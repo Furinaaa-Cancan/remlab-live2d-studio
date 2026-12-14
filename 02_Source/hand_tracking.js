@@ -265,6 +265,19 @@ const HandTracking=(()=>{
     return Math.hypot(rx+ux*tau,ry+uy*tau)<.5*Math.max(a.size,b.size)?tau:Infinity;
   }
 
+  // Pose ties a wrist to one arm of the performer. A detection on the arm
+  // of a track seen in the last SAME.gap ms, near where that track was, is
+  // the same hand: a fist turned knuckles-on that changes its label and
+  // its index-to-pinky axis, a second partial fit, or a short dropout.
+  // Another hand arriving at that spot comes on the other arm.
+  const SAME={gap:500,arm:.5,near:1,size:2.5,fit:.5};
+  function sameArm(d,a,t,w,h){
+    const p=a.arm;
+    if(!(t-a.t<=SAME.gap&&d.arm*p>0&&Math.min(Math.abs(d.arm),Math.abs(p))>=SAME.arm))return false;
+    const scale=Math.max(d.size,a.size);
+    return px(a.center,d.center,w,h)<SAME.near*scale&&scale<SAME.size*Math.min(d.size,a.size);
+  }
+
   function associate(ds,slots,t,previous,w,h){
     if(!ds.length)return [];
     const solo=ds.length===1;
@@ -279,21 +292,25 @@ const HandTracking=(()=>{
         d.vote=d.handVote*(1-Math.abs(d.arm))+d.arm*1.3;
       }
       // A lone wrist may be assigned to the nearest arm by Pose. Do not
-      // let that proximity overrule an independent, clear hand observation.
-      if(d.arm*d.handVote<0&&Math.abs(d.handVote)>.55)d.vote=d.handVote;
+      // let that proximity overrule an independent, clear hand observation,
+      // unless another tracked hand was just seen on the other Pose arm.
+      const other=slots.some(a=>a&&t-a.t<=SAME.gap&&a.arm*d.arm<0&&Math.abs(a.arm)>=SAME.arm);
+      if(!other&&d.arm*d.handVote<0&&Math.abs(d.handVote)>.55)d.vote=d.handVote;
     }
     // First associate physical tracks, allowing a new hand to arrive even
     // while the previous one is missing. A single detection gets one track.
     const fitsAt=meet=>ds.map(d=>slots.map((a,s)=>{
       if(!a)return 0;
-      if(solo&&a.t!==previous&&d.label!==a.out.handedness&&d.vote*(s?1:-1)<-.5){
+      const same=sameArm(d,a,t,w,h)?SAME.fit:0;
+      if(t-a.t>220)return same;
+      if(!same&&solo&&a.t!==previous&&d.label!==a.out.handedness&&d.vote*(s?1:-1)<-.5){
         // A different hand can enter at the exact spot just vacated. Check
         // whether the index-to-pinky axis reversed during the gap.
         const axis=p=>[(p[5].x-p[17].x)*w,(p[5].y-p[17].y)*h,0];
         const reversed=dot(unit(axis(a.out.raw)),unit(axis(d.points)))<-.5;
         if(reversed||t-a.t>110)return 0;
       }
-      const fit=affinity(d,a,t,w,h,meet);
+      const fit=Math.max(same,affinity(d,a,t,w,h,meet));
       if(!solo||a.t!==previous||t-a.t>110)return fit;
       // Turning a horizontal palm can move all knuckles while the wrist
       // stays put. Preserve this match through the unreliable interval.
@@ -315,6 +332,9 @@ const HandTracking=(()=>{
       if(Math.max(score(0),score(1))<=best)fits=pass;
     }
     const first=score(1)>score(0)?1:0;
+    // Two hands, each on its own Pose arm: Pose settles the sides, whatever
+    // either track concluded while it was seen alone.
+    const split=ds.length===2&&ds[0].arm*ds[1].arm<0&&Math.min(...ds.map(d=>Math.abs(d.arm)))>=SAME.arm;
     const rows=ds.map((d,i)=>{
       const s=first^i;
       const old=fits[i][s]>0?slots[s]:null;
@@ -325,7 +345,7 @@ const HandTracking=(()=>{
       const weak=old?.support&&sign*d.vote<0&&Math.abs(d.vote)<.55;
       const locked=solo&&Math.abs(old?.support)>=1.8;
       const challenge=solo&&old&&sign*d.vote<0;
-      let vote=(weak?0:d.vote)+(old?.support||0);
+      let vote=(weak?0:d.vote)+(split?0:old?.support||0);
       if(challenge&&!old.challenged&&sign*vote<0)vote=0;
       if(locked)vote=sign*2.8;
       if(old?.anchored)vote=sign*6;
@@ -411,7 +431,11 @@ const HandTracking=(()=>{
       const previous=prev;
       prev=t;
       const ds=unique(raw,w,h,slots,t);
-      for(let i=0;i<2;i++)if(slots[i]&&t-slots[i].t>220)slots[i]=null;
+      // A track on a Pose arm is kept longer, only to be found again.
+      for(let i=0;i<2;i++){
+        const a=slots[i];
+        if(a&&t-a.t>(Math.abs(a.arm)>=SAME.arm?SAME.gap:220))slots[i]=null;
+      }
       const obs=associate(ds,slots,t,previous,w,h);
       const cal=calibration(t,obs);
       // Don't emit a second, held hand when correcting a single track.
@@ -448,7 +472,9 @@ const HandTracking=(()=>{
           sideUncertain:uncertain,armEvidence:d.arm,
           handedness:d.label,handednessScore:d.score,review:d.review,gesture:stable,instant:gesture,pinch,gap,
           held:false,age:0};
-        slots[s]={t,bank,out,center:d.center,size:d.size,vx:vel('x'),vy:vel('y'),candidate:gesture,since,
+        // The arm Pose last placed this track on, until it says otherwise.
+        const arm=Math.abs(d.arm)<SAME.arm&&d.arm*track?.arm>0?track.arm:d.arm;
+        slots[s]={t,bank,out,center:d.center,size:d.size,vx:vel('x'),vy:vel('y'),candidate:gesture,since,arm,
           support,challenged,anchored:!!track?.anchored};
       }
       // Keep missing tracks available for matching without drawing a

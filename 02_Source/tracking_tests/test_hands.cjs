@@ -288,6 +288,54 @@ test('track IDs survive anchor and hold, reset and a new hand at the same place 
   assert.equal(replacement[0].side,'Left');
   assert.ok(replacement[0].trackId>next.trackId);
 });
+test('a fist on its Pose arm keeps its ID and side through misread labels and short dropouts',()=>{
+  // Two fists seen knuckles-on, as when holding something at the chest.
+  // Pose puts the right wrist on the image left and the left one opposite.
+  const joint=(x,y)=>({x,y,visibility:.99});
+  const body=[joint(.7,.36),joint(.3,.36),joint(.72,.5),joint(.28,.5),joint(.72,.64),joint(.28,.64)];
+  const fist=[0,1,2,3,4],on=d=>({...d,body,bodyAge:0});
+  const right=on(sample('Right',.28,fist)),left=on(sample('Left',.72,fist));
+  // The right fist read as a left hand: label and depth both mirrored.
+  const misread=on(sample('Left',.28,fist));
+  const tr=HandTracking.create(),side=(hs,s)=>hs.find(h=>h.side===s&&!h.held);
+  let hs=tick(tr,[right,left],0).hands;
+  const a=side(hs,'Right').trackId,b=side(hs,'Left').trackId;
+  for(let i=1;i<6;i++)tick(tr,[right],i*33);
+  tick(tr,[],198);
+  // Re-detected after a dropped frame with the other label: still the right fist.
+  hs=tick(tr,[misread],231).hands;
+  assert.equal(hs.length,1);
+  assert.equal(hs[0].side,'Right');
+  assert.equal(hs[0].trackId,a);
+  for(let i=8;i<12;i++)assert.equal(side(tick(tr,[i%2?misread:right],i*33).hands,'Right').trackId,a);
+  // The left fist, seen again 396 ms later on the same arm, is the same hand.
+  hs=tick(tr,[right,left],396).hands;
+  assert.equal(side(hs,'Left').trackId,b);
+  assert.equal(side(hs,'Right').trackId,a);
+  // A track is not kept indefinitely.
+  for(let i=13;i<30;i++)tick(tr,[right],i*33);
+  assert.notEqual(side(tick(tr,[right,left],990).hands,'Left').trackId,b);
+});
+
+test('two hands on opposite Pose arms correct the side a lone, misread hand took',()=>{
+  const joint=(x,y)=>({x,y,visibility:.99});
+  const body=[joint(.7,.36),joint(.3,.36),joint(.72,.5),joint(.28,.5),joint(.72,.64),joint(.28,.64)];
+  const fist=[0,1,2,3,4],on=d=>({...d,body,bodyAge:0});
+  const misread=on(sample('Left',.28,fist)),left=on(sample('Left',.72,fist));
+  const tr=HandTracking.create();
+  // Alone, a clear left-hand reading overrules the nearest Pose wrist.
+  for(let i=0;i<8;i++)assert.equal(tick(tr,[misread],i*33).hands[0].side,'Left');
+  const pair=tick(tr,[misread,left],264).hands;
+  assert.equal(pair.find(h=>h.raw===misread.points).side,'Right');
+  assert.equal(pair.find(h=>h.raw===left.points).side,'Left');
+  // With the left hand just seen on the left arm, the misread one stays right.
+  for(let i=9;i<20;i++){
+    const hs=tick(tr,[misread],i*33).hands;
+    assert.equal(hs.length,1);
+    assert.equal(hs[0].side,'Right');
+  }
+});
+
 test('a strong one-frame contradiction cannot flip a provisional low-confidence track',()=>{
   const tr=HandTracking.create(),a=sample('Left',.64);
   const id=tick(tr,[{...a,score:.62}],0).hands[0].trackId;
