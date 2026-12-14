@@ -357,14 +357,20 @@ const HandDrag=(()=>{
         tx+=h.pair.blend*(h.pair.x-tx);
         ty+=h.pair.blend*(h.pair.y-ty);
       }
-      const [px,py]=cameraArm(h,x,y,tx,ty,hi,max);
+      // Where the two arm segments cannot meet the target, two elbows on
+      // either side of the shoulder-wrist line are about equally near.
+      // Prefer the observed forearm's up/down sense, else the current side.
+      let prefer=null;
+      const fore=weight?hypot(arm.dx,arm.dy):0;
+      if(fore>.001&&Math.abs(arm.dy)>.4*fore)prefer={dy:Math.sign(arm.dy)};
+      const [px,py]=cameraArm(h,x,y,tx,ty,hi,max,prefer??{});
       return [px,py,hi,max];
     }
 
     // The projected segments can shorten independently. Find the nearest
     // feasible elbow to the small step from the current pose. A closest point
     // lies on one bounding circle or an intersection of two of them.
-    function cameraArm(h,x,y,ex,ey,hi,max){
+    function cameraArm(h,x,y,ex,ey,hi,max,prefer){
       const ax=h.ax,ay=h.ay,dx=x-ax,dy=y-ay,d=hypot(dx,dy);
       const lo=upperMin,min=lowerMin;
       const u=hypot(ex-ax,ey-ay),f=hypot(ex-x,ey-y);
@@ -381,6 +387,7 @@ const HandDrag=(()=>{
         if(len>=lo&&len<=hi)return [p,q];
       }
       let best=Infinity,result;
+      const found=[];
       for(const r of [lo,hi])for(const l of [min,max]){
         if(r+l<d||Math.abs(r-l)>d)continue;
         const along=(r*r+d*d-l*l)/(2*d);
@@ -388,7 +395,22 @@ const HandDrag=(()=>{
         for(const side of [height,-height]){
           const p=ax+(along*dx-side*dy)/d,q=ay+(along*dy+side*dx)/d;
           const cost=(p-ex)**2+(q-ey)**2;
+          found.push({p,q,cost,side:Math.sign(side)});
           if(cost<best){best=cost;result=[p,q]}
+        }
+      }
+      if(prefer&&found.length>1&&d>.001){
+        // Two elbows, one on either side of the shoulder-wrist line. When the
+        // target asks for a forearm shorter than the cuff allows, or the two
+        // are about equally near, keep the observed up/down sense of the
+        // forearm, else the current side, so noise cannot flip the arm.
+        const pick=k=>found.filter(c=>c.side===k).sort((a,b)=>a.cost-b.cost)[0];
+        const a=pick(1),b=pick(-1);
+        if(a&&b&&(f<min||Math.max(a.cost,b.cost)<2.5*Math.min(a.cost,b.cost)+400)){
+          const current=Math.sign((h.pose[1]-ay)*dx-(h.pose[0]-ax)*dy);
+          const score=c=>2*(prefer.dy?+(prefer.dy*(c.q-y)>0):0)+(c.side===current?1:0);
+          const c=score(a)!==score(b)?(score(a)>score(b)?a:b):a.cost<=b.cost?a:b;
+          result=[c.p,c.q];
         }
       }
       return result;
