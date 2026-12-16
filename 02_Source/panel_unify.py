@@ -57,8 +57,8 @@ def wire_columbina_panel(runtime):
     # One control object, created inside her capture closure.
     swap("\n function enable(){", """
  const shared=window.ColumbinaCam={video,gain:1,bodyOn:true,handsOn:true,
-  get session(){return current},
-  startBody(s,callback){s.onBody=callback;if(shared.bodyOn)engines.body.start(video,callback)},
+  get session(){return current},get stats(){return engines?.face.stats},
+  startBody(s,callback){s.onBody=callback;s.bodyReady=true;if(shared.bodyOn)engines.body.start(video,callback)},
   body(on){
    shared.bodyOn=on;const s=current;
    if(!s?.running||!engines)return;
@@ -80,7 +80,7 @@ def wire_columbina_panel(runtime):
  function enable(){""")
     # The hooks reach the control object as a global ("CAM" below): CI
     # checks compile parts of her capture code without this closure.
-    swap("  current=null;latest=null;error=why;", "  current=null;latest=null;error=why;CAM?.onStop?.(why);")
+    swap("  current=null;latest=null;error=why;", "  current=null;latest=null;error=why;CAM?.onStop?.(why,s);")
     swap("  const tracker=s.faceTrack=Tracking.create({aspect:video.videoWidth/video.videoHeight});",
          "  const tracker=s.faceTrack=Tracking.create({aspect:video.videoWidth/video.videoHeight});CAM?.onTracker?.(tracker);")
     swap("    s.result=s.faceTrack.update(result,t)\n   });",
@@ -110,6 +110,8 @@ def wire_columbina_panel(runtime):
     swap("\nfunction aim(e){", "\nfunction look(e){\n const [x,y]=point(e);\n lookX=clamp((x-480)/315,-1,1);lookY=clamp((405-y)/370,-1,1);\n lookUntil=t+1.25;lastControl=t\n}\nfunction aim(e){")
     swap("\n if(!manual)aim(e)\n});", "\n if(ptr&&!manual)aim(e);else if(!ptr)look(e)\n});")
     swap(" if(e.pointerType!=='mouse')px=py=0\n}", " px=py=0\n}")
+    # Keep the error name for the shared status line, as Sandrone's shows it.
+    swap("   if(current===s)stop(explain(e))", "   if(current===s){s.errorName=e?.name;stop(explain(e))}")
     # Head and face sliders stay free while the camera runs and add to the
     # tracked values, as Sandrone's do: angles and gaze add, 闭眼 closes the
     # remaining gap, 嘴巴开合 adds to the open mouth. Starting and stopping
