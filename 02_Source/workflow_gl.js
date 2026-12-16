@@ -5,7 +5,7 @@
 // split off their parent, and draws rim glow, leader lines, cell frames,
 // number labels, a floor grid and drifting dust. Hover picking uses a 1-pixel
 // ID pass.
-const WFGL = (() => {
+function createWorkflowGL() {
 'use strict';
 
 const M4 = {
@@ -526,4 +526,4 @@ class Teardown {
 let ok = false;
 try { ok = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { ok = false; }
 return {Teardown, ok};
-})();
+}

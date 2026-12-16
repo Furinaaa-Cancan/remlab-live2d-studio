@@ -62,4 +62,15 @@ def wire_columbina(runtime):
     replace("s.body=p;s.times.p=performance.now();",
             """s.body=p;s.times.p=performance.now();
      s.feed=s.input.observeBody(p,t,world,frame,video.videoWidth/video.videoHeight);""")
+    # Show each stage only for an active camera session. A late result
+    # from a closed tab or stopped session must not restart the indicator.
+    replace("s.stopHands?.();", "s.stopHands?.();window.LiveAssets.endCapture();")
+    replace("video.srcObject=stream;await video.play();",
+            "window.LiveAssets.beginCapture();video.srcObject=stream;await video.play();")
+    replace("resetTrack(s);s.running=true;", "window.LiveAssets.ready('face');resetTrack(s);s.running=true;")
+    replace("if(!ok){s.bodyError=true;return}", """if(!ok){s.bodyError=true;window.LiveAssets.failed('body');return}
+    window.LiveAssets.ready('body');""")
+    replace("if(ok)handsLoop(s,engine);else s.handError=true",
+            """if(ok){window.LiveAssets.ready('hand');handsLoop(s,engine)}
+    else{s.handError=true;window.LiveAssets.failed('hand')}""")
     return runtime

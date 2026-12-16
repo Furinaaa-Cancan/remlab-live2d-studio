@@ -76,7 +76,7 @@ def hand_study(write):
 
     def portrait(key, name, href):
         images = ''.join(
-            f'<img loading="lazy" src="{asset(key + str(frame))}" alt="{name}, frame {frame}"'
+            f'<img loading="lazy" data-src="{asset(key + str(frame))}" alt="{name}, frame {frame}"'
             f'{" hidden" if frame != 132 else ""}>'
             for frame in (132, 441, 496)
         )
@@ -85,6 +85,12 @@ def hand_study(write):
     movie = write('study-joint', (ROOT / '04_Media/HandJointCheck.mp4').read_bytes(), 'mp4')
     trajectory = (src / 'projection.json').read_text(encoding='utf-8').strip()
     assert len(json.loads(trajectory)['points']) == 635
+    # The standalone poster embeds its media as data URLs and must work on file://.
+    track_attr = ''
+    if not movie.startswith('data:'):
+        url = write('study-track', trajectory.encode('utf-8'), 'json')
+        track_attr = f' data-src="{url}"'
+        trajectory = ''
     return section('6c', 'Hand and arm motion across two characters', 'HAND RESEARCH · 2026',
                    ['21 landmarks', 'WebGL 2'], 'flow', f"""
   <div class="wf-hgrid">
@@ -121,7 +127,7 @@ def hand_study(write):
    </div>
    <figure class="wf-fig">
     <div class="wf-sub"><b>c</b>Finger motion<i>scrub 635 frames</i></div>
-    <script type="application/json" id="wf-hand-track">{trajectory}</script>
+    <script type="application/json" id="wf-hand-track"{track_attr}>{trajectory}</script>
     <div class="wf-box wf-recapture">
      <div class="wf-hand-key"><span>Before</span><span>After recapture</span></div>
      <svg viewBox="0 0 820 292" id="wf-hand-svg" role="img" aria-label="The same hand before and after motion recapture"><path stroke="#415365" d="M410 0v292"/></svg>
@@ -136,20 +142,20 @@ def hand_study(write):
    <figure class="wf-fig">
     <div class="wf-sub"><b>d</b>From vector gloves to live skinning</div>
     <div class="wf-skinning">
-     <video class="wf-img wf-frame" muted playsinline controls preload="none" data-poster="{asset('finger')}" src="{movie}" aria-label="Controlled index finger flexion"></video>
+     <video class="wf-img wf-frame" muted playsinline controls preload="none" data-poster="{asset('finger')}" data-src="{movie}" aria-label="Controlled index finger flexion"></video>
      <p class="wf-p">The palm and 15 finger segments supply <b>16 transforms</b> per hand. They drive 2,847 vertices and 5,552 triangles. The test bends the index finger through a continuous arc.</p>
     </div>
-    <img class="wf-img wf-frame" loading="lazy" width="788" height="260" src="{asset('fist')}" alt="Frame R419, original glove, repaired glove and selected 3D projection">
+    <img class="wf-img wf-frame" loading="lazy" width="788" height="260" data-src="{asset('fist')}" alt="Frame R419, original glove, repaired glove and selected 3D projection">
     <figcaption class="wf-cap"><b>Figure 14d.</b>Offline trial, frame R419. Left to right, the original glove, the 2D repair and the 3D projection converted to vector outlines. All three share a wrist point and scale.</figcaption>
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>e</b>Wrist rotation and palm contour</div>
     <div class="wf-wrist-strip">
-     <img class="wf-img wf-frame" loading="lazy" width="1016" height="638" src="{asset('poses')}" alt="Columbina opening and closing individual fingers">
+     <img class="wf-img wf-frame" loading="lazy" width="1016" height="638" data-src="{asset('poses')}" alt="Columbina opening and closing individual fingers">
      <div class="wf-hand-key"><span>Before</span><span>After</span></div>
      <div class="wf-down">
-      <img loading="lazy" src="{asset('down0')}" alt="Resting hand before alignment">
-      <img loading="lazy" src="{asset('down1')}" alt="Resting hand after alignment">
+      <img loading="lazy" data-src="{asset('down0')}" alt="Resting hand before alignment">
+      <img loading="lazy" data-src="{asset('down1')}" alt="Resting hand after alignment">
      </div>
     </div>
     <figcaption class="wf-cap"><b>Figure 14e.</b>Columbina’s fingers share Sandrone’s joint binding. Forearm twist follows the palm. Adjusting the palm axis, length and wrist contour reduced resting tilt on screen right from 30.57° to 6°. Wrist coordinates matched across all 329 comparison frames.</figcaption>
@@ -157,8 +163,8 @@ def hand_study(write):
    <figure class="wf-fig">
     <div class="wf-sub"><b>f</b>Shoulder, elbow and sleeve<i>drag to compare</i></div>
     <div class="wf-overhead wf-frame">
-     <img loading="lazy" src="{asset('lift0')}" alt="Arm raised before sleeve alignment">
-     <img loading="lazy" src="{asset('lift1')}" alt="Arm raised after sleeve alignment">
+     <img loading="lazy" data-src="{asset('lift0')}" alt="Arm raised before sleeve alignment">
+     <img loading="lazy" data-src="{asset('lift1')}" alt="Arm raised after sleeve alignment">
      <div class="wf-hand-key"><span>Before</span><span>After</span></div>
      <input aria-label="Before and after shoulder alignment" type="range" value="33" min="0" max="100">
      <span aria-hidden="true">↔</span>
@@ -167,7 +173,7 @@ def hand_study(write):
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>g</b>Rendering the wrist, elbow and underarm</div>
-    <img class="wf-img wf-frame" loading="lazy" width="998" height="505" src="{asset('arm')}" alt="Wrist bend, inner elbow, horizontal arm and raised arm before and after rebuilding the surface">
+    <img class="wf-img wf-frame" loading="lazy" width="998" height="505" data-src="{asset('arm')}" alt="Wrist bend, inner elbow, horizontal arm and raised arm before and after rebuilding the surface">
     <figcaption class="wf-cap"><b>Figure 14g.</b>Columbina before (top) and after (bottom). From left, inspect the wrist, inner elbow, horizontal arm and raised arm. Each column uses the same pose in both rows.</figcaption>
    </figure>
    <div>
@@ -218,7 +224,7 @@ def workflow_section(write):
     def character_button(key, name, label):
         photo = write("study-" + key, (ROOT / "03_Assets/Hands" / (key + ".webp")).read_bytes(), "webp")
         return (f'<button type="button" data-character="{name.lower()}" aria-pressed="{str(name=="Sandrone").lower()}">'
-                f'<img src="{photo}" width="38" height="38" alt=""><span>{name}<small lang="zh-Hans">{label}</small></span></button>')
+                f'<img data-src="{photo}" width="38" height="38" alt=""><span>{name}<small lang="zh-Hans">{label}</small></span></button>')
 
     switch = f"""<div class="wf-switch" role="group" aria-label="Switch poster character">
     {character_button("s132", "Sandrone", "桑多涅")}{character_button("c132", "Columbina", "哥伦比娅")}
@@ -401,7 +407,7 @@ def workflow_section(write):
 
     s7 = section("7", "Nine-view mesh and corner blending", "NINE-VIEW MESH · CORNER BLEND", ["Python", "WebGL 2"], "hair", f"""
   <p class="wf-p">The geometry is transferred from Rem v34: X and Y each take the values −30, 0 and +30, giving nine poses. Offsets are measured relative to the frontal view and fitted in the local frame of each feature (a rigid translation for the nose tip, an additional first-order deformation for the brows, eyes and mouth, and a second-order term for the ears). Each active part thus receives <b>nine XY vertex sets of identical topology</b>, while UV coordinates continue to come from the Sandrone parts.</p>
-  <figure class="wf-fig"><video class="wf-img wf-frame wf-nine" src="{images['nine']['video']}" data-poster="{images['nine']['web']}" width="1600" height="900" muted loop playsinline preload="none" aria-label="The finished head turning through the nine sampled directions: front, right, up-right, up, up-left, left, down-left, down, down-right and back"></video>
+  <figure class="wf-fig"><video class="wf-img wf-frame wf-nine" data-src="{images['nine']['video']}" data-poster="{images['nine']['web']}" width="1600" height="900" muted loop playsinline preload="none" aria-label="The finished head turning through the nine sampled directions: front, right, up-right, up, up-left, left, down-left, down, down-right and back"></video>
    <figcaption class="wf-cap"><b>Figure 15.</b>The head turning through the nine sampled directions, rendered by the live player (12.5 s loop). The label gives the nearest sample and the current X and Y; the pad marks the position among the nine samples, and between samples the pose is blended as described below. X and Y are model parameters; positive X turns the head towards the right of the image, and positive Y raises it. <a href="{images['nine']['full']}" target="_blank" rel="noopener">Still renders of the nine samples</a>.</figcaption></figure>
   <div class="wf-row wf-c64 wf-gap">
    <div><p class="wf-formula">P = C + <span class="x">a</span>(H − C) + <span class="x">b</span>(V − C) + <span class="c">ab</span>(D − H − V + C)</p>
@@ -422,7 +428,7 @@ def workflow_section(write):
     s8 = section("8", "Physics, expressions and real-time driving", "REAL TIME · WEBGL 2", ["MediaPipe", "WebGL 2"], "flow", f"""
   <p class="wf-p">Hair physics, expressions, mouth shapes and skeletal motion all operate on these 103 parts, which are rendered in real time by WebGL 2 in the browser and packaged as a single HTML file. Both players run tracking locally in the browser. Camera frames stay on the device.</p>
   <figure class="wf-fig"><a class="wf-frame" href="{images['vision']['full']}" target="_blank" rel="noopener" style="display:block">
-    <img class="wf-img" src="{images['vision']['web']}" width="{images['vision']['w']}" height="{images['vision']['h']}" loading="lazy" decoding="async"
+    <img class="wf-img" data-src="{images['vision']['web']}" width="{images['vision']['w']}" height="{images['vision']['h']}" loading="lazy" decoding="async"
      alt="Live tracking figure: pipeline, the seven face channels, index-finger joint angle, cheek contact and behind-head occlusion, upper-body follow, sleeve and long-hair ordering"></a>
    <figcaption class="wf-cap"><b>Figure 17.</b>From camera landmarks to the character. Each panel is taken from the validation videos of the project and replayed from recorded landmarks, with no real person on screen. Select the figure to view it at full size.</figcaption></figure>
   <ol class="wf-notes">

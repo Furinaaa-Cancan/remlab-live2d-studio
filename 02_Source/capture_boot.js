@@ -29,8 +29,9 @@ function progress(){
     }
     return;
   }
-  const ids=groups[stage],size=ids.reduce((n,id)=>n+files[id][1],0);
-  const bytes=ids.reduce((n,id)=>n+(received.get(id)||0),0);
+  const parts=groups[stage].flatMap(id=>files[id]);
+  const size=parts.reduce((n,[,length])=>n+length,0);
+  const bytes=parts.reduce((n,[url])=>n+(received.get(url)||0),0);
   const percent=Math.min(100,Math.floor(bytes/size*100));
   text.textContent=(retrying?'重试中 · ':'')+labels[stage]+(percent===100?'准备中':'加载 '+percent+'%')+' · '+time;
   bar.value=percent;bar.hidden=false;
@@ -40,50 +41,81 @@ function show(){
   if(!ticker)ticker=setInterval(progress,200);
   progress();
 }
-async function transfer(id){
-  const [url,size]=files[id];
+async function transfer(url,data,priority){
+  const size=data.byteLength;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
     let timer;
     const watch=()=>{
       clearTimeout(timer);
-      timer=setTimeout(()=>controller.abort(),25000);
+      timer=setTimeout(()=>controller.abort(),45000);
     };
     if(attempt)retrying++;
     try{
       watch();
       const response=await fetch(url,{signal:controller.signal,cache:attempt?'reload':'force-cache',
-        priority:id==='scene'?'high':id==='mp-pose'?'low':'auto'});
+        priority});
       if(!response.ok)throw Error(url+' HTTP '+response.status);
       // The manifest contains decoded lengths. HTTP gzip must not be
       // counted a second time in progress percentages.
-      const reader=response.body.getReader(),data=new Uint8Array(size);
+      const reader=response.body.getReader();
       let pos=0;
       for(;;){
         const chunk=await reader.read();
         if(chunk.done)break;
         watch();data.set(chunk.value,pos);pos+=chunk.value.length;
-        received.set(id,pos);
+        received.set(url,pos);
       }
       if(pos!==size)throw Error(url+' 下载不完整');
-      return data.buffer;
+      return;
     }catch(e){
-      if(attempt||!navigator.onLine)throw e;
-      received.set(id,0);
+      if(attempt||!navigator.onLine)throw new Error('资源下载失败，请检查网络后重试。',{cause:e});
+      received.set(url,0);
     }finally{
       if(attempt)retrying--;
       clearTimeout(timer);
     }
   }
 }
+// A slow connection may stall partway through a multi-megabyte model.
+// Retry that block only. Workers always receive the complete original file.
+async function assemble(id){
+  const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
+  const data=new Uint8Array(size);
+  const priority=id==='scene'?'high':id==='mp-hand'?'low':'auto';
+  let i=0,offset=0;
+  async function pump(){
+    while(i<parts.length){
+      const [url,length]=parts[i++],start=offset;
+      offset+=length;
+      await transfer(url,data.subarray(start,offset),priority);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(2,parts.length)},pump));
+  return data.buffer;
+}
 function shared(id){
-  if(!loading.has(id))loading.set(id,transfer(id));
+  if(!loading.has(id))loading.set(id,assemble(id).catch(e=>{loading.delete(id);throw e}));
   return loading.get(id);
+}
+function faceFiles(){
+  return Promise.all(groups.face.map(shared));
 }
 window.LiveAssets={
   async read(id){
-    if(id==='mp-pose')await faceFiles;
+    // Reserve the first transfers for face tracking. Body and hands can
+    // still work if the face model failed to load.
+    if(id==='mp-pose'||id==='mp-hand')await faceFiles().catch(()=>{});
     return (await shared(id)).slice(0);
+  },
+  beginCapture(){
+    selected.splice(1,selected.length,'face','body','hand');
+    errors.clear();meter.querySelector('button')?.remove();
+    startTime=performance.now();show();
+    faceFiles().catch(()=>{});
+  },
+  endCapture(){
+    selected.splice(1);clearInterval(ticker);ticker=null;meter.hidden=true;
   },
   ready(key){done.add(key);progress()},
   failed(key){errors.add(key);progress()},
@@ -102,17 +134,20 @@ window.LiveAssets={
 
 // Restore each mesh vertex from its 1/poseScale pixel grid, or each signed
 // 16-bit displacement.
-function restore(layer,key,binary){
-  const pose=key==='poses',Type=pose?Uint32Array:Uint16Array;
-  const [offset,count]=layer[key],w=layer.nx,n=w*layer.ny;
+function unpack(binary,[offset,count],Type){
   const a=new Type(count);
   for(let p=0;p<Type.BYTES_PER_ELEMENT;p++)
     for(let i=0;i<count;i++)a[i]|=binary[offset+p*count+i]<<(8*p);
-  for(let base=0;base<count;base+=n){
+  return a;
+}
+function restore(layer,key,binary){
+  const pose=key==='poses',Type=pose?Uint32Array:Uint16Array;
+  const a=unpack(binary,layer[key],Type),w=layer.nx,n=w*layer.ny;
+  for(let base=0;base<a.length;base+=n){
     for(let j=1;j<n;j++)if(j%w)a[base+j]+=a[base+j-1];
     for(let j=w;j<n;j++)a[base+j]+=a[base+j-w];
   }
-  const channels=pose?layer.poseOrder.length:layer.modes.length;
+  const channels=pose?layer.poseOrder.length:a.length/(2*n);
   const out=new Type(2*n*channels);
   for(let k=0;k<channels;k++){
     const j=(pose?layer.poseOrder[k]:k)*2*n;
@@ -125,15 +160,43 @@ function restore(layer,key,binary){
 }
 async function decode(buffer){
   const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
-  if(columbina)return new Response(stream).json();
   const raw=await new Response(stream).arrayBuffer();
   const length=new DataView(raw).getUint32(0,true),binary=new Uint8Array(raw,4,length);
   const scene=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4+length)));
-  for(const layer of scene.layers){
+  for(const layer of scene.layers??scene.frontToBack){
+    if(!layer.poses)continue;
     restore(layer,'poses',binary);
     if(layer.field)restore(layer,'field',binary);
   }
+  if(columbina)restoreColumbina(scene,binary);
   return scene;
+}
+
+function restoreColumbina(scene,binary){
+  const textures=new Map();
+  for(const layer of [...scene.frontToBack,...scene.armArt]){
+    const [start,length]=layer.image;
+    if(!textures.has(start)){
+      textures.set(start,new Blob([binary.subarray(start,start+length)],{type:'image/webp'}));
+    }
+    layer.image=textures.get(start);
+    const stride=layer.nx*layer.ny*2;
+    if(layer.poses){
+      const grid=layer.poses;
+      layer.poses=layer.poseOrder.map((_,i)=>grid.subarray(i*stride,(i+1)*stride));
+    }
+    if(layer.field){
+      const field=Float32Array.from(layer.field,x=>x/512);
+      layer.drives.forEach((d,i)=>d.field=field.subarray(i*stride,(i+1)*stride));
+      delete layer.field;
+    }
+  }
+  const keys=unpack(binary,scene.sand.tracks,Int32Array);
+  const stride=2*21*3;
+  for(let i=stride;i<keys.length;i++)keys[i]+=keys[i-stride];
+  let i=0;
+  const hand=()=>Array.from({length:21},()=>[keys[i++]/1000,keys[i++]/1000,keys[i++]/1000]);
+  scene.sand.handKeys=Array.from({length:keys.length/stride},()=>[hand(),hand()]);
 }
 
 // Keep shared controls in the same positions. The five compact tabs already
@@ -161,12 +224,8 @@ for(const link of document.querySelectorAll('#roster a, .live-links a, [data-pla
 }
 if(!columbina)document.querySelector('.preview').append(document.getElementById('hand-bar'));
 show();
-// Keep large downloads off the critical path of the interactive portrait.
-// Begin the small loader scripts immediately and overlap face downloads
-// with decoding. The arm and torso workers share a single pose download.
+// No camera or poster download competes with the initial portrait.
 const portrait=shared('scene');
-if(!columbina)for(const id of ['mp-bundle','mp-loader'])shared(id).catch(()=>{});
-const faceFiles=columbina?null:portrait.then(()=>Promise.all(groups.face.map(shared))).catch(()=>{});
 portrait.then(decode).then(scene=>{
   const mounted=mount(scene);
   const player=columbina?window.Columbina:window.Sand;

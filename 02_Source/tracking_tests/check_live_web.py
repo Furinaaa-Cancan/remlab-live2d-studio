@@ -52,7 +52,11 @@ def check_poster_links(page, url):
 
 
 def check(dist):
-    requests = Counter()
+    requests, parts = Counter(), Counter()
+    # Fail one middle block after its neighbours have started downloading.
+    broken = sorted(dist.glob("wasm-*.bin"))[1].name
+    expected = {f.name: 2 if f.name == broken or f.name.startswith("face-") else 1
+                for f in dist.glob("*.bin") if not f.name.startswith("columbina-")}
     portrait, body = Event(), Event()
 
     class Handler(SimpleHTTPRequestHandler):
@@ -63,7 +67,12 @@ def check(dist):
             # Only count model and runtime binaries, never the player URL or poster figures.
             if not self.path.endswith(".bin"):
                 return super().do_GET()
-            key = Path(self.path).name.split("-", 1)[0]
+            filename = Path(self.path).name
+            parts[filename] += 1
+            key = filename.split("-", 1)[0]
+            if filename == broken and parts[filename] == 1:
+                self.send_error(503)
+                return
             requests[key] += 1
             if key == "scene":
                 portrait.wait(15)
@@ -96,7 +105,9 @@ def check(dist):
                 )
                 assert not page.evaluate("!!window.Sand")
                 assert "秒" in page.inner_text("#live-meter")
-                assert requests["wasm"] == 0
+                assert not any(requests[key] for key in ("bundle", "loader", "wasm", "face", "hand", "pose"))
+                assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
+                    r=>/\/(study-|wf-|nine-|vision-)/.test(r.name))""")
                 portrait.set()
                 page.wait_for_function(
                     "window.Facecap&&!document.querySelector('#cam-toggle').disabled"
@@ -125,15 +136,21 @@ def check(dist):
                 page.wait_for_function(
                     "!Facecap.running&&!Handcap.ready&&!document.querySelector('#cam-video').srcObject"
                 )
-                for key in ["pose", "hand", "scene", "loader", "wasm", "bundle"]:
-                    assert requests[key] == 1, requests
-                assert requests["face"] == 2 and not errors, (requests, errors)
+                assert dict(parts) == expected, parts
+                assert not errors, errors
                 check_poster_links(page, url)
                 page.locator("#roster a").click()
                 page.wait_for_url(url + "columbina/")
                 page.wait_for_function("window.Columbina && document.querySelector('#stage').dataset.ready==='1'")
                 assert requests["columbina"] == 1
                 assert not page.evaluate("Columbina.capture().running")
+                assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
+                    r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-)/.test(r.name))""")
+                page.click("#cap-start")
+                page.wait_for_function("Columbina.capture().face && Columbina.capture().poseFrames>5")
+                page.wait_for_function("document.querySelector('#live-meter').hidden")
+                page.click("#cap-start")
+                page.wait_for_function("!Columbina.capture().running&&!document.querySelector('#cap-video').srcObject")
                 check_poster_links(page, url)
                 page.locator("#roster a").click()
                 page.wait_for_url(url)

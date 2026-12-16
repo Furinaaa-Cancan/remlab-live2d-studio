@@ -40,6 +40,7 @@ jobs:
             /02_Source/torso_tracking.js
             /02_Source/tracking_tests/check_arm_constraints.cjs
             /02_Source/tracking_tests/check_columbina_body.cjs
+            /02_Source/tracking_tests/check_player_pack.cjs
             /02_Source/tracking_tests/test_hand_input.cjs
             /02_Source/capture_boot.js
             /02_Source/capture_boot.css
@@ -65,6 +66,7 @@ jobs:
           python3 02_Source/site_capture.py --dist "$RUNNER_TEMP/player/dist"
           node --test 02_Source/tracking_tests/test_hand_input.cjs
           node 02_Source/tracking_tests/check_columbina_body.cjs "$RUNNER_TEMP/player/dist"
+          node 02_Source/tracking_tests/check_player_pack.cjs "$RUNNER_TEMP/player/dist"
           node 02_Source/tracking_tests/check_arm_constraints.cjs "$RUNNER_TEMP/player/dist"
           cd "$RUNNER_TEMP/player/dist"
           test -s index.html
@@ -78,12 +80,13 @@ jobs:
           test "$(find . -type f -name 'columbina-*.bin' | wc -l)" -eq 1
           test "$(find . -type f -name 'study-*.webp' | wc -l)" -eq 14
           test "$(find . -type f -name 'study-joint-*.mp4' | wc -l)" -eq 1
-          test "$(find . -type f -name '*.bin' | wc -l)" -eq 8
+          test "$(find . -type f -name 'study-track-*.json' | wc -l)" -eq 1
+          test "$(find . -type f -name '*.bin' | wc -l)" -eq 15
           test "$(find . -type f -name 'line*.m4a' | wc -l)" -eq 3
           test "$(find . -type f -name 'vision-*' | wc -l)" -eq 2
           test "$(find . -type f -name 'nine-*' | wc -l)" -eq 3
           test "$(find . -type f -name 'wf-*.webp' | wc -l)" -eq 3
-          test "$(find . -type f | wc -l)" -eq 38
+          test "$(find . -type f | wc -l)" -eq 46
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/player/dist

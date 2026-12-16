@@ -168,53 +168,58 @@ def validate(page):
 POSE_SCALE = 256
 
 
-def scene_webp(layer):
-    """Lossy colour with lossless alpha for the layer textures.
-
-    The textures are half of the first download. Quality 95 keeps the colour
-    within a few levels and leaves every edge and every hole exactly as drawn.
-    """
+def scene_webp(image, quality=95, exact=True):
+    """Compress only the published colour channels, retaining size and exact alpha."""
     from io import BytesIO
     from PIL import Image
 
-    im = Image.open(BytesIO(b64decode(layer["image"].split(",")[1]))).convert("RGBA")
+    im = Image.open(BytesIO(b64decode(image.split(",")[1]))).convert("RGBA")
     f = BytesIO()
-    im.save(f, "WEBP", quality=95, alpha_quality=100, method=6, exact=True)
+    im.save(f, "WEBP", quality=quality, alpha_quality=100, method=6, exact=exact)
     back = Image.open(BytesIO(f.getvalue())).convert("RGBA")
     if back.getchannel("A").tobytes() != im.getchannel("A").tobytes():
         raise ValueError("Texture alpha must survive unchanged")
-    layer["image"] = "data:image/webp;base64," + b64encode(f.getvalue()).decode()
+    return f.getvalue()
+
+
+def pack_grid(grids, layer, key, raw):
+    """Separate byte planes of 2D deltas, shared by both player formats."""
+    import numpy as np
+
+    shape = (-1, layer["ny"], layer["nx"], 2)
+    origin = np.frombuffer(raw, "<u4" if key == "poses" else "<u2").reshape(shape)
+    if key == "poses":
+        origin, order = np.unique(origin, axis=0, return_inverse=True)
+        layer["poseOrder"] = order.ravel().tolist()
+        vertices = origin.view("<f4").astype(np.float64)
+        if not np.isfinite(vertices).all():
+            raise ValueError("Mesh vertices must be finite")
+        origin = np.round(vertices * POSE_SCALE).astype("<i4").view("<u4")
+        layer["poseScale"] = POSE_SCALE
+    # Separate X and Y, then the byte planes, before compression.
+    values = origin.transpose(0, 3, 1, 2).copy()
+    values[:, :, 1:] -= values[:, :, :-1]
+    values[:, :, :, 1:] -= values[:, :, :, :-1]
+    layer[key] = [len(grids), values.size]
+    grids.extend(values.view("u1").reshape(-1, values.itemsize).T.tobytes())
 
 
 def scene_bytes(model):
-    """2D deltas on quantised mesh vertices and on signed displacements."""
-    import numpy as np
     from site_build import pack_webp
 
     grids = bytearray()
     for layer in model["layers"]:
-        scene_webp(layer)
-        for key, dtype in (("poses", "<u4"), ("field", "<u2")):
-            if key not in layer:
-                continue
-            shape = (-1, layer["ny"], layer["nx"], 2)
-            origin = np.frombuffer(b64decode(layer[key]), dtype).reshape(shape)
-            if key == "poses":
-                origin, order = np.unique(origin, axis=0, return_inverse=True)
-                layer["poseOrder"] = order.ravel().tolist()
-                vertices = origin.view("<f4").astype(np.float64)
-                if not np.isfinite(vertices).all():
-                    raise ValueError("Mesh vertices must be finite")
-                origin = np.round(vertices * POSE_SCALE).astype("<i4").view("<u4")
-                layer["poseScale"] = POSE_SCALE
-            # Separate X and Y, then the byte planes, before compression.
-            values = origin.transpose(0, 3, 1, 2).copy()
-            values[:, :, 1:] -= values[:, :, :-1]
-            values[:, :, :, 1:] -= values[:, :, :, :-1]
-            layer[key] = [len(grids), values.size]
-            grids.extend(values.view("u1").reshape(-1, values.itemsize).T.tobytes())
+        data = scene_webp(layer["image"])
+        layer["image"] = "data:image/webp;base64," + b64encode(data).decode()
+        for key in ("poses", "field"):
+            if key in layer:
+                pack_grid(grids, layer, key, b64decode(layer[key]))
     for eye in model["reference"]["eyes"].values():
         pack_webp(eye)
+    return scene_archive(grids, model)
+
+
+def scene_archive(grids, model):
     meta = json.dumps(model, ensure_ascii=False, separators=(",", ":")).encode()
     return gzip.compress(
         struct.pack("<I", len(grids)) + grids + meta, compresslevel=8, mtime=0
@@ -269,8 +274,94 @@ def sandrone_page(page, write):
     return page, runtime, scene
 
 
+def columbina_scene(model):
+    """Pack the approved mesh, hand samples and full-resolution texture library."""
+    import numpy as np
+
+    # The rig always hides these painted sleeves in favour of the moving ones.
+    # Keep the shoulder and chest layers that anchor the animated clothes.
+    layers = model["frontToBack"]
+    hidden = {76, 77, 80, 81}
+    if not hidden.issubset(l["id"] for l in layers):
+        raise ValueError("Unexpected static sleeves")
+    layers[:] = [l for l in layers if l["id"] not in hidden]
+    grids = bytearray()
+    for layer in layers:
+        if layer.get("fixed"):
+            continue
+        pack_grid(grids, layer, "poses", b"".join(map(b64decode, layer["poses"])))
+        if layer.get("drives"):
+            fields = [b64decode(d.pop("field")) for d in layer["drives"]]
+            pack_grid(grids, layer, "field", b"".join(fields))
+
+    # Each hand coordinate is recorded to three decimal places. Delta across
+    # frames before gzip so replay keeps all 635 frames at original precision.
+    sand = model["sand"]
+    keys = np.asarray(sand.pop("handKeys"))
+    fixed = np.rint(keys * 1000).astype("<i4")
+    if keys.shape != (635, 2, 21, 3) or not np.array_equal(fixed / 1000, keys):
+        raise ValueError("Unexpected hand trajectory")
+    fixed[1:] -= fixed[:-1]
+    sand["tracks"] = [len(grids), fixed.size]
+    grids.extend(fixed.view("u1").reshape(-1, 4).T.tobytes())
+
+    # Several arm meshes share exactly the same original pixels. Store one
+    # WebP per distinct source, with a byte range into the binary section.
+    textures = {}
+    for layer in layers + model["armArt"]:
+        image = layer["image"]
+        if image not in textures:
+            quality = 94 if layer.get("bone") == "head" else 90
+            webp = scene_webp(image, quality, exact=False)
+            textures[image] = [len(grids), len(webp)]
+            grids.extend(webp)
+        layer["image"] = textures[image]
+    return scene_archive(grids, model)
+
+
+def bind_columbina_scene(runtime):
+    """Use decoded typed arrays and share GPU textures across matching meshes."""
+    def replace(old, new):
+        nonlocal runtime
+        if runtime.count(old) != 1:
+            raise ValueError(f"Unexpected Columbina renderer: {old[:44]}")
+        runtime = runtime.replace(old, new)
+
+    def block(first, last, new):
+        i = runtime.index(first)
+        replace(runtime[i:runtime.index(last, i)], new)
+
+    replace("  for(const id of [76,77,80,81])pose.frame[namesById.get(id)].opacity=0;", "")
+    block(" const keys=poses.map(p=>{", " if(keys.some(", " const keys=poses;\n")
+    block("  if(typeof field==='string'){", "  if(!field||", "")
+    block(" const keys=face.poses.map(raw=>{", "  return Float32Array.from({length:points.length",
+          " const keys=face.poses.map(pos=>{\n")
+    block(" const sample=NineGrid.bind(r.poses.map(", " return {sample,l,points:",
+          " const sample=NineGrid.bind(r.poses);\n")
+
+    # Start all distinct decodes together. This also avoids a fresh base64
+    # string, data URL, mip chain and GPU upload per duplicate arm texture.
+    replace(" async function load(src){", """ const textures=new Map();
+ async function texture(blob){
+  const img=new Image(),url=URL.createObjectURL(blob);
+  try{img.src=url;await img.decode()}finally{URL.revokeObjectURL(url)}
+  return {img};
+ }
+ async function load(src){""")
+    block("  if(!/^data:image", "  const w=img.naturalWidth", """  if(!textures.has(L.image))textures.set(L.image,texture(L.image));
+  const entry=await textures.get(L.image),{img}=entry;
+""")
+    replace("), tex=gl.createTexture();", ");\n  if(!entry.tex){\n   const tex=entry.tex=gl.createTexture();")
+    replace("  layers.set(name,{name,tex,mesh:grid(", """  }
+  layers.set(name,{name,tex:entry.tex,mesh:grid(""")
+    replace("   try{for(const l of model.frontToBack)await load(l)}",
+            "   try{await Promise.all(model.frontToBack.map(load))}")
+    replace("   catch(error){close();throw error}", "   catch(error){close();throw error}finally{textures.clear()}")
+    return runtime
+
+
 def columbina_page(page):
-    """Externalise only the model. Preserve all original mesh and image bytes."""
+    """Use the standalone rig with a smaller, web-only scene archive."""
     scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
     if len(scripts) != 3 or "data:audio/" in page or "<audio" in page:
         raise ValueError("Unexpected Columbina scripts or audio")
@@ -281,7 +372,7 @@ def columbina_page(page):
     model = json.loads(payload)
     if not all(model.get(k) for k in ("frontToBack", "armArt", "gloveRig", "sand")):
         raise ValueError("Incomplete Columbina model")
-    scene = gzip.compress(payload.encode(), compresslevel=8, mtime=0)
+    scene = columbina_scene(model)
     scripts[1] = marker + "scene;\n" + tail
     return re.sub(r"<script>.*?</script>", "", page, flags=re.S), "\n;\n".join(scripts), scene
 
@@ -294,9 +385,15 @@ def player_page(player, write, workflow):
     def external(match):
         key, encoded = match.groups()
         data = b64decode(encoded, validate=True)
-        url = root + write(key, data)
-        assets["mp-" + key] = [url, len(data)]
-        return f'<script id="mp-{key}" type="application/octet-stream" data-src="{url}"></script>'
+        # Split only the three large binaries. The original bytes are joined
+        # before worker transfer. HTTP compression stays the CDN's job.
+        step = 3 * 1024 * 1024 if key in ("wasm", "pose", "hand") else len(data)
+        parts = []
+        for i in range(0, len(data), step):
+            block = data[i:i + step]
+            parts.append([root + write(key, block), len(block)])
+        assets["mp-" + key] = parts
+        return f'<script id="mp-{key}" type="application/octet-stream" data-src="{parts[0][0]}"></script>'
 
     # Both players embed identical MediaPipe resources. Publish one copy and
     # let the browser reuse the same content-addressed URLs across switches.
@@ -305,7 +402,7 @@ def player_page(player, write, workflow):
         raise ValueError("Unexpected vision assets")
     if player == COLUMBINA:
         page, runtime, scene = columbina_page(page)
-        runtime = wire_columbina(wire_body(runtime))
+        runtime = bind_columbina_scene(wire_columbina(wire_body(runtime)))
         workflow = workflow.replace('="./', '="../')
         key = "columbina"
     else:
@@ -313,7 +410,7 @@ def player_page(player, write, workflow):
         page, runtime, scene = sandrone_page(page, write)
         key = "scene"
     runtime = wire_arm(runtime, player == COLUMBINA)
-    assets["scene"] = [root + write(key, scene), len(scene)]
+    assets["scene"] = [[root + write(key, scene), len(scene)]]
     # Match the studio controls before the standalone runtime builds its groups.
     # The camera / pose logic and slider event handlers still belong to each rig.
     if player == COLUMBINA:
@@ -370,7 +467,7 @@ def player_page(player, write, workflow):
          target="_blank" rel="noopener">仅限非商用 ↗</a></nav>"""
     # Start the portrait download in <head> before reading the workflow poster.
     preload = (
-        f'<link rel="preload" href="{assets["scene"][0]}" as="fetch" '
+        f'<link rel="preload" href="{assets["scene"][0][0]}" as="fetch" '
         'crossorigin fetchpriority="high">'
     )
     css = preload + """<link rel="icon" href="data:,"><style>

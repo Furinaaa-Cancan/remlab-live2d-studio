@@ -4,6 +4,34 @@
 'use strict';
 const root = document.getElementById('workflow');
 if (!root) return;
+const main = document.querySelector('main[data-player]');
+const requested = new URL(location.href).searchParams.get('character');
+root.dataset.character = (requested || main?.dataset.player) === 'columbina' ? 'columbina' : 'sandrone';
+
+// The player fills the first viewport. Its bottom edge can already intersect
+// the poster at scrollY=0, especially when the mobile toolbar changes height.
+window.addEventListener('scroll', mount, {passive: true});
+window.addEventListener('hashchange', mount);
+mount();
+
+function mount(event) {
+  const target = document.getElementById(location.hash.slice(1));
+  const linked = root.contains(target);
+  if (main && window.scrollY <= 0 && !linked) return;
+  window.removeEventListener('scroll', mount);
+  window.removeEventListener('hashchange', mount);
+  for (const media of root.querySelectorAll('img[data-src], video[data-src]')) {
+    if (media.dataset.poster) media.poster = media.dataset.poster;
+    media.src = media.dataset.src;
+  }
+  figures();
+  handStudy();
+  // A link clicked before mounting used the shorter, unpopulated layout.
+  if (event && linked) target.scrollIntoView();
+}
+
+function figures() {
+const WFGL = createWorkflowGL();
 const M = JSON.parse(document.getElementById('wf-meta').textContent);
 const C = JSON.parse(document.getElementById('wf-columbina').textContent);
 const [CW, CH] = M.canvas;
@@ -48,10 +76,7 @@ const fkey = k => k === 'BG' ? 'BG' : 'f:' + k;
 let atlas = null;
 const waiting = [];
 const whenReady = f => atlas ? f() : waiting.push(f);
-function load() {
-  if (load.done) return;
-  load.done = true;
-  $$('video[data-poster]').forEach(v => { v.poster = v.dataset.poster; });
+function loadAtlas() {
   root.style.setProperty('--wf-atlas', `url("${root.dataset.atlas}")`);
   root.style.setProperty('--wf-figs', `url("${root.dataset.figures}")`);
   const img = new Image();
@@ -60,20 +85,7 @@ function load() {
   const done = () => { atlas = img; root.classList.remove('wf-wait'); waiting.splice(0).forEach(f => f()); };
   img.decode ? img.decode().then(done, done) : (img.onload = done);
 }
-// The portrait above shares the connection. Its download comes first: the
-// figures wait until it is on screen (or 20 s), unless the reader has
-// already scrolled into the poster.
-const portrait = new Promise(done => {
-  const main = document.querySelector('main[data-loading]');
-  if (!main) return done();
-  new MutationObserver((_, o) => { if (!main.hasAttribute('data-loading')) { o.disconnect(); done(); } })
-    .observe(main, {attributes: true, attributeFilter: ['data-loading']});
-  setTimeout(done, 20000);
-});
-new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); portrait.then(load); } },
-  {rootMargin: '1400px 0px'}).observe(root);
-new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); load(); } },
-  {rootMargin: '0px 0px -50% 0px'}).observe(root);
+loadAtlas();
 
 function sprite(el, it, k, size = AZ) {
   const [ax, ay] = it.a, f = k / it.s;
@@ -1085,10 +1097,8 @@ const switches = $$('.wf-switch button');
 const players = $$('.wf-cast');
 const browse = $('#wf-browse');
 const sandLayers = browse.href;
-const currentPlayer = document.querySelector('main[data-player]')?.dataset.player;
 const openPlayer = $('#wf-open-player');
-const requested = new URL(location.href).searchParams.get('character');
-const initial = (requested || currentPlayer) === 'columbina' ? C : M;
+const initial = root.dataset.character === 'columbina' ? C : M;
 let pending, colImage;
 function selectSheet(model) {
   const isCol = model === C;
@@ -1125,12 +1135,11 @@ function displaySheet(image) {
   showStage(Math.max(0, heroIdx), undefined, true);
   autoStep();
 }
-async function requestSheet(model, first = false) {
+async function requestSheet(model) {
   const ticket = pending = {};
   delete heroBox.dataset.failed;
   heroBox.setAttribute('aria-busy','true');
   for (const b of switches) b.setAttribute('aria-busy', (b.dataset.character === 'columbina') === (model === C));
-  if (!first) load();
   try {
     const base = new Promise(whenReady);
     if (model === C && !colImage) {
@@ -1169,7 +1178,7 @@ for (const b of switches) b.addEventListener('click', async () => {
   }
 });
 selectSheet(initial);
-requestSheet(initial, true);
+requestSheet(initial);
 
 
 // ---------------------------------------------------------------- 7 Corner blend
@@ -1213,11 +1222,11 @@ requestSheet(initial, true);
   upd();
   $('#wf-bil').appendChild(svg);
 }
-})();
+}
 
 // §6c. Both rigs use the same numbered reference frame. The diagrams contain
 // character-space offsets from the wrist, without video or camera input.
-(() => {
+function handStudy() {
   const study = document.getElementById('wf-hands');
   if (!study) return;
   const buttons = [...study.querySelectorAll('#wf-hand-poses button')];
@@ -1234,7 +1243,8 @@ requestSheet(initial, true);
   const slider = study.querySelector('.wf-overhead input');
   slider.addEventListener('input', () => slider.parentElement.style.setProperty('--pos', slider.value + '%'));
 
-  const record = JSON.parse(document.getElementById('wf-hand-track').textContent);
+  const source = document.getElementById('wf-hand-track');
+  let record;
   const diagram = document.getElementById('wf-hand-svg');
   const frame = document.getElementById('wf-hand-frame');
   const side = document.getElementById('wf-hand-side');
@@ -1254,7 +1264,29 @@ requestSheet(initial, true);
     }));
     return {lines, dots};
   });
+  async function loadTrack() {
+    if (record || diagram.hasAttribute('aria-busy')) return;
+    diagram.setAttribute('aria-busy', 'true');
+    output.textContent = 'Loading…';
+    try {
+      if (source.dataset.src) {
+        const response = await fetch(source.dataset.src);
+        if (!response.ok) throw new Error('Hand track: ' + response.status);
+        record = await response.json();
+      } else {
+        record = JSON.parse(source.textContent);
+      }
+      update();
+    } catch (error) {
+      record = null;
+      output.textContent = 'Move slider to retry';
+      console.error(error);
+    } finally {
+      diagram.removeAttribute('aria-busy');
+    }
+  }
   function update() {
+    if (!record) return loadTrack();
     const k = Number(frame.value), xy = record.points[k][track];
     let l = 0, t = 0, r = 0, b = 0;
     for (let i = 0; i < xy.length; i += 2) {
@@ -1281,5 +1313,11 @@ requestSheet(initial, true);
   }
   side.addEventListener('click', () => { track = 1-track; update(); });
   frame.addEventListener('input', update);
-  update();
+  new IntersectionObserver((entries, observer) => {
+    if (entries.some(e => e.isIntersecting)) {
+      observer.disconnect();
+      loadTrack();
+    }
+  }, {rootMargin: '600px 0px'}).observe(study);
+}
 })();

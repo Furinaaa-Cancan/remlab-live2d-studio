@@ -140,17 +140,20 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 
 打开 [localhost:8080](http://localhost:8080/)。点击头像切换角色。切换会关闭当前摄像头，新页面在点击开启后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，桑多涅保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
 
-首页内嵌站姿预览，先下载角色网格和纹理，再逐步开启面部、身体识别。摄像头按钮可用后即可开始面捕，双手模型在实际启用时下载。进度根据已读字节计算，秒数从打开网页开始，稍后单独启动手捕时重新计时。识别文件使用内容哈希，同一页面的识别线程共用下载。三段台词仅在点击时请求。
+两页先加载站姿预览和当前角色。桑多涅在角色就绪后加载面部与身体识别，开启手捕时加载双手模型。哥伦比娅在启用摄像头后才加载识别资源。识别线程先共用面部识别所需的文件，再加载姿态与双手模型。WASM、姿态和手部文件按最多 3 MiB 分块，失败只重试对应的块。向下滚动或直达海报锚点时，页面才启动海报并加载相应图表。三段台词仅在点击时请求。
+
+网页导出保留哥伦比娅纹理的原始分辨率与透明通道，颜色采用 WebP 有损压缩。复用相同的纹理，去掉始终被可动袖子替代的四个静态袖片。九向网格每个坐标最多偏移 1/512 原图像素，风动场与 635 帧手部记录无损还原。原始立绘和离线验收文件不受影响。
 
 网页导出时，两位角色共用面部、肩部和手部识别。手掌和手腕相符时可在首帧响应，证据不足时等待下一次观测。双手中有一只短暂漏检时，识别线程会在剩余时间允许的情况下，按上一对手掌的位置复查当前画面。两位角色各自保留服装、动作幅度和绘制方式。导出不会改写两份离线播放器。
 
 The web build shares face, shoulder and hand tracking. When one hand disappears briefly, the worker can search the current image near its last confirmed position. Each character keeps its own rig and clothing. The standalone input files stay unchanged.
 
-下面三项测试使用 Node.js 内置模块，检查手部判定、两页实际加载的识别代码、遮肩和屈肘回位。先构建网页，再在同一终端运行。
+下面四项测试使用 Node.js 内置模块，检查手部判定、两页实际加载的识别代码、识别分块与角色数据还原、遮肩和屈肘回位。先构建网页，再在同一终端运行。
 
 ```sh
 node --test 02_Source/tracking_tests/test_hand_input.cjs
 node 02_Source/tracking_tests/check_columbina_body.cjs "$out/dist"
+node 02_Source/tracking_tests/check_player_pack.cjs "$out/dist"
 node 02_Source/tracking_tests/check_arm_constraints.cjs "$out/dist"
 ```
 
