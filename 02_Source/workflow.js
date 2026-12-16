@@ -98,7 +98,7 @@ const rise = new IntersectionObserver(es => es.forEach(e => {
 }), {rootMargin: '0px 0px -8% 0px'});
 $$('.wf-rise').forEach(el => rise.observe(el));
 
-// Figure 14 loops while it is on screen; with reduced motion it waits for
+// Figure 15 loops while it is on screen; with reduced motion it waits for
 // the viewer to press play.
 $$('video.wf-nine').forEach(v => {
   if (REDUCE) { v.controls = true; return; }
@@ -529,7 +529,9 @@ function renderSource() {
   for (let y = 0; y <= CH; y += 120) sv('line', {x1: 0, y1: y, x2: CW, y2: y, stroke: y % 480 ? '#ffffff30' : '#ffffff80', 'stroke-width': y % 480 ? 1 : 1.6}, g);
   [[0, 0, '(0,0)'], [480, 600, '(480,600)'], [960, 1200, '(960,1200)']].forEach(([x, y, t]) => {
     sv('circle', {cx: x, cy: y, r: 7, fill: '#ff5b6b'}, g);
-    const tx = sv('text', {x: clamp(x + 12, 12, 820), y: clamp(y + 30, 36, 1180), fill: '#fff', 'font-size': 30, 'font-family': 'ui-monospace,Menlo,monospace', 'paint-order': 'stroke', stroke: '#0b1118', 'stroke-width': 6}, g);
+    // Keep each label inside the canvas: the far corner reads from its right edge.
+    const end = x >= CW;
+    const tx = sv('text', {x: end ? CW - 14 : x + 14, y: clamp(y + 32, 40, CH - 16), 'text-anchor': end ? 'end' : 'start', fill: '#fff', 'font-size': 30, 'font-family': 'ui-monospace,Menlo,monospace', 'paint-order': 'stroke', stroke: '#0b1118', 'stroke-width': 6}, g);
     tx.textContent = t;
   });
   const b = sv('rect', {x: 314, y: 160, width: 339, height: 537, fill: 'none', stroke: '#e6bd6a', 'stroke-width': 3, 'stroke-dasharray': '10 8'}, g);

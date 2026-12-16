@@ -25,12 +25,18 @@ VISION_NOTES = (
 )
 
 
-def section(no, title, en, tools, tone, body, span="", anchor=""):
+def heading(no, title, en, tools=()):
+    """Section number; above the title, an eyebrow label with the tool chips on its right."""
     tags = "".join(f"<span>{t}</span>" for t in tools)
+    chips = f'<div class="tools">{tags}</div>' if tags else ""
+    return (f'<header class="wf-sh"><span class="no">{no}</span><div class="wf-sh-t">'
+            f'<div class="wf-sh-k"><span class="en">{en}</span>{chips}</div><h3 id="wf-h{no}">{title}</h3></div></header>')
+
+
+def section(no, title, en, tools, tone, body, span="", anchor=""):
     ident = f' id="{anchor}"' if anchor else ""
     return f"""<section class="wf-sec {span} wf-rise"{ident} style="--tone:var(--t-{tone})" aria-labelledby="wf-h{no}">
- <header class="wf-sh"><span class="no">{no}</span><h3 id="wf-h{no}">{title}</h3>
-  <div class="en">{en}<div class="tools">{tags}</div></div></header>
+ {heading(no, title, en, tools)}
 {body}
 </section>"""
 
@@ -93,7 +99,7 @@ def hand_study(write):
      <button type="button" class="wf-btn" aria-pressed="false" data-frame="441">Fists · 441</button>
      <button type="button" class="wf-btn" aria-pressed="false" data-frame="496">Open palms · 496</button>
     </div>
-    <figcaption class="wf-cap"><b>Figure 13a.</b>Compare Sandrone’s gloves with Columbina’s bare hands and wrist ribbons. Select a pose to update both portraits and Figure 13b, or a portrait to open that player.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14a.</b>Compare Sandrone’s gloves with Columbina’s bare hands and wrist ribbons. Select a pose to update both portraits and Figure 14c, or a portrait to open that player.</figcaption>
    </figure>
    <div>
     <div class="wf-sub"><b>b</b>Research timeline<i>27 Nov – 15 Dec</i></div>
@@ -108,6 +114,10 @@ def hand_study(write):
       <tr><td>15 Dec</td><td><strong>Wrist and sleeve.</strong> We realigned the bare palm and made the cuff and shoulder trim rotate around the same upper arm.</td></tr>
      </tbody>
     </table>
+    <div class="wf-key wf-hand-check"><h4>REPRODUCIBILITY</h4>
+     <p>Frame numbers start at zero. The hand projections come from the recorded sequence. The player also accepts live input. The wrist and sleeve comparisons hold the pose fixed while changing the binding.</p>
+     <p><a href="{REPO}/blob/main/00_Start/HandPrecision.md">Drag tests ↗</a> · <a href="{REPO}/blob/main/00_Start/HandFix.md">Glove comparisons ↗</a> · <a href="{REPO}/blob/main/00_Start/HandTracking.md">Live tracking ↗</a></p>
+    </div>
    </div>
    <figure class="wf-fig">
     <div class="wf-sub"><b>c</b>Finger motion<i>scrub 635 frames</i></div>
@@ -121,7 +131,7 @@ def hand_study(write):
       <output for="wf-hand-frame">132 / 634</output>
      </div>
     </div>
-    <figcaption class="wf-cap"><b>Figure 13b.</b>Each pair shows two character projections aligned at the wrist. Missing detections use nearby poses or a same-hand reference. On accepted frames, median finger-bone deviation from WiLoR fell from 58.88° to 9.26°. This measures agreement with an estimate.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14c.</b>Each pair shows two character projections aligned at the wrist. Missing detections use nearby poses or a same-hand reference. On accepted frames, median finger-bone deviation from WiLoR fell from 58.88° to 9.26°. This measures agreement with an estimate.</figcaption>
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>d</b>From vector gloves to live skinning</div>
@@ -130,7 +140,7 @@ def hand_study(write):
      <p class="wf-p">The palm and 15 finger segments supply <b>16 transforms</b> per hand. They drive 2,847 vertices and 5,552 triangles. The test bends the index finger through a continuous arc.</p>
     </div>
     <img class="wf-img wf-frame" loading="lazy" width="788" height="260" src="{asset('fist')}" alt="Frame R419, original glove, repaired glove and selected 3D projection">
-    <figcaption class="wf-cap"><b>Figure 13c.</b>Offline trial, frame R419. Left to right, the original glove, the 2D repair and the 3D projection converted to vector outlines. All three share a wrist point and scale.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14d.</b>Offline trial, frame R419. Left to right, the original glove, the 2D repair and the 3D projection converted to vector outlines. All three share a wrist point and scale.</figcaption>
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>e</b>Wrist rotation and palm contour</div>
@@ -142,7 +152,7 @@ def hand_study(write):
       <img loading="lazy" src="{asset('down1')}" alt="Resting hand after alignment">
      </div>
     </div>
-    <figcaption class="wf-cap"><b>Figure 13d.</b>Columbina’s fingers share Sandrone’s joint binding. Forearm twist follows the palm. Adjusting the palm axis, length and wrist contour reduced resting tilt on screen right from 30.57° to 6°. Wrist coordinates matched across all 329 comparison frames.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14e.</b>Columbina’s fingers share Sandrone’s joint binding. Forearm twist follows the palm. Adjusting the palm axis, length and wrist contour reduced resting tilt on screen right from 30.57° to 6°. Wrist coordinates matched across all 329 comparison frames.</figcaption>
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>f</b>Shoulder, elbow and sleeve<i>drag to compare</i></div>
@@ -153,20 +163,19 @@ def hand_study(write):
      <input aria-label="Before and after shoulder alignment" type="range" value="33" min="0" max="100">
      <span aria-hidden="true">↔</span>
     </div>
-    <figcaption class="wf-cap"><b>Figure 13e.</b>The clasp and blue trim follow the upper arm about one third of the way from shoulder to elbow. A spring lets the long sleeve settle later. We found a full-width cuff section in 98 of 98 straight-arm poses sampled every 5° from 0° to 240° on both sides.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14f.</b>The clasp and blue trim follow the upper arm about one third of the way from shoulder to elbow. A spring lets the long sleeve settle later. We found a full-width cuff section in 98 of 98 straight-arm poses sampled every 5° from 0° to 240° on both sides.</figcaption>
    </figure>
    <figure class="wf-fig">
     <div class="wf-sub"><b>g</b>Rendering the wrist, elbow and underarm</div>
     <img class="wf-img wf-frame" loading="lazy" width="998" height="505" src="{asset('arm')}" alt="Wrist bend, inner elbow, horizontal arm and raised arm before and after rebuilding the surface">
-    <figcaption class="wf-cap"><b>Figure 13f.</b>Columbina before (top) and after (bottom). From left, inspect the wrist, inner elbow, horizontal arm and raised arm. Each column uses the same pose in both rows.</figcaption>
+    <figcaption class="wf-cap"><b>Figure 14g.</b>Columbina before (top) and after (bottom). From left, inspect the wrist, inner elbow, horizontal arm and raised arm. Each column uses the same pose in both rows.</figcaption>
    </figure>
    <div>
     <div class="wf-sub"><b>h</b>How the arm follows the hand</div>
     <p class="wf-p"><b>Elbow.</b> We constrain the shoulder-to-elbow and elbow-to-wrist lengths, then limit manual flexion to 150°. The forearm shortens on screen as it points toward the camera.</p>
     <p class="wf-p"><b>Wrist.</b> Two cross-sections at the base of the 3D palm determine the width of the 2D forearm. The wrist ribbon turns with the forearm.</p>
     <p class="wf-p"><b>Occlusion.</b> A shared skin surface blends the two arm segments at the elbow. Where the forearm passes in front of hair, both passes use the same boundary to avoid a ghost edge.</p>
-   </div>
-   <div class="wf-hand-results">
+    <div class="wf-hand-results">
     <div class="wf-sub"><b>i</b>Arm solver and hand tracking</div>
     <table class="wf-table">
      <thead><tr><th>Test</th><th>Measurement</th><th class="r">Before</th><th class="r">After</th></tr></thead>
@@ -177,11 +186,8 @@ def hand_study(write):
       <tr><td>Two fists held for 8 s</td><td>Track ID switches</td><td class="r">16</td><td class="r"><b>3</b></td></tr>
      </tbody>
     </table>
-    <p class="wf-cap"><b>Table 1b.</b>Separate tests on Sandrone. For dragging, we sent one move event and counted final elbow positions more than 10 drawing units from a dense replay of the same path. Finger smoothing added up to 125 ms of lag during very slow bends.</p>
-   </div>
-   <div class="wf-key wf-hand-check"><h4>REPRODUCIBILITY</h4>
-    <p>Frame numbers start at zero. The hand projections come from the recorded sequence. The player also accepts live input. The wrist and sleeve comparisons hold the pose fixed while changing the binding.</p>
-    <p><a href="{REPO}/blob/main/00_Start/HandPrecision.md">Drag tests ↗</a> · <a href="{REPO}/blob/main/00_Start/HandFix.md">Glove comparisons ↗</a> · <a href="{REPO}/blob/main/00_Start/HandTracking.md">Live tracking ↗</a></p>
+    <p class="wf-cap"><b>Table 2.</b>Separate tests on Sandrone. For dragging, we sent one move event and counted final elbow positions more than 10 drawing units from a dense replay of the same path. Finger smoothing added up to 125 ms of lag during very slow bends.</p>
+    </div>
    </div>
   </div>""", anchor='wf-hands')
 
@@ -218,6 +224,8 @@ def workflow_section(write):
     {character_button("s132", "Sandrone", "桑多涅")}{character_button("c132", "Columbina", "哥伦比娅")}
    </div>"""
 
+    mini = switch.replace('class="wf-switch"', 'class="wf-switch wf-switch-mini"', 1)
+
     banner = f"""<header class="wf-banner">
   <div>
    <h2 id="workflow-title">From a Single Illustration to a 104-Layer <span style="white-space:nowrap">Real-Time Character</span><small>Layer extraction in Google Flow operated by Tabbit · occlusion inpainting with Nano Banana 3 · refinement and reconstruction in Python · nine-view mesh with corner blending</small></h2>
@@ -243,6 +251,15 @@ def workflow_section(write):
     abstract = """<section class="wf-sec wf-s5 wf-rise" aria-label="Abstract">
   <div class="wf-abs" data-for="sandrone"><h4>ABSTRACT · SANDRONE</h4>
    <p>For Sandrone, we separated a single front-facing illustration generated with Codex into <b>103 independently articulated parts</b> and one background layer, rendered in real time in the browser with WebGL 2. Layer separation is performed in the cloud: Tabbit operates the Image Extract tool of Google Flow step by step, separating exactly one layer per round and recording each transparent part together with its coordinates and stacking order. Regions occluded in the source, namely the neck, the back of the head, the closed eyes and the open mouth, are synthesised with Nano Banana 3 and composited back exclusively through masks. Local Python processing begins only once these results are available; it refines the parts, verifies the regions exposed under motion, and constructs a nine-view mesh with corner blending.</p></div>
+  <div class="wf-abs" data-for="columbina"><h4>ABSTRACT · COLUMBINA</h4>
+   <p>Columbina’s feathered sleeves, long hair and bare wrists make it easy to see where the arm meets the costume. We started with four layers from Google Flow. Eight cuts and a separate pass on the eyes brought the count to 15. Further extraction produced 20 layers. Nano Banana 3 supplied the missing neck and hair, and we divided the composite into <b>103 character parts and one background</b>. Figures 12 and 13 show where each part belongs. In the player, the wrist ribbon follows the palm as the forearm turns. The shoulder trim follows the upper arm while the long sleeve settles behind it. Section 6c compares these changes with Sandrone’s gloved hands. Figures 6–11 document the neck, hair and expression work on Sandrone.</p></div>
+  <div class="wf-key"><h4>CONTRIBUTIONS</h4><ul>
+   <li><b>Cloud separation, local refinement.</b> Flow returns parts that retain material beneath occlusions; NB3 synthesises only the pixels that become exposed when a part moves.</li>
+   <li><b>Verifiability at every step.</b> Each scissor operation is accompanied by an in-place manifest, and each replacement is checked against the frontal composite.</li>
+   <li><b>Nine views with corner correction.</b> Diagonal poses are sampled and corrected rather than approximated by summing horizontal and vertical offsets.</li></ul></div>
+ </section>"""
+
+    kpis = """<section class="wf-sec wf-kpis wf-rise" aria-label="Key numbers">
   <div class="wf-stats" data-for="sandrone" role="list">
    <div role="listitem"><b>7</b><span>Flow scissor operations, 5 → 12 layers</span></div>
    <div role="listitem"><b>15</b><span>reference layers; eyes split into 4</span></div>
@@ -251,8 +268,6 @@ def workflow_section(write):
    <div role="listitem"><b>9</b><span>sampled directions, 9 same-topology vertex sets per part</span></div>
    <div role="listitem"><b>0</b><span>px difference in the frontal composite, 15 → 28 → 104</span></div>
   </div>
-  <div class="wf-abs" data-for="columbina"><h4>ABSTRACT · COLUMBINA</h4>
-   <p>Columbina’s feathered sleeves, long hair and bare wrists make it easy to see where the arm meets the costume. We started with four layers from Google Flow. Eight cuts and a separate pass on the eyes brought the count to 15. Further extraction produced 20 layers. Nano Banana 3 supplied the missing neck and hair, and we divided the composite into <b>103 character parts and one background</b>. Figures 12 and 13 show where each part belongs. In the player, the wrist ribbon follows the palm as the forearm turns. The shoulder trim follows the upper arm while the long sleeve settles behind it. Section 6c compares these changes with Sandrone’s gloved hands. Figures 6–11 document the neck, hair and expression work on Sandrone.</p></div>
   <div class="wf-stats" data-for="columbina" role="list">
    <div role="listitem"><b>8</b><span>Flow cuts, 4 → 12 layers</span></div>
    <div role="listitem"><b>15</b><span>layers after the eye split</span></div>
@@ -261,14 +276,10 @@ def workflow_section(write):
    <div role="listitem"><b>94</b><span>visible parts in the resting pose</span></div>
    <div role="listitem"><b>9</b><span>eye and mouth replacements</span></div>
   </div>
-  <div class="wf-key"><h4>CONTRIBUTIONS</h4><ul>
-   <li><b>Cloud separation, local refinement.</b> Flow returns parts that retain material beneath occlusions; NB3 synthesises only the pixels that become exposed when a part moves.</li>
-   <li><b>Verifiability at every step.</b> Each scissor operation is accompanied by an in-place manifest, and each replacement is checked against the frontal composite.</li>
-   <li><b>Nine views with corner correction.</b> Diagonal poses are sampled and corrected rather than approximated by summing horizontal and vertical offsets.</li></ul></div>
  </section>"""
 
     overview = """<section class="wf-sec wf-s7 wf-rise wf-ov" aria-labelledby="wf-h0" style="--tone:var(--t-flow)">
-  <header class="wf-sh"><span class="no">0</span><h3 id="wf-h0">Method overview</h3><div class="en">PIPELINE<div class="tools"><span>8 steps</span></div></div></header>
+  """ + heading("0", "Method overview", "PIPELINE", ["8 steps"]) + """
   <ol class="wf-pipe" id="wf-pipe"></ol>
   <p class="wf-cap">Selecting a step moves Figure 1 to the corresponding stage; the § link refers to the section that documents it.</p>
  </section>"""
@@ -294,7 +305,7 @@ def workflow_section(write):
     tree = f"""<section id="wf-split-tree" class="wf-sec wf-rise wf-cont" style="--tone:var(--t-flow)" aria-label="Split tree">
   <div class="wf-tree-head">
    <div class="wf-sub"><b>2</b>Split tree<i id="wf-tree-count">5 → 12 layers</i></div>
-   {switch}
+   {mini}
   </div>
   <div id="wf-cut-status" aria-live="polite"></div>
   <div class="wf-tree-row">
@@ -368,8 +379,7 @@ def workflow_section(write):
   <figure class="wf-fig wf-sankey"><div id="wf-sankey"></div>
    <figcaption class="wf-cap"><b>Figure 11.</b>Distribution of Sandrone’s layers across stages. Band widths are proportional to part counts, and colours denote the four final groups. The face and features group grows from 17 parts (10 eye parts and 7 other features) to 33.</figcaption></figure>
   <figure class="wf-fig wf-gap"><div class="wf-sub"><b>a</b><span id="wf-parts-title">All 103 parts</span><i>hover or select to open in Figure 13</i></div>
-   """ + switch + """
-   <div class="wf-filter" id="wf-filter" role="group" aria-label="Filter by group"></div>
+   <div class="wf-ptools"><div class="wf-filter" id="wf-filter" role="group" aria-label="Filter by group"></div>""" + mini + """</div>
    <div class="wf-ptable" id="wf-ptable"></div>
    <p class="wf-pinfo" id="wf-pinfo" aria-live="polite">Hover over a tile to identify the part.</p>
    <figcaption class="wf-cap"><b>Figure 12.</b>All parts of the PSD in layer order. Hatched tiles denote replacement parts that are hidden by default (4 for the closed eyes, 5 for the open mouth); 94 parts are visible in the frontal view, together with one background layer.</figcaption></figure>""", "wf-s8", "wf-s6")
@@ -392,11 +402,11 @@ def workflow_section(write):
     s7 = section("7", "Nine-view mesh and corner blending", "NINE-VIEW MESH · CORNER BLEND", ["Python", "WebGL 2"], "hair", f"""
   <p class="wf-p">The geometry is transferred from Rem v34: X and Y each take the values −30, 0 and +30, giving nine poses. Offsets are measured relative to the frontal view and fitted in the local frame of each feature (a rigid translation for the nose tip, an additional first-order deformation for the brows, eyes and mouth, and a second-order term for the ears). Each active part thus receives <b>nine XY vertex sets of identical topology</b>, while UV coordinates continue to come from the Sandrone parts.</p>
   <figure class="wf-fig"><video class="wf-img wf-frame wf-nine" src="{images['nine']['video']}" data-poster="{images['nine']['web']}" width="1600" height="900" muted loop playsinline preload="none" aria-label="The finished head turning through the nine sampled directions: front, right, up-right, up, up-left, left, down-left, down, down-right and back"></video>
-   <figcaption class="wf-cap"><b>Figure 14.</b>The head turning through the nine sampled directions, rendered by the live player (12.5 s loop). The label gives the nearest sample and the current X and Y; the pad marks the position among the nine samples, and between samples the pose is blended as described below. X and Y are model parameters; positive X turns the head towards the right of the image, and positive Y raises it. <a href="{images['nine']['full']}" target="_blank" rel="noopener">Still renders of the nine samples</a>.</figcaption></figure>
+   <figcaption class="wf-cap"><b>Figure 15.</b>The head turning through the nine sampled directions, rendered by the live player (12.5 s loop). The label gives the nearest sample and the current X and Y; the pad marks the position among the nine samples, and between samples the pose is blended as described below. X and Y are model parameters; positive X turns the head towards the right of the image, and positive Y raises it. <a href="{images['nine']['full']}" target="_blank" rel="noopener">Still renders of the nine samples</a>.</figcaption></figure>
   <div class="wf-row wf-c64 wf-gap">
    <div><p class="wf-formula">P = C + <span class="x">a</span>(H − C) + <span class="x">b</span>(V − C) + <span class="c">ab</span>(D − H − V + C)</p>
     <p class="wf-cap">Within the current quadrant, C denotes the frontal pose, H the horizontal extreme, V the vertical extreme and D the sampled diagonal; a and b are the absolute parameter values divided by 30. The final term contributes only along diagonals: it vanishes for a pure horizontal turn, a pure vertical tilt and the frontal pose, and reaches the sampled D when both axes are at their extremes.</p>
-    <table class="wf-table wf-gap"><caption class="wf-cap" style="caption-side:top;text-align:left;margin:0 0 6px"><b>Table 2.</b>Offsets at the upper-right corner (px; image y axis pointing down)</caption>
+    <table class="wf-table wf-gap"><caption class="wf-cap" style="caption-side:top;text-align:left;margin:0 0 6px"><b>Table 3.</b>Offsets at the upper-right corner (px; image y axis pointing down)</caption>
      <thead><tr><th>Mid-mesh vertex</th><th class="r">Horiz.</th><th class="r">Vert.</th><th class="r">Deviation from sum</th></tr></thead><tbody>
      <tr><td>Face outline</td><td class="r">+24.63</td><td class="r">−20.11</td><td class="r">+0.70</td></tr>
      <tr><td>Left eye (R)</td><td class="r">+34.21</td><td class="r">−25.76</td><td class="r"><b>−3.60</b></td></tr>
@@ -406,7 +416,7 @@ def workflow_section(write):
    <figure class="wf-fig wf-bil"><div id="wf-bil"></div>
     <div class="wf-sliders"><span>a</span><input type="range" min="0" max="1" step="0.01" value="0.7" id="wf-a" aria-label="a"><span id="wf-av">0.70</span>
      <span>b</span><input type="range" min="0" max="1" step="0.01" value="0.6" id="wf-b" aria-label="b"><span id="wf-bv">0.60</span></div>
-    <figcaption class="wf-cap"><b>Figure 15.</b>Corner blending with schematic coordinates. Grey: sum of the horizontal and vertical offsets; red: corner blend; the red segment corresponds to the ab term. At the upper-right corner the vertical offsets of the two eyes differ by approximately 9.21 px, and this term accounts for the difference.</figcaption></figure>
+    <figcaption class="wf-cap"><b>Figure 16.</b>Corner blending with schematic coordinates. Grey: sum of the horizontal and vertical offsets; red: corner blend; the red segment corresponds to the ab term. At the upper-right corner the vertical offsets of the two eyes differ by approximately 9.21 px, and this term accounts for the difference.</figcaption></figure>
   </div>""", "wf-s8", "wf-s7")
 
     s8 = section("8", "Physics, expressions and real-time driving", "REAL TIME · WEBGL 2", ["MediaPipe", "WebGL 2"], "flow", f"""
@@ -414,14 +424,14 @@ def workflow_section(write):
   <figure class="wf-fig"><a class="wf-frame" href="{images['vision']['full']}" target="_blank" rel="noopener" style="display:block">
     <img class="wf-img" src="{images['vision']['web']}" width="{images['vision']['w']}" height="{images['vision']['h']}" loading="lazy" decoding="async"
      alt="Live tracking figure: pipeline, the seven face channels, index-finger joint angle, cheek contact and behind-head occlusion, upper-body follow, sleeve and long-hair ordering"></a>
-   <figcaption class="wf-cap"><b>Figure 16.</b>From camera landmarks to the character. Each panel is taken from the validation videos of the project and replayed from recorded landmarks, with no real person on screen. Select the figure to view it at full size.</figcaption></figure>
+   <figcaption class="wf-cap"><b>Figure 17.</b>From camera landmarks to the character. Each panel is taken from the validation videos of the project and replayed from recorded landmarks, with no real person on screen. Select the figure to view it at full size.</figcaption></figure>
   <ol class="wf-notes">
 {notes}
   </ol>
   <p class="wf-cap">On an M4 Pro with simulated 720p input at 30 fps, face and hand tracking run at approximately 30 Hz, pose estimation at approximately 29 Hz, and rendering at approximately 60 fps.</p>""", "wf-s4 wf-tall", "vision")
 
     foot = f"""<footer class="wf-sec wf-s8 wf-foot wf-rise" style="--tone:var(--t-red)" aria-labelledby="wf-h9">
-  <header class="wf-sh"><span class="no">9</span><h3 id="wf-h9">Conclusion and limitations</h3><div class="en">CONCLUSION</div></header>
+  {heading("9", "Conclusion and limitations", "CONCLUSION")}
   <div class="wf-foot-cols">
    <div><h4>TAKEAWAYS</h4><ol>
     <li>Part quality determines whether a character can be animated: in the first version, the headdress, bangs and side hair each retain a hidden underlayer, so that lifting an individual part never exposes a hole.</li>
@@ -443,6 +453,7 @@ def workflow_section(write):
  {teaser}
  {abstract}
  {overview}
+ {kpis}
  {s1}
  {s2}
  {tree}

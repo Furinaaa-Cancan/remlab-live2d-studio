@@ -1,4 +1,4 @@
-"""Figure 14 as a looping video: the live player turning the head through the
+"""Figure 15 as a looping video: the live player turning the head through the
 nine sampled directions, with the current X / Y and a 3 x 3 pad.
 
 The hands are the live player's gloves, the ones drawn during hand capture,
