@@ -110,6 +110,31 @@ def wire_columbina_panel(runtime):
     swap("\nfunction aim(e){", "\nfunction look(e){\n const [x,y]=point(e);\n lookX=clamp((x-480)/315,-1,1);lookY=clamp((405-y)/370,-1,1);\n lookUntil=t+1.25;lastControl=t\n}\nfunction aim(e){")
     swap("\n if(!manual)aim(e)\n});", "\n if(ptr&&!manual)aim(e);else if(!ptr)look(e)\n});")
     swap(" if(e.pointerType!=='mouse')px=py=0\n}", " px=py=0\n}")
+    # Head and face sliders stay free while the camera runs and add to the
+    # tracked values, as Sandrone's do: angles and gaze add, 闭眼 closes the
+    # remaining gap, 嘴巴开合 adds to the open mouth. Starting and stopping
+    # the camera keeps them.
+    swap("""   row.classList.toggle('live',active);
+   row.querySelectorAll('input').forEach(el=>el.disabled=active)
+""", "")
+    swap("""   const p={...state.params};
+   for(const key of ['wind','hair','bounce','ribbon','flap','charms','cloth'])s.wind[key]=p[key];
+   for(const key of ['yaw','pitch','roll'])p[key]=Math.round(val[key]);
+   p.gazeX=Math.round(val.gx*100);p.gazeY=Math.round(val.gy*100);
+   p.brow=Math.round(50*(val.browL+val.browR));p.mouth=Math.round(val.mouth*100);p.blink=Math.round(50*(val.blinkL+val.blinkR));
+   change({params:p})
+""", """   for(const key of ['wind','hair','bounce','ribbon','flap','charms','cloth'])s.wind[key]=state.params[key];
+""")
+    swap("  home(true);change({params:{...defaults,...s.wind}});setUI(false)",
+         "  {const keep={params:{...state.params},face:state.face};home(true);change(keep)}setUI(false)")
+    swap("  home(true);change({params:{...defaults,...s.wind}});setUI(true);",
+         "  {const keep={params:{...state.params},face:state.face};home(true);change(keep)}setUI(true);")
+    swap(" if(camera.active&&c.group!=='风动与衣料')return;\n", "")
+    swap("""  return {...c,open:c.mouth,L:c.blinkL,R:c.blinkR,wind:""",
+         """  const shut=v=>v+p.blink/100*(1-v),eyes=v=>clamp(v+p.brow/100,-1,1);
+  return {...c,yaw:p.yaw?clamp(c.yaw+p.yaw,-30,30):c.yaw,pitch:p.pitch?clamp(c.pitch+p.pitch,-30,30):c.pitch,roll:c.roll+p.roll,
+   gx:clamp(c.gx+p.gazeX/100,-1,1),gy:clamp(c.gy+p.gazeY/100,-1,1),browL:eyes(c.browL),browR:eyes(c.browR),
+   open:clamp(c.mouth+p.mouth/100),L:shut(c.blinkL),R:shut(c.blinkR),wind:""")
     return runtime
 
 

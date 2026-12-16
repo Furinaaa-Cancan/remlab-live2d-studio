@@ -48,3 +48,5 @@ main:is(.tracking,.capturing) .cap-grid{display:grid;grid-template-columns:1fr 1
 .cap-grid .present{color:#13755e}
 .cap-grid p{grid-column:1/-1;color:var(--muted);font-size:11.5px;margin:3px 0 1px;line-height:1.5}
 main.tracking :is(#b-faces,.hand-opt,#b-pose-group .inside>p.hint){display:none}
+/* Her sliders stay editable during capture, so edits light 重置参数 again. */
+main.capturing .has-edits #b-defaults{color:var(--accent)}
