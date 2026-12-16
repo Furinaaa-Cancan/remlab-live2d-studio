@@ -201,6 +201,14 @@ def check(dist):
                 page.wait_for_url(url + "columbina/")
                 page.wait_for_function("window.Columbina && document.querySelector('#stage').dataset.ready==='1'")
                 assert requests["columbina"] == 1
+                # Her canvas fills the stage, as Sandrone's does, at its own
+                # ratio, so a hand reaching past the portrait is not cut off.
+                assert page.evaluate("""()=>{
+                  const c=document.getElementById('character'),a=c.getBoundingClientRect(),
+                    b=document.getElementById('stage').getBoundingClientRect();
+                  return Math.abs(a.left-b.left)<1&&Math.abs(a.width-b.width)<1&&Math.abs(a.height-b.height)<1&&
+                    Math.abs(c.width/c.height-a.width/a.height)<.01&&a.width>a.height*47/62+50
+                }""")
                 assert not page.evaluate("Columbina.capture().running")
                 assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
                     r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-)/.test(r.name))""")

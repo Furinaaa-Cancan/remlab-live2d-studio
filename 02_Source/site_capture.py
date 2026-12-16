@@ -390,6 +390,12 @@ def columbina_page(page):
         raise ValueError("Incomplete Columbina model")
     scene = columbina_scene(model)
     scripts[1] = marker + "scene;\n" + tail
+    # Her canvas fills the stage like Sandrone's; the crop follows its ratio
+    # (wire_columbina_panel), so hands are not cut off at the portrait's sides.
+    rule = "#stage canvas{width:auto;aspect-ratio:47/62;inset:0 auto 0 50%;transform:translateX(-50%)}\n"
+    if page.count(rule) != 1:
+        raise ValueError("Unexpected Columbina canvas style")
+    page = page.replace(rule, "")
     return re.sub(r"<script>.*?</script>", "", page, flags=re.S), "\n;\n".join(scripts), scene
 
 

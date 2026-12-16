@@ -92,9 +92,31 @@ def wire_columbina_panel(runtime):
     swap("    tasks.body.start(video,(result,t,cost,frame)=>{", "    CAM.startBody(s,(result,t,cost,frame)=>{")
     # The 幅度 slider scales hand travel, as in Sandrone's hand bar.
     swap("mapping.update(hands,now,aspect,1,null,r)", "mapping.update(hands,now,aspect,CAM?.gain??1,null,r)")
-    # 双臂全景: the same canvas ratio, 1.3 times wider, hem kept in place.
+    # The canvas fills the stage, as Sandrone's does, so a hand reaching past
+    # the painted portrait is no longer cut off at an invisible edge. Each
+    # framing keeps its height and centre and widens to the canvas's ratio,
+    # so the portrait stays where the poster shows it. 双臂全景 is 1.3 times
+    # wider, hem kept in place.
     swap("function crop(){return state.close?[174,79,612,807.32]:[10,-45,940,1240]}",
-         "function crop(){return state.close?[174,79,612,807.32]:CAM?.wide?[-131,-417,1222,1612]:[10,-45,940,1240]}")
+         "function crop(){\n"
+         " const [l,t,w,h]=state.close?[174,79,612,807.32]:CAM?.wide?[-131,-417,1222,1612]:[10,-45,940,1240],"
+         "a=canvas.width/canvas.height;\n"
+         " return a>=w/h?[l+(w-h*a)/2,t,h*a,h]:[l,t,w,w/a]\n}")
+    swap("""function sizeStage(){
+ const step=Math.max(20,Math.min(40,Math.ceil(canvas.clientHeight*devicePixelRatio/62)));
+ if(canvas.width!==47*step||canvas.height!==62*step){
+  canvas.width=47*step;canvas.height=62*step
+ }
+}
+sizeStage();
+window.addEventListener('resize',sizeStage);""", """function sizeStage(){
+ const step=Math.max(20,Math.min(40,Math.ceil(canvas.clientHeight*devicePixelRatio/62)));
+ const H=62*step,W=Math.round(H*canvas.clientWidth/Math.max(1,canvas.clientHeight));
+ if(W>0&&(canvas.width!==W||canvas.height!==H)){canvas.width=W;canvas.height=H}
+}
+sizeStage();
+window.addEventListener('resize',sizeStage);
+new ResizeObserver(sizeStage).observe(canvas);""")
     # Arms start and reset to 垂手, as on Sandrone's page.
     swap(" let mapping,drag,live,shot=496,mode='palm',showBones=false,playingFrame=496,recorded=true;",
          " let mapping,drag,live,shot=635,mode='down',showBones=false,playingFrame=635,recorded=true;")
