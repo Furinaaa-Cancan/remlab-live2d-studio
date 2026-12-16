@@ -124,11 +124,11 @@ cd ../..
 
 ## 实时捕捉网页版 · Live capture on GitHub Pages
 
-[在线体验](https://furinaaa-cancan.github.io/remlab-live2d-studio/) · [分层浏览](https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/) · [公开版单文件](../01_Player/Live.html) · [发布记录](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/actions/workflows/pages.yml)
+[桑多涅](https://furinaaa-cancan.github.io/remlab-live2d-studio/) · [哥伦比娅](https://furinaaa-cancan.github.io/remlab-live2d-studio/columbina/) · [手与手臂](https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-hands) · [分层浏览](https://furinaaa-cancan.github.io/remlab-live2d-studio/layers/) · [离线海报](Poster/index.html) · [发布记录](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/actions/workflows/pages.yml)
 
-从仓库根目录重建。首次导出需要安装上文的测试依赖及 Chromium。前两条命令生成本地联动版和正面自然表情的公开版，并用同一站姿绘制首屏预览。只预览已提交的版本时，安装 NumPy、Pillow 后从第三条开始即可。
+从仓库根目录重建。首次导出需要安装上文的测试依赖及 Chromium。前两条命令只重建桑多涅的本地联动版和[公开版](../01_Player/Live.html)。[哥伦比娅](../01_Player/Columbina.html)直接使用验收版单文件，首屏图为 `01_Player/Columbina.webp`。只预览已提交的版本时，安装 NumPy、Pillow 后从第三条开始即可。
 
-With the test dependencies and Chromium installed, run the first two commands after changing the tracking code or character. To preview the committed release, install NumPy and Pillow and start at the third command.
+The first two commands rebuild Sandrone with the test dependencies and Chromium. The site reads Columbina’s approved standalone player and preview directly. To preview the committed release, install NumPy and Pillow and start at the third command.
 
 ```sh
 python3 02_Source/portal.py --hands
@@ -138,15 +138,36 @@ python3 02_Source/site_capture.py --dist "$out/dist"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 ```
 
-打开 [localhost:8080](http://localhost:8080/)。点击开启摄像头之后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
+打开 [localhost:8080](http://localhost:8080/)。点击头像切换角色。切换会关闭当前摄像头，新页面在点击开启后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，桑多涅保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
 
 首页内嵌站姿预览，先下载角色网格和纹理，再逐步开启面部、身体识别。摄像头按钮可用后即可开始面捕，双手模型在实际启用时下载。进度根据已读字节计算，秒数从打开网页开始，稍后单独启动手捕时重新计时。识别文件使用内容哈希，同一页面的识别线程共用下载。三段台词仅在点击时请求。
 
+网页导出时，两位角色共用面部、肩部和手部识别。手掌和手腕相符时可在首帧响应，证据不足时等待下一次观测。双手中有一只短暂漏检时，识别线程会在剩余时间允许的情况下，按上一对手掌的位置复查当前画面。两位角色各自保留服装、动作幅度和绘制方式。导出不会改写两份离线播放器。
+
+The web build shares face, shoulder and hand tracking. When one hand disappears briefly, the worker can search the current image near its last confirmed position. Each character keeps its own rig and clothing. The standalone input files stay unchanged.
+
+下面三项测试使用 Node.js 内置模块，检查手部判定、两页实际加载的识别代码、遮肩和屈肘回位。先构建网页，再在同一终端运行。
+
+```sh
+node --test 02_Source/tracking_tests/test_hand_input.cjs
+node 02_Source/tracking_tests/check_columbina_body.cjs "$out/dist"
+node 02_Source/tracking_tests/check_arm_constraints.cjs "$out/dist"
+```
+
 在同一终端运行 `python3 02_Source/tracking_tests/check_live_web.py "$out/dist"` 可以测试预览、正面姿势、弱网重试、分阶段启动、资源复用及关闭摄像头。测试使用上文的本地模拟摄像头素材。
 
-将 `01_Player/Live.html`、`01_Player/Live.webp`、[构建脚本](../02_Source/site_capture.py)及网页加载代码一起提交到 `main`，再到 Actions 手动运行 **Publish the interactive demo**。
+海报和两份 README 共用[网页海报源文件](../02_Source/site_workflow.py)。在上面的网页构建完成后，用同一终端的 `$out` 重建 HTML、制作记录的横幅和 2400 像素宽的海报切片。导出切片需要 Playwright、Chromium 和 Pillow。
 
-Open [localhost:8080](http://localhost:8080/) and check both the camera and the layer viewer. The camera starts only after a click. The build serves six same-origin vision assets and keeps the spoken lines. It excludes the dance, music, test recordings and calibration profiles. Commit `01_Player/Live.html` and its matching `01_Player/Live.webp` preview along with the build and loader changes to `main`, then manually run **Publish the interactive demo**.
+```sh
+python3 02_Source/poster_html.py
+python3 02_Source/poster_bands.py --dist "$out/dist" --out 00_Start/Poster
+```
+
+直接打开 `00_Start/Poster/index.html` 即可离线查看图表。顶部、图 4（Split tree）或图 12 的头像同步切换主图、原画坐标、逐轮拆分、拆分树、眼层、图层目录和分件浏览。点击树上的编号可查看对应拆分轮次。点击 Open 打开当前角色的单文件播放器。两套海报使用各自的分层清单和图集，哥伦比娅从 4 层起步，经过 12、15、20 和 22 层。需要重新打包她的图集时，在构建网页前运行 `python3 02_Source/columbina_poster_assets.py "哥伦比娅_人物设定的路径"`。第 6c 节使用 `03_Assets/Hands/` 的角色截图和 635 帧腕部相对坐标，以及 `04_Media/HandJointCheck.mp4` 的食指弯曲测试。页面不需要原始测试录像。
+
+Open [localhost:8080](http://localhost:8080/) and switch players with the portraits. Switching stops capture. The new player waits for a click before starting the camera. To rebuild the offline poster and both README image sets, run the two poster commands above after building the site. The HTML embeds both sets of layers. The portraits switch Figures 1–5, 12 and 13 in place. Select a numbered cut in the tree to replay that round. Open launches the selected player. The image export uses Playwright, Chromium and Pillow.
+
+两位角色、手部素材和网页构建文件的清单见 [Pages 工作流](../.github/workflows/pages.yml)。发布时在 `main` 上手动运行 **Publish the interactive demo**。
 
 ## 导出 · Record
 

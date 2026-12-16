@@ -1,7 +1,30 @@
 #live-poster{position:absolute;left:50%;height:100%;width:auto;transform:translateX(-50%);pointer-events:none}
+/* Match the two control bars by available preview width, including during capture. */
+.preview{container:preview / inline-size}
+.preview .player,.preview #hand-bar{min-height:60px}
+.preview #hand-bar{padding-block:8px;background:#f8f9fa}
+main.clean #hand-bar{display:none}
+@container preview (max-width:610px){
+ .preview #hand-bar{padding-inline:8px;gap:6px}
+ #hand-bar output{display:none}
+ .preview #hand-gain{width:50px}
+}
+@container preview (max-width:445px){
+ .preview .player,.preview #hand-bar{min-height:76px}
+ .preview #hand-bar{display:grid;grid-template-columns:repeat(3,max-content);justify-content:space-between;align-content:center;padding-block:4px}
+ .preview #hand-assignment{left:0;right:auto;transform:none}
+}
+/* Both opening frames place the crown at 7.5% and the eyes at 42%.
+   Size the whole stage so the poster, WebGL canvas and drag targets move together. */
+main #stage{--shot:min(100%,120cqw);height:var(--shot)}
+@container (max-width:860px){
+ main:not(.clean) #stage{--shot:min(100%,120cqw,calc((100% - var(--safe) - 42px)/.925))}
+}
+main[data-player="columbina"] #stage{height:calc(var(--shot)*1.083);bottom:auto;top:calc(100% - var(--shot)*.988)}
 main[data-loading] .scroll>details,main[data-loading] .group-nav{display:none}
 main[data-loading] .scroll::before{content:'模型就绪后，拖动脸部转头，拖动手套摆姿势。开启摄像头后，请让双肩入镜。';display:block;padding:20px var(--gutter);font-size:14px;line-height:1.8;color:var(--muted)}
 main[data-loading] button,main[data-loading] input{pointer-events:none}
+main[data-loading][data-player="columbina"] .scroll::before{content:'模型就绪后，拖动脸部转头、拖动手腕摆姿势，轻拨发梢或点头顶振翅。'}
 #live-meter{position:absolute;z-index:6;left:50%;bottom:14px;transform:translateX(-50%);color:#fff;background:#192832e8;box-shadow:0 2px 10px #19283219;padding:9px 16px;border-radius:12px;text-align:center;white-space:nowrap;font:500 13px system-ui;font-variant-numeric:tabular-nums;min-width:174px}
 #live-meter progress{display:block;appearance:none;overflow:hidden;border:none;border-radius:4px;width:100%;height:3px;margin-top:6px;background:#ffffff40}
 #live-meter progress::-webkit-progress-bar{background:transparent}
@@ -11,7 +34,7 @@ main[data-loading] button,main[data-loading] input{pointer-events:none}
 #live-meter[hidden],#live-meter progress[hidden],main.clean #live-meter{display:none}
 @media(max-width:555px){#live-meter{font-size:11px;min-width:150px;bottom:6px;padding:6px 10px}}
 /* Character roster in place of the name title; the camera card sits below it. */
-#roster{display:flex;align-items:center;gap:6px;padding:4px;border-radius:24px;background:#ffffffd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 24px #1a25301a;pointer-events:auto}
+#roster{display:flex;width:max-content;align-items:center;gap:6px;padding:4px;border-radius:24px;background:#ffffffd9;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 24px #1a25301a;pointer-events:auto}
 #roster .roster-label{font:600 11px system-ui;letter-spacing:.14em;color:var(--muted);padding:0 3px 0 8px}
 .roster-item{position:relative;display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;overflow:hidden;background:#eef2f5;transition:transform .2s,box-shadow .2s}
 .roster-item img{display:block;width:100%;height:100%;object-fit:cover}
@@ -20,7 +43,7 @@ a.roster-item:hover,a.roster-item:focus-visible{transform:translateY(-1px);box-s
 .roster-soon{background:none;border:1.5px dashed #2333443d;color:#8a96a1;cursor:default}
 .roster-soon svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 html #cam{top:calc(var(--safe) + 50px)}
-main.clean~#cam{display:none}
+main.clean~#cam,main.clean #b-voice{display:none}
 .utility #b-voice{height:38px;min-height:0;margin:0 2px 0 0;padding:0 6px;gap:5px;border:none;border-radius:0;background:none;font-weight:500;font-size:12px}
 .utility #b-voice[aria-pressed=true]{background:none;color:var(--accent)}
 .utility #b-voice .ico{width:19px;height:19px}
@@ -32,4 +55,48 @@ main.clean~#cam{display:none}
  #roster{padding:4px;gap:5px}
  #roster .roster-label{display:none}
  html #cam{left:var(--pad);top:calc(var(--safe) + 46px)}
+}
+main:not(.clean) .utility{background:#ffffffe0;border-radius:24px;box-shadow:0 2px 12px #2434470c;
+ padding:0 7px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+@container(max-width:580px){
+ main:not(.clean) .utility{padding:0 3px}
+}
+/* Keep both avatars and every utility button reachable in a narrow stage. */
+@container(max-width:340px){
+ #roster .roster-soon,.utility #b-zoom b{display:none}
+ .utility #b-zoom{min-width:30px;margin:0}
+ main:not(.clean) .utility{padding:0 3px;gap:0}
+}
+
+/* Keep the inactive player identifiable even when the portraits are very small. */
+.roster-name{display:none}
+@container(min-width:545px){
+ #roster .roster-item:not(.roster-soon){width:auto;display:flex;gap:6px;border-radius:20px;padding:0 10px 0 0;color:#233344;text-decoration:none}
+ #roster .roster-item img{width:30px;border-radius:50%}
+ #roster .roster-name{display:block;font:600 12px/1 system-ui,sans-serif;letter-spacing:.02em}
+}
+
+/* Shared control panel and camera launcher. The pose controls are rig-specific. */
+main aside .hand-opt{margin-top:0;min-height:32px}
+main #wing-demo{margin-top:12px}
+main #arm-demo{border-top:1px solid var(--line);padding-top:10px}
+main #cap-launch{width:212px;flex-flow:column;align-items:stretch;gap:8px;margin-top:12px;
+  padding:12px;border-radius:14px;background:#ffffffd9;box-shadow:0 6px 24px #1a25301a;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--muted);font-size:12px}
+main #cap-start{order:-1;min-height:32px;padding:0 12px;font-size:12.5px;font-weight:500;border-radius:9px}
+main #cap-start[aria-pressed=false]{background:#eef2f5;color:var(--ink)}
+main #cap-start:hover{color:var(--accent)}
+main #cap-start[aria-pressed=true]:hover{color:white}
+main #cap-start .ico{display:none}
+.cap-help{display:grid;gap:8px;line-height:1.45}
+.cap-help strong{font-size:13px;color:var(--ink);line-height:28px}
+.cap-help small{font-size:11px;opacity:.8}
+main #cap-launch:has(#cap-start[aria-pressed=true]) .cap-help,main:has(#cap-message:not(:empty)) .cap-help{display:none}
+main #cap-box{top:calc(var(--safe) + 116px);width:212px}
+@media(max-width:555px),(max-height:690px){
+ main #cap-launch{margin-top:8px;padding:0;width:max-content;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+ main #cap-start{min-height:28px;font-size:12px;box-shadow:0 2px 10px #1a253014}
+ main #cap-start[aria-pressed=false]{background:#ffffffd9}
+ .cap-help{display:none}
+ main #cap-box{top:calc(var(--safe) + 84px);width:min(152px,29cqw)}
 }

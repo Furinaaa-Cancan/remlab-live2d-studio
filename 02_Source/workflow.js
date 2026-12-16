@@ -1,10 +1,11 @@
-// Workflow poster figures. Every layer drawn here is a real first-version
-// snapshot from 03_Assets/Workflow, placed by its own canvas coordinates.
+// Figures 1–5, 12 and 13 share the selected character's own source material.
+// The Sandrone case study retains its own materials when the comparison changes.
 (() => {
 'use strict';
 const root = document.getElementById('workflow');
 if (!root) return;
 const M = JSON.parse(document.getElementById('wf-meta').textContent);
+const C = JSON.parse(document.getElementById('wf-columbina').textContent);
 const [CW, CH] = M.canvas;
 const AI = M.atlas.items, AZ = M.atlas.size, FI = M.figures.items, FZ = M.figures.size;
 const REDUCE = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -31,10 +32,14 @@ const sv = (tag, attrs = {}, parent) => {
 const T = {hair: '198 146 46', face: '214 80 112', cos: '110 90 220', neck: '22 150 140', flow: '32 132 168', grey: '150 160 170'};
 const GROUP_TONE = [T.hair, T.face, T.cos, T.neck];
 const ROOT_TONE = {L4: T.hair, L3: '214 120 52', L2: T.face, L1: T.cos, BG: T.grey};
-const PARENT = {};
-for (const [p, a, b] of M.flow.rounds) PARENT[a] = PARENT[b] = p;
-const rootOf = k => { while (PARENT[k]) k = PARENT[k]; return k; };
-const flowTone = k => ROOT_TONE[rootOf(k)] || T.flow;
+function lineage(record) {
+  const parents = {};
+  for (const [p, a, b] of record.flow.rounds) parents[a] = parents[b] = p;
+  const origin = k => { while (parents[k]) k = parents[k]; return k; };
+  const tone = k => ROOT_TONE[origin(k)] || T.flow;
+  return {parents, origin, tone};
+}
+const original = lineage(M);
 const flowName = k => k === 'BG' ? 'Background' : k[0] === 'L' ? 'Layer ' + k[1]
   : 'Layer ' + k[0] + [...k.slice(1)].map(c => c === 'F' ? ' · Front' : ' · Back').join('');
 const fkey = k => k === 'BG' ? 'BG' : 'f:' + k;
@@ -70,12 +75,12 @@ new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.di
 new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); load(); } },
   {rootMargin: '0px 0px -50% 0px'}).observe(root);
 
-function sprite(el, it, k) {
+function sprite(el, it, k, size = AZ) {
   const [ax, ay] = it.a, f = k / it.s;
   el.style.width = it.w * k + 'px';
   el.style.height = it.h * k + 'px';
   el.style.backgroundImage = 'var(--wf-atlas)';
-  el.style.backgroundSize = `${AZ[0] * f}px ${AZ[1] * f}px`;
+  el.style.backgroundSize = `${size[0] * f}px ${size[1] * f}px`;
   el.style.backgroundPosition = `${-ax * f}px ${-ay * f}px`;
 }
 function figSprite(el, key) {
@@ -110,6 +115,7 @@ class Stack {
   constructor(box, o = {}) {
     this.o = Object.assign({view: [0, 0, CW, CH], fit: .8, depth: 560, gap: 120, rx: 12, ry: -30, sway: 4, labels: false, ox: 0, flat: 1}, o);
     this.box = box;
+    this.sheet = M;
     this.scene = h('div', 'wf-scene', box);
     this.rig = h('div', 'wf-rig', this.scene);
     this.els = new Map();
@@ -134,6 +140,12 @@ class Stack {
     this.scene.addEventListener('pointerup', up);
     this.scene.addEventListener('pointercancel', up);
   }
+  useSheet(record) {
+    this.rig.replaceChildren();
+    this.els.clear();
+    this.sheet = record;
+    this.box.style.setProperty('--wf-atlas','var(--wf-selected)');
+  }
   layout() {
     const r = this.box.getBoundingClientRect();
     const [, , vw, vh] = this.o.view;
@@ -150,8 +162,8 @@ class Stack {
       s.el.style.height = CH * k + 'px';
       s.x = -cx * k; s.y = -cy * k;
     } else {
-      const it = AI[s.key];
-      sprite(s.el, it, k);
+      const it = this.sheet.atlas.items[s.key];
+      sprite(s.el, it, k, this.sheet.atlas.size);
       s.x = (it.x - cx) * k; s.y = (it.y - cy) * k;
     }
     s.dirty = true;
@@ -164,7 +176,7 @@ class Stack {
       let s = this.els.get(it.key);
       if (!s) {
         const el = h('div', 'wf-l' + (it.key === 'BG' ? ' bgp' : ''));
-        if (it.key === 'BG') el.style.setProperty('--bgc', M.bg);
+        if (it.key === 'BG') el.style.setProperty('--bgc', this.sheet.bg);
         s = {key: it.key, el, z: 0, o: 0, idx: i};
         const src = it.from && this.els.get(it.from);
         if (src) { s.z = src.z; s.o = Math.max(src.o, .001); }
@@ -232,17 +244,16 @@ class Stack {
 
 // ---------------------------------------------------------------- stage lists
 const first5 = M.flow.first.map(k => ({key: fkey(k), from: 'portrait', tone: ROOT_TONE[k]}));
-function flowList(round) {
-  let keys = [...M.flow.first];
-  for (let i = 0; i < Math.min(round, 7); i++) {
-    const [p, a, b] = M.flow.rounds[i];
-    const at = keys.indexOf(p);
-    keys.splice(at, 1, a, b);
+function flowList(record, round) {
+  const {first, rounds, order12} = record.flow;
+  if (round > rounds.length) return order12;
+  const keys = [...first];
+  for (const [parent, a, b] of rounds.slice(0,round)) {
+    keys.splice(keys.indexOf(parent), 1, a, b);
   }
-  if (round >= 8) keys = [...M.flow.order12];
   return keys;
 }
-const list12 = flowList(8).map(k => ({key: fkey(k), from: fkey(rootOf(k)), tone: flowTone(k)}));
+const list12 = M.flow.order12.map(k => ({key: fkey(k), from: fkey(original.origin(k)), tone: original.tone(k)}));
 const EYE_TONES = [T.face, T.hair, T.flow, '190 200 210'];
 const list15 = [];
 for (const it of list12) {
@@ -251,37 +262,38 @@ for (const it of list12) {
 }
 const toneOf15 = Object.fromEntries(list15.map(i => [i.key, i.tone]));
 const list28 = M.refined.map(r => r.bg ? {key: 'BG', tone: T.grey} : {key: r.key, from: r.from, tone: toneOf15[r.from] || T.flow});
-const partsOn = M.parts.filter(p => p.on);
-const list104 = [...partsOn.map(p => ({key: p.key, from: p.from || undefined, pop: !!p.src, tone: GROUP_TONE[p.group]})), {key: 'BG', tone: T.grey}];
-// The catalogue shows every part, swap parts included, in PSD order.
-const listAll = [...M.parts.map(p => ({key: p.key, from: p.from || undefined, tone: GROUP_TONE[p.group]})), {key: 'BG', tone: T.grey}];
-const byKey = Object.fromEntries(M.parts.map(p => [p.key, p]));
+function partsList(model, all = false) {
+  const list = model.parts.filter(p => all || p.on).map(p => ({
+    key: p.key, from: p.from || undefined, pop: !!p.src, tone: GROUP_TONE[p.group]
+  }));
+  return [...list, {key: 'BG', tone: T.grey}];
+}
 const N0 = M.flow.names;
 const pad3 = n => String(n).padStart(3, '0');
 
 // ---------------------------------------------------------------- Figure 1
-const nameOf = {};
-nameOf.portrait = ['Codex illustration', '1122 × 1402 source · 960 × 1200 canvas'];
-for (const k in N0) nameOf[fkey(k)] = [N0[k], flowName(k)];
-M.eyes.forEach((e, i) => { nameOf[`e:${i + 1}`] = [e.name, `Flow native ${e.native[0]} × ${e.native[1]}`]; });
-M.refined.forEach((r, i) => { nameOf[r.key] = [r.name, `Refined layer ${String(i + 1).padStart(2, '0')} of 28`]; });
+const sandNames = {};
+sandNames.portrait = ['Codex illustration', '1122 × 1402 source · 960 × 1200 canvas'];
+for (const k in N0) sandNames[fkey(k)] = [N0[k], flowName(k)];
+M.eyes.forEach((e, i) => { sandNames[`e:${i + 1}`] = [e.name, `Flow native ${e.native[0]} × ${e.native[1]}`]; });
+M.refined.forEach((r, i) => { sandNames[r.key] = [r.name, `Refined layer ${String(i + 1).padStart(2, '0')} of 28`]; });
 const SRC = {NB3: 'synthesised by Nano Banana 3', Flow: 'mapped from the Flow inner-hair texture'};
 M.parts.forEach(p => {
-  nameOf[p.key] = [`#${pad3(p.num)} · ${p.name}`, `${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}${p.src ? ' · ' + SRC[p.src] : ''}`];
+  sandNames[p.key] = [`#${pad3(p.num)} · ${p.name}`, `${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}${p.src ? ' · ' + SRC[p.src] : ''}`];
 });
-nameOf.BG = ['Background', 'Off-white, 960 × 1200'];
+sandNames.BG = ['Background', 'Off-white, 960 × 1200'];
 
-const STAGES = [
+const sandStages = [
   {n: '1', short: 'Source', name: 'Source illustration', d: 'The selected v04 illustration, registered to the 960 × 1200 working canvas of Flow.', list: [{key: 'portrait', tone: T.grey}], mode: 'flat'},
   {n: '5', short: 'Flow', name: 'Initial Flow extraction', d: 'The initial Image Extract yields five layers: headdress, hair, face and neck, body, and background.', list: first5, mode: 'stack'},
   {n: '12', short: 'Cuts', name: 'Seven scissor operations', d: 'One layer is separated per round; each operation adds two layers and removes one.', list: list12, mode: 'stack'},
   {n: '15', short: 'Eyes', name: 'Second eye split', d: 'The transparent eye layer is processed again by Flow and returns as lash lines, highlights, iris and sclera.', list: list15, mode: 'stack'},
   {n: '28', short: 'Refine', name: 'Python refinement', d: 'Connected components separate left from right and upper from lower parts; the frontal composite is unchanged (0 px).', list: list28, mode: 'stack'},
-  {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Segmentation along partings, curls and overlaps yields 103 independently articulated parts, shown here separated by group.', list: list104, mode: 'bands'},
-  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'All 103 parts in PSD order, numbered and framed by group, including the 9 hidden replacement parts. Hovering over a part indicates its position on the character.', list: listAll, mode: 'grid'},
-  {n: '104', short: 'Assembled', name: 'Recomposited', d: 'All 104 layers recomposited, with a difference of 0 px from the 15-layer frontal reference.', list: list104, mode: 'flat'},
+  {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Segmentation along partings, curls and overlaps yields 103 independently articulated parts, shown here separated by group.', list: partsList(M), mode: 'bands'},
+  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'All 103 parts in PSD order, numbered and framed by group, including the 9 hidden replacement parts. Hovering over a part indicates its position on the character.', list: partsList(M, true), mode: 'grid'},
+  {n: '104', short: 'Assembled', name: 'Recomposited', d: 'All 104 layers recomposited, with a difference of 0 px from the 15-layer frontal reference.', list: partsList(M), mode: 'flat'},
 ];
-const PIPE = [
+const sandPipe = [
   {k: '01', t: 'Codex illustration', d: 'v04 streamer version, 1122 × 1402', n: '1', u: 'image', tool: 'Codex', tone: T.grey, stage: 0, sec: 'wf-s1'},
   {k: '02', t: 'Google Flow Image Extract', d: 'operated by Tabbit; seven scissor operations', n: '12', u: 'layers', tool: 'Tabbit', tone: T.flow, stage: 2, sec: 'wf-s2'},
   {k: '03', t: 'Second eye split', d: 'transparent eye layer only: 12 − 1 + 4', n: '15', u: 'layers', tool: 'Flow', tone: T.face, stage: 3, sec: 'wf-s3'},
@@ -292,12 +304,57 @@ const PIPE = [
   {k: '08', t: 'Real-time render · single HTML', d: 'on-device face and hand tracking', n: '60', u: 'fps', tool: 'WebGL 2', tone: T.flow, stage: 7, sec: 'vision'},
 ];
 
+// Both PSDs have 103 character parts and one background. Intermediate
+// extractions differ, so each uses its own ordered sets and layer names.
+const colNames = {portrait: ['Columbina · v10', '1122 × 1402 source · 960 × 1200 canvas']};
+for (const [key, label] of Object.entries(C.flow.names)) colNames[fkey(key)] = [label, flowName(key)];
+C.eyes.forEach((e, i) => { colNames['e:' + (i + 1)] = [e.name, 'Eye extraction']; });
+C.refined.forEach(r => { colNames[r.key] = [r.name, r.src === 'NB3' ? 'Nano Banana 3 repair' : 'Flow extraction']; });
+C.parts.forEach(p => {
+  colNames[p.key] = ['#' + pad3(p.num) + ' · ' + p.name, C.groups[p.group] + ' · ' + p.sub + (p.on ? '' : ' · expression replacement')];
+});
+colNames.BG = ['Background', 'Warm white · 960 × 1200'];
+const colSources = Object.fromEntries(C.refined.map(r => [r.key, r]));
+function colLayers(stage) {
+  return C.stages[stage].map(key => {
+    const source = colSources[key];
+    const from = source?.from || (stage === 'first' ? 'portrait' : undefined);
+    const tone = key === 'BG' ? T.grey : source?.src === 'NB3' ? T.flow :
+      key.startsWith('e:') ? T.face : key.startsWith('f:3') ? T.hair : T.cos;
+    return {key, tone, from};
+  });
+}
+const colStages = [
+  {n: '1', short: 'Source', name: 'Source illustration', d: 'Version 10 · White feather ornaments and a sapphire pendant on a 960 × 1200 working canvas.', list: [{key:'portrait', tone:T.grey}], mode:'flat'},
+  {n: '4', short: 'Flow', name: 'First extraction', d: 'Google Flow separates the face and hair, costume, feathers and background.', list: colLayers('first'), mode:'stack'},
+  {n: '12', short: 'Cuts', name: 'Eight scissor cuts', d: 'Eight rounds of splitting separate the eyes, brows and mouth from the face and fringe.', list: colLayers('order12'), mode:'stack'},
+  {n: '15', short: 'Eyes', name: 'Eye detail', d: 'A second pass replaces one eye layer with four independently positioned layers.', list: colLayers('eyes15'), mode:'stack'},
+  {n: '20', short: 'Detail', name: 'Flow layers', d: 'Separate extractions refine the features, back hair, shoulders and dress.', list: colLayers('flow20'), mode:'stack'},
+  {n: '22', short: 'NB3', name: 'Occlusion repairs', d: 'Two patches supply the neck and hair revealed by motion.', list: colLayers('patched22'), mode:'stack'},
+  {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Four groups show 94 visible parts. Nine replacements are reserved for the eyes and mouth.', list: partsList(C), mode:'bands'},
+  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'Hover over any of the 103 parts to locate it on the character.', list: partsList(C,true), mode:'grid'},
+  {n: '104', short: 'Assembled', name: 'Recomposited', d: 'The default pose combines 94 visible parts over the original background.', list: partsList(C), mode:'flat'},
+];
+const colPipe = [
+  {k:'01', t:'Source illustration', d:'v10 · feathered sleeves, 1122 × 1402', n:'1', u:'image', tool:'Codex', tone:T.grey, stage:0, sec:'wf-s1'},
+  {k:'02', t:'Initial extraction', d:'Three foreground groups plus the background', n:'4', u:'layers', tool:'Flow', tone:T.flow, stage:1, sec:'wf-s2'},
+  {k:'03', t:'Eight scissor operations', d:'Split one selected layer into two per pass', n:'12', u:'layers', tool:'Tabbit', tone:T.hair, stage:2, sec:'wf-split-tree'},
+  {k:'04', t:'Eye separation', d:'A second pass on the eye layer', n:'15', u:'layers', tool:'Flow', tone:T.face, stage:3, sec:'wf-s3'},
+  {k:'05', t:'Detail extraction', d:'Features, hair, neck and clothing', n:'20', u:'layers', tool:'Flow', tone:T.neck, stage:4, sec:'wf-hero'},
+  {k:'06', t:'Inpainting', d:'Restore two occluded regions', n:'22', u:'layers', tool:'NB3', tone:T.neck, stage:5, sec:'wf-s6b'},
+  {k:'07', t:'PSD assembly', d:'94 visible parts, 9 replacements, 1 background', n:'104', u:'layers', tool:'Python', tone:T.cos, stage:7, sec:'wf-s6b'},
+  {k:'08', t:'Hand and arm motion', d:'Skinned fingers, wrist contour and shoulder trim', n:'21', u:'landmarks', tool:'WebGL 2', tone:T.flow, stage:8, sec:'wf-hands'},
+];
+let sheet, STAGES, PIPE, byKey, nameOf;
+const actorName = () => sheet === C ? 'Columbina' : 'Sandrone';
+
+
 // Target poses for the WebGL teardown, in world units (canvas px, y up).
 const FOV = Math.tan(14 * Math.PI / 180);
 const fitD = (w, h, box) => { const r = box.getBoundingClientRect(), asp = r.width / Math.max(r.height, 1); return Math.max(h, w / asp) / 2 / FOV; };
 function homeOf(key) {
   if (key === 'BG') return [0, 0];
-  const it = AI[key]; return [it.x + it.w / 2 - CW / 2, CH / 2 - it.y - it.h / 2];
+  const it = sheet.atlas.items[key]; return [it.x + it.w / 2 - CW / 2, CH / 2 - it.y - it.h / 2];
 }
 function layoutFlat(list) { return list.map(it => { const [x, y] = homeOf(it.key); return {...it, x, y, z: 0}; }); }
 function layoutStack(list, depth) {
@@ -307,11 +364,15 @@ function layoutStack(list, depth) {
     return {...it, x, y, z: ((n - 1) / 2 - i) * gap, g: .55, tint: it.key === 'BG' ? [.78, .8, .84] : undefined};
   });
 }
-const BAND = [520, 170, -170, -470], gCentre = M.groups.map((_, g) => {
-  const ps = M.parts.filter(p => p.on && p.group === g).map(p => homeOf(p.key));
-  return [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
-});
+const BAND = [520, 170, -170, -470];
+function groupCentres() {
+  return sheet.groups.map((_, g) => {
+    const ps = sheet.parts.filter(p => p.on && p.group === g).map(p => homeOf(p.key));
+    return [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+  });
+}
 function layoutBands(list) {
+  const gCentre = groupCentres();
   const seen = [0, 0, 0, 0];
   return list.map(it => {
     const [x, y] = homeOf(it.key);
@@ -321,9 +382,9 @@ function layoutBands(list) {
   });
 }
 const GRID = {cols: 13, pitch: 116, row: 134, box: 100};
-// A dark silhouette of the character, from Flow's first four layers.
+// Use the selected actor’s first extraction without its background.
 const GHOST_TINT = [.3, .4, .56];
-const ghost = (z, a = .6) => ['L4', 'L3', 'L2', 'L1'].map((k, i) => {
+const ghost = (z, a = .6) => sheet.flow.first.filter(k => k !== 'BG').map((k, i) => {
   const [x, y] = homeOf(fkey(k));
   return {key: fkey(k), tone: T.grey, x, y, z: z - i * 2, a, tint: GHOST_TINT, pick: false};
 });
@@ -332,7 +393,7 @@ function layoutGrid(list) {
   list.forEach((it, i) => {
     const col = i % GRID.cols, row = Math.floor(i / GRID.cols);
     const x = (col - (GRID.cols - 1) / 2) * GRID.pitch, y = ((rows - 1) / 2 - row) * GRID.row;
-    const [w, h] = it.key === 'BG' ? [CW, CH] : [AI[it.key].w, AI[it.key].h];
+    const [w, h] = it.key === 'BG' ? [CW, CH] : [sheet.atlas.items[it.key].w, sheet.atlas.items[it.key].h];
     const s = Math.min(1.5, 84 / Math.max(w, h));
     const [hx, hy] = homeOf(it.key), p = byKey[it.key];
     out.push({...it, x, y, z: 0, s, a: p && !p.on ? .55 : 1, g: .35, home: [hx, hy, -640],
@@ -353,30 +414,38 @@ const hero = td ? null : new Stack(heroBox, {fit: .6, depth: 520, gap: 130, rx: 
 if (td) heroBox.classList.add('wf-has-gl');
 const pipe = $('#wf-pipe'), scrub = $('#wf-hero-scrub'), tip = h('div', 'wf-tip', heroBox), legend = $('#wf-legend');
 let heroIdx = -1, heroPipe = 0, heroAuto = !REDUCE, heroTimer = 0;
-M.groups.forEach((g, i) => {
-  const n = M.parts.filter(p => p.group === i).length;
-  const s = h('span', null, legend); s.style.setProperty('--tone', GROUP_TONE[i]);
-  s.innerHTML = `<i></i>${g} <b>${n}</b>`;
-});
-PIPE.forEach((p, i) => {
-  const li = h('li', null, pipe), b = h('button', null, li);
-  b.type = 'button';
-  b.style.setProperty('--tone', p.tone);
-  b.innerHTML = `<span class="k">${p.k}</span><b>${p.t}<span class="tool">${p.tool}</span></b><span class="n">${p.n}<i>${p.u}</i></span><small>${p.d} <a href="#${p.sec}">§${p.sec === 'vision' ? 8 : p.sec.slice(4)}</a></small>`;
-  b.addEventListener('click', ev => {
-    if (ev.target.closest('a')) return;
-    stopAuto(); showStage(p.stage, i);
-    heroBox.scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'});
+const originalHeroCaption = $('#wf-hero-caption').innerHTML;
+function renderHeroControls() {
+  legend.replaceChildren();
+  pipe.replaceChildren();
+  scrub.replaceChildren();
+  $('#wf-hero-caption').innerHTML = sheet === M ? originalHeroCaption :
+    '<b>Figure 1.</b>Columbina, v10. Follow the white feather ornaments, hair and dress from the first four Flow layers to the 104-layer PSD. The catalogue includes nine expression replacements. Figures 12 and 13 use the same selection.';
+  sheet.groups.forEach((g, i) => {
+    const n = sheet.parts.filter(p => p.group === i).length;
+    const s = h('span', null, legend); s.style.setProperty('--tone', GROUP_TONE[i]);
+    s.innerHTML = `<i></i>${g} <b>${n}</b>`;
   });
-});
-STAGES.forEach((s, i) => {
-  const b = h('button', null, scrub);
-  b.innerHTML = `${s.short}<b>${s.n.replace('+1', '<small>+1</small>')}</b>`;
-  b.type = 'button';
-  b.addEventListener('click', () => { stopAuto(); showStage(i); });
-});
+  PIPE.forEach((p, i) => {
+    const li = h('li', null, pipe), b = h('button', null, li);
+    b.type = 'button';
+    b.style.setProperty('--tone', p.tone);
+    b.innerHTML = `<span class="k">${p.k}</span><b>${p.t}<span class="tool">${p.tool}</span></b><span class="n">${p.n}<i>${p.u}</i></span><small>${p.d} <a href="#${p.sec}">${p.sec === 'wf-hero' ? 'Fig. 1' : p.sec === 'wf-split-tree' ? 'Fig. 4' : p.sec === 'wf-hands' ? '§6c' : '§' + (p.sec === 'vision' ? 8 : p.sec.slice(4))}</a></small>`;
+    b.addEventListener('click', ev => {
+      if (ev.target.closest('a')) return;
+      stopAuto(); showStage(p.stage, i);
+      heroBox.scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'});
+    });
+  });
+  STAGES.forEach((s, i) => {
+    const b = h('button', null, scrub);
+    b.innerHTML = `${s.short}<b>${s.n.replace('+1', '<small>+1</small>')}</b>`;
+    b.type = 'button';
+    b.addEventListener('click', () => { stopAuto(); showStage(i); });
+  });
+}
 const STACK_LIST = s => s.list.map(it => ({...it, o: 1}));
-function showStage(i, pipeIdx) {
+function showStage(i, pipeIdx, instant = false) {
   const s = STAGES[i], prev = heroIdx;
   heroIdx = i;
   heroPipe = pipeIdx != null ? pipeIdx : PIPE.findIndex(p => p.stage === i);
@@ -386,7 +455,7 @@ function showStage(i, pipeIdx) {
     const targets = s.mode === 'flat' ? layoutFlat(list) : s.mode === 'stack' ? layoutStack(list, 1500)
       : s.mode === 'bands' ? layoutBands(list) : layoutGrid(list);
     const toGrid = s.mode === 'grid' || STAGES[prev] && STAGES[prev].mode === 'grid';
-    td.show(targets, CAMS[s.mode](), {
+    td.show(targets, CAMS[s.mode](), instant ? {dur: .001, camDur: .001} : {
       dur: toGrid ? 1.25 : 1.05, stagger: toGrid ? .007 : s.list.length > 40 ? .004 : .03,
       arc: toGrid ? 260 : 0, fadeDelay: .55, camDur: 1.5,
     });
@@ -396,7 +465,7 @@ function showStage(i, pipeIdx) {
   }
   heroBox.dataset.mode = s.mode;
   $('#wf-hero-n').innerHTML = s.n.replace('+1', '<small>+1</small>');
-  $('#wf-hero-name').textContent = hot ? 'Upper neck synthesised by NB3 (#27)' : s.name;
+  $('#wf-hero-name').textContent = actorName() + ' · ' + (hot ? 'Upper neck synthesised by NB3 (#27)' : s.name);
   $('#wf-hero-d').textContent = hot ? 'Layer 27 (neck and shoulders): the region beneath the chin was synthesised by Nano Banana 3 and composited through a mask.' : s.d;
   $$('button', scrub).forEach((b, j) => b.setAttribute('aria-current', j === i));
   $$('button', pipe).forEach((b, j) => b.setAttribute('aria-current', j === heroPipe));
@@ -437,20 +506,23 @@ if (td) {
   td.onClick = key => { if (key) stopAuto(); };
 } else hero.onUser = () => { if (heroAuto) stopAuto(); };
 if (REDUCE) $('#wf-hero-play').setAttribute('aria-pressed', 'false');
-whenReady(() => {
-  if (td) td.setAtlas(atlas);
-  showStage(0);
-  if (hero) hero.layout();
-  autoStep();
-});
+
 
 // ---------------------------------------------------------------- 1 Source
-whenReady(() => {
-  const pic = $('#wf-src .pic'), it = AI.portrait, [ax, ay, aw, ah] = it.a;
-  pic.style.backgroundImage = 'var(--wf-atlas)';
-  pic.style.backgroundSize = `${AZ[0] / aw * 100}% ${AZ[1] / ah * 100}%`;
-  pic.style.backgroundPosition = `${ax / (AZ[0] - aw) * 100}% ${ay / (AZ[1] - ah) * 100}%`;
-});
+function renderSource() {
+  const pic = $('#wf-src .pic'), {size,items} = sheet.atlas;
+  const [ax,ay,aw,ah] = items.portrait.a;
+  pic.style.backgroundImage = 'var(--wf-selected)';
+  pic.style.backgroundSize = (size[0]/aw*100)+'% '+(size[1]/ah*100)+'%';
+  pic.style.backgroundPosition = (ax/(size[0]-aw)*100)+'% '+(ay/(size[1]-ah)*100)+'%';
+  $('#wf-src-name').textContent = sheet === C ? 'Columbina v10' : 'Sandrone v04';
+  const key = sheet === C ? 'L3' : 'L2';
+  const [x,y,w,height] = sheet.flow.pos[key];
+  const rect = $('#wf-src-grid rect'), text = $('#wf-src-label');
+  for (const [attr,val] of Object.entries({x,y,width:w,height})) rect.setAttribute(attr,val);
+  text.setAttribute('x', x+4); text.setAttribute('y', y-10);
+  text.textContent = key + ' · ' + sheet.flow.names[key] + ' ('+x+','+y+')';
+}
 {
   const g = $('#wf-src-grid');
   for (let x = 0; x <= CW; x += 120) sv('line', {x1: x, y1: 0, x2: x, y2: CH, stroke: x % 480 ? '#ffffff30' : '#ffffff80', 'stroke-width': x % 480 ? 1 : 1.6}, g);
@@ -462,7 +534,7 @@ whenReady(() => {
   });
   const b = sv('rect', {x: 314, y: 160, width: 339, height: 537, fill: 'none', stroke: '#e6bd6a', 'stroke-width': 3, 'stroke-dasharray': '10 8'}, g);
   const tb = sv('text', {x: 318, y: 150, fill: '#e6bd6a', 'font-size': 26, 'font-family': 'ui-monospace,Menlo,monospace'}, g);
-  tb.textContent = 'Layer 2 · face & neck (314,160)';
+  tb.id = 'wf-src-label';
   b.setAttribute('vector-effect', 'non-scaling-stroke');
 }
 
@@ -470,32 +542,46 @@ whenReady(() => {
 const flow = new Stack($('#wf-flow'), {fit: .62, depth: 400, gap: 48, rx: 14, ry: -34, sway: 3, ox: .03});
 const log = $('#wf-log'), rounds = $('#wf-rounds');
 let fr = -1, fAuto = !REDUCE, fTimer = 0, fBusy = 0;
-const P = M.flow.pos, N = M.flow.names;
+let tree, trace;
 const line = (cls, text) => { const p = h('p', cls, log, text); log.scrollTop = log.scrollHeight; return p; };
-for (let r = 0; r <= 8; r++) {
-  const b = h('button', null, rounds, r === 8 ? 'fix' : String(r));
-  b.type = 'button';
-  b.title = r === 0 ? 'Upload' : r === 8 ? 'Manual layer-order fix' : `Scissor cut ${r}`;
-  b.addEventListener('click', () => { stopFlow(); flowTo(r, true); });
+const maxRound = () => sheet.flow.rounds.length + (sheet === M ? 1 : 0);
+function renderExtraction() {
+  const {first, rounds: cuts} = sheet.flow;
+  trace = lineage(sheet);
+  tree = makeTree(sheet, trace.parents, flowList(sheet,cuts.length));
+  $('#wf-h2').textContent = 'Tabbit × Google Flow · '+cuts.length+' scissor cuts, '+first.length+' → 12 layers';
+  $('#wf-tree-count').textContent = actorName()+' · '+first.length+' → 12 layers';
+  rounds.replaceChildren();
+  for (let r=0; r<=maxRound(); r++) {
+    const fix = r>cuts.length;
+    const b = h('button', null, rounds, fix ? 'fix' : String(r));
+    b.type = 'button';
+    b.title = !r ? 'Upload' : fix ? 'Manual layer-order fix' : 'Scissor cut '+r;
+    b.addEventListener('click', () => { stopFlow(); flowTo(r,true); });
+  }
+  flow.useSheet(sheet);
+  flowTo(Math.max(0,Math.min(fr,maxRound())),true);
 }
 function flowItems(r, hot) {
-  return flowList(r).map(k => ({key: fkey(k), tone: flowTone(k), hot: hot && hot.includes(k), from: PARENT[k] ? fkey(PARENT[k]) : undefined}));
+  return flowList(sheet,r).map(k => ({key:fkey(k), tone:trace.tone(k), hot:hot?.includes(k),
+    from:trace.parents[k] ? fkey(trace.parents[k]) : undefined}));
 }
 function logRound(r) {
+  const {first,rounds:cuts,names:N,pos:P} = sheet.flow;
   if (r === 0) {
     line('d', '# Google Flow · Image Extract · fresh, unused tool');
     line('a', 'tabbit ▸ upload   source.png  1122 × 1402');
-    line('k', 'flow   ◂ 5 layers   working canvas 960 × 1200');
-    line('d', '         L4 headdress · L3 hair · L2 face & neck · L1 body · background');
+    line('k', 'flow   ◂ '+first.length+' layers   working canvas 960 × 1200');
+    line('d', '         '+first.map(k => k+' '+N[k]).join(' · '));
     line('r', 'save   ✓ in-place manifest: name, crop size, canvas origin, order');
-  } else if (r <= 7) {
-    const [p, a, b] = M.flow.rounds[r - 1];
+  } else if (r <= cuts.length) {
+    const [p, a, b] = sheet.flow.rounds[r - 1];
     line('a', `tabbit ▸ select   ${flowName(p)} (${N[p]})`);
     line('h', `tabbit ▸ ✂ split  round ${r}, wait until generation ends`);
     line('k', `flow   ◂ + ${flowName(a)}  ${N[a]}  (${P[a][0]},${P[a][1]})`);
     line('k', `         + ${flowName(b)}  ${N[b]}  (${P[b][0]},${P[b][1]})`);
-    line('r', `check  ✓ 2 added, 1 removed → ${5 + r} layers`);
-    if (r === 7) line('d', 'flow   ◂ 12 layers reached, scissors disabled');
+    line('r', `check  ✓ 2 added, 1 removed → ${first.length + r} layers`);
+    if (r === cuts.length) line('d', 'flow   ◂ 12 layers reached');
   } else {
     line('a', 'manual ▸ order 09 → 10 → 11 → 12  becomes  09 → 11 → 10 → 12');
     line('k', 'check  ✓ body now covers the neck base; choker and gold pendant back · 20,856 px changed');
@@ -511,149 +597,179 @@ function flowTo(r, jump) {
   const prev = fr;
   fr = r;
   $$('button', rounds).forEach((b, i) => { b.classList.toggle('on', i === r); b.classList.toggle('done', i < r); });
-  $('#wf-flow-n').textContent = flowList(r).length;
-  if (r >= 1 && r <= 7) {
-    const [p, a, b] = M.flow.rounds[r - 1];
-    $('#wf-flow-sel').innerHTML = `Cut ${r} · selected <span class="sel">${flowName(p)}</span>`;
+  $('#wf-flow-n').textContent = flowList(sheet, r).length;
+  if (r >= 1 && r <= sheet.flow.rounds.length) {
+    const [p, a, b] = sheet.flow.rounds[r - 1];
+    const label = sheet === C ? p+' · '+sheet.flow.names[p] : flowName(p);
+    $('#wf-flow-sel').innerHTML = `Cut ${r} · selected <span class="sel">${label}</span>`;
     if (!jump && prev === r - 1) {
       flow.set(flowItems(r - 1, [p]));
       fBusy = setTimeout(() => { flow.set(flowItems(r, [a, b])); fBusy = setTimeout(() => flow.set(flowItems(r)), 1100); }, 700);
     } else flow.set(flowItems(r, [a, b]));
-  } else if (r === 8) {
+  } else if (r > sheet.flow.rounds.length) {
     $('#wf-flow-sel').textContent = 'Manual order fix';
-    flow.set(flowItems(8, ['L1', '2BB']));
+    flow.set(flowItems(r, ['L1', '2BB']));
   } else {
     $('#wf-flow-sel').textContent = 'First extract';
     flow.set(flowItems(0));
   }
   flow.pose(1);
-  treeHot(r);
+  tree.hot(r);
 }
 function stopFlow() { fAuto = false; clearTimeout(fTimer); $('#wf-auto').setAttribute('aria-pressed', 'false'); }
 function flowLoop() {
   clearTimeout(fTimer);
   if (!fAuto) return;
-  fTimer = setTimeout(() => { if (flow.visible) flowTo(fr >= 8 ? 0 : fr + 1); flowLoop(); }, fr >= 8 ? 4200 : 2600);
+  fTimer = setTimeout(() => { if (flow.visible) flowTo(fr >= maxRound() ? 0 : fr + 1); flowLoop(); }, fr >= maxRound() ? 4200 : 2600);
 }
-$('#wf-next').addEventListener('click', () => { stopFlow(); flowTo(Math.min(8, fr + 1)); });
+$('#wf-next').addEventListener('click', () => { stopFlow(); flowTo(Math.min(maxRound(), fr + 1)); });
 $('#wf-prev').addEventListener('click', () => { stopFlow(); flowTo(Math.max(0, fr - 1), true); });
 $('#wf-auto').addEventListener('click', ev => {
   fAuto = !fAuto; ev.currentTarget.setAttribute('aria-pressed', fAuto);
   if (fAuto) flowLoop(); else clearTimeout(fTimer);
 });
-flow.onUser = () => {};
+flow.onUser = stopFlow;
 if (REDUCE) $('#wf-auto').setAttribute('aria-pressed', 'false');
-whenReady(() => { flowTo(0, true); flowLoop(); });
+whenReady(flowLoop);
 
-// The split tree, as a dendrogram with real thumbnails. Each card shows the
-// layer in place on the whole canvas; the layer code sits on a tab at its
-// top-left corner and the name wraps onto at most two lines below it.
-const TREE_SHORT = {'4F': 'Headdress & bows'};
-const wrap = (t, max = 12) => {
-  const lines = [''];
-  for (const w of t.split(' ')) {
-    const cur = lines[lines.length - 1];
-    if (cur && (cur + ' ' + w).length > max) lines.push(w); else lines[lines.length - 1] = cur ? cur + ' ' + w : w;
+// Figure 4. Place each terminal part in its original (pre-correction) column.
+// The longest path determines the height. Uncut roots also occur in the final row.
+function makeTree(record, parents, leaves) {
+  const {names, rounds, first, composite} = record.flow;
+  const kids = Object.fromEntries(rounds.map(([p,a,b]) => [p,[a,b]]));
+  const uncut = first.filter(k => !kids[k]);
+  function depth(key) {
+    let d = 0;
+    while (parents[key]) { key = parents[key]; d++; }
+    return d;
   }
-  return lines;
-};
-const tree = (() => {
-  const kids = {};
-  for (const [p, a, b] of M.flow.rounds) kids[p] = [a, b];
-  const leaves = flowList(7);
-  const col = 90, x0 = 74, cw = 76, chh = 92, LH = 33, pitch = chh + LH + 44;
-  const rows = [14, 14 + pitch, 14 + 2 * pitch, 14 + 3 * pitch];
+  const last = Math.max(...leaves.map(depth));
+  const col = 90, x0 = 74, cw = 76, labelHeight = 33;
+  const rows = [14], cardHeight = r => r && r < last && last > 3 ? 62 : 92;
+  for (let r = 0; r < last; r++) rows.push(rows[r] + cardHeight(r) + labelHeight + 44);
   const pos = {};
-  leaves.forEach((k, i) => { pos[k] = {x: x0 + i * col + col / 2, row: 3}; });
-  const depthOf = k => { let d = 0; while (PARENT[k]) { k = PARENT[k]; d++; } return d; };
-  const place = k => {
-    if (pos[k] && !kids[k]) return pos[k].x;
-    const xs = kids[k].map(place);
-    pos[k] = {x: (xs[0] + xs[1]) / 2, row: depthOf(k)};
+  leaves.forEach((k,i) => { pos[k] = {x:x0 + i*col + col/2, row:last}; });
+  function place(k) {
+    if (pos[k]) return pos[k].x;
+    const [a,b] = kids[k].map(place);
+    pos[k] = {x:(a+b)/2, row:depth(k)};
     return pos[k].x;
-  };
-  M.flow.first.forEach(k => { if (kids[k]) place(k); });
-  for (const k of ['L1', 'BG']) pos['r' + k] = {x: pos[k].x, row: 0};
-  const W = x0 + leaves.length * col + 12, H = rows[3] + chh + LH + 8;
-  const svg = sv('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Flow split tree: five first layers become twelve after seven cuts'});
-  [['First 5', 0], ['Cut once', 1], ['Cut twice', 2], ['Final 12', 3]].forEach(([t, r]) => {
-    const e = sv('text', {x: 4, y: rows[r] + chh / 2, class: 'lvl'}, svg); e.textContent = t;
+  }
+  first.forEach(place);
+  for (const k of uncut) pos['r'+k] = {x:pos[k].x, row:0};
+  const W = x0 + leaves.length * col + 12, H = rows[last] + cardHeight(last) + labelHeight + 8;
+  const svg = sv('svg', {viewBox:'0 0 ' + W + ' ' + H, role:'group',
+    'aria-label':actorName() + ' split tree, ' + first.length + ' to ' + leaves.length + ' layers in ' + rounds.length + ' cuts'});
+  const [width,height] = record.atlas.size;
+  const image = sv('image', {id:'wf-tree-sheet', width, height}, sv('defs', {},svg));
+  rows.forEach((y, r) => {
+    const e = sv('text',{x:4,y:y+cardHeight(r)/2,class:'lvl'},svg);
+    e.textContent = r === 0 ? 'First '+first.length : r === last ? 'Final '+leaves.length : 'Depth '+r;
   });
-  const edges = {}, cuts = {}, cards = {}, pics = [];
-  const top = k => rows[pos[k].row], bot = k => rows[pos[k].row] + chh + LH;
-  const edge = (a, b, id) => {
+  const edges = {}, cuts = {}, cards = {};
+  const top = k => rows[pos[k].row], bot = k => top(k) + cardHeight(pos[k].row) + labelHeight;
+  function edge(a,b,id) {
     const xa = pos[a].x, ya = bot(a), xb = pos[b].x, yb = top(b), my = ya + 16;
-    edges[id] = (edges[id] || []).concat(sv('path', {class: 'edge', d: `M${xa} ${ya} V${my} H${xb} V${yb}`}, svg));
-  };
-  M.flow.rounds.forEach(([p, a, b], i) => { edge(p, a, i + 1); edge(p, b, i + 1); });
-  for (const k of ['L1', 'BG']) edge('r' + k, k, 'r' + k);
-  const card = (k, img) => {
-    const {x} = pos[k], y = top(k), g = sv('g', {class: 'card' + (pos[k].row === 3 ? ' leaf' : '')}, svg);
-    const frame = sv('rect', {class: 'frame', x: x - cw / 2, y, width: cw, height: chh, rx: 5}, g);
-    if (M.flow.composite.includes(k)) frame.setAttribute('stroke-dasharray', '4 3');
-    const tw = cw - 10, tk = img === 'BG' ? null : 't:' + img;
-    if (tk) {
-      const it = AI[tk], [ax, ay, aw, ah] = it.a, hh = ah * tw / aw;
-      const box = sv('svg', {x: x - tw / 2, y: y + (chh - hh) / 2, width: tw, height: hh, viewBox: `${ax} ${ay} ${aw} ${ah}`, preserveAspectRatio: 'none'}, g);
-      pics.push(sv('image', {width: AZ[0], height: AZ[1]}, box));  // href once the atlas is in
-    } else sv('rect', {x: x - tw / 2, y: y + (chh - tw * 1.25) / 2, width: tw, height: tw * 1.25, fill: M.bg, stroke: '#17212b22'}, g);
-    const real = k.replace(/^r/, '');
-    const code = real === 'BG' ? 'BG' : real, tabW = 8 + code.length * 6.4;
-    sv('rect', {class: 'tab', x: x - cw / 2 - 3, y: y - 7, width: tabW, height: 14, rx: 3}, g);
-    const tc = sv('text', {class: 'code', x: x - cw / 2 - 3 + tabW / 2, y: y + .5}, g); tc.textContent = code;
-    wrap(TREE_SHORT[real] || N[real] || real).slice(0, 2).forEach((line, i) => {
-      const t = sv('text', {class: 'nm', x, y: y + chh + 14 + i * 13.5}, g); t.textContent = line;
+    const path = sv('path', {class:'edge', d:'M'+xa+' '+ya+' V'+my+' H'+xb+' V'+yb}, svg);
+    (edges[id] ||= []).push(path);
+  }
+  rounds.forEach(([p,a,b],i) => { edge(p,a,i+1); edge(p,b,i+1); });
+  for (const k of uncut) edge('r'+k,k,'r'+k);
+  const labels = {'4F':'Headdress & bows','3FFBFFFB':'Brows, nose & mouth','2FBF':'Brows, nose & mouth','L2':record===C?'Dress & arms':'Face & neck'};
+  for (const [k,{x,row}] of Object.entries(pos)) {
+    const key = k.replace(/^r/,''), y = top(k), height = cardHeight(row);
+    const g = sv('g',{class:'card'+(row===last?' leaf':''),'data-key':key},svg);
+    const frame = sv('rect',{class:'frame',x:x-cw/2,y,width:cw,height,rx:5},g);
+    if (composite.includes(key)) frame.setAttribute('stroke-dasharray','4 3');
+    const tw = (height-10)*.8, left=x-tw/2;
+    if (key === 'BG') {
+      sv('rect',{x:left,y:y+5,width:tw,height:height-10,fill:record.bg,stroke:'#17212b22'},g);
+    } else {
+      const {a} = record.atlas.items['t:'+key];
+      const box = sv('svg',{x:left,y:y+5,width:tw,height:height-10,viewBox:a.join(' '),overflow:'hidden'},g);
+      sv('use',{href:'#wf-tree-sheet'},box);
+    }
+    const tabW = 8 + key.length * 6.4;
+    sv('rect',{class:'tab',x:x-cw/2-3,y:y-7,width:tabW,height:14,rx:3},g);
+    sv('text',{class:'code',x:x-cw/2-3+tabW/2,y:y+.5},g).textContent=key;
+    const label = names[key] || key;
+    const lines=[''];
+    for (const word of (labels[key] || label).split(' ')) {
+      const cur=lines.at(-1);
+      if (cur && (cur+' '+word).length>12) lines.push(word);
+      else lines[lines.length-1]=cur ? cur+' '+word : word;
+    }
+    lines.slice(0,2).forEach((line,i) => {
+      sv('text',{class:'nm',x,y:y+height+14+i*13.5},g).textContent=line;
     });
-    const tip = sv('title', {}, g); tip.textContent = `${code} · ${N[real] || real}`;
-    cards[k] = g;
-  };
-  Object.keys(pos).forEach(k => card(k, k.replace(/^r(?=L1|BG)/, '')));
-  M.flow.rounds.forEach(([p], i) => {
-    const g = sv('g', {class: 'cut'}, svg), x = pos[p].x, y = bot(p) + 16;
-    sv('circle', {cx: x, cy: y, r: 10}, g);
-    const t = sv('text', {x, y}, g); t.textContent = i + 1;
-    cuts[i + 1] = g;
+    sv('title',{},g).textContent=key+' · '+label;
+    cards[k]=g;
+  }
+  rounds.forEach(([p],i) => {
+    const g=sv('g',{class:'cut',role:'button',tabindex:0,'aria-label':'Cut '+(i+1)+' · '+names[p]},svg);
+    const x=pos[p].x, y=bot(p)+16;
+    sv('circle',{cx:x,cy:y,r:11},g);
+    sv('text',{x,y},g).textContent=i+1;
+    const pick=()=>{ stopFlow(); flowTo(i+1,true); };
+    g.addEventListener('click',pick);
+    g.addEventListener('keydown',ev=>{
+      if (ev.key==='Enter'||ev.key===' ') { ev.preventDefault(); pick(); }
+    });
+    cuts[i+1]=g;
   });
-  let mounted = false;
+  const viewport = $('#wf-tree');
+  viewport.replaceChildren(svg);
+  // On phones put the first split in view while keeping the full tree scrollable.
+  const firstCut = cuts[1].getBoundingClientRect();
+  const offset = firstCut.x + firstCut.width/2 - viewport.getBoundingClientRect().x;
+  viewport.scrollLeft += offset - viewport.clientWidth / 2;
   return {
-    mount() {
-      if (mounted) return;
-      pics.forEach(p => p.setAttribute('href', root.dataset.atlas));
-      $('#wf-tree').appendChild(svg); mounted = true;
-    },
+    image,
     hot(r) {
-      $$('.hot', svg).forEach(e => e.classList.remove('hot'));
-      if (r >= 1 && r <= 7) {
-        const [p, a, b] = M.flow.rounds[r - 1];
-        (edges[r] || []).forEach(e => e.classList.add('hot'));
+      $$('.hot',svg).forEach(e=>e.classList.remove('hot'));
+      const cut=rounds[r-1];
+      if (cut) {
+        edges[r].forEach(e=>e.classList.add('hot'));
         cuts[r].classList.add('hot');
-        [p, a, b].forEach(k => cards[k] && cards[k].classList.add('hot'));
-      } else if (r === 8) ['L1', '2BB'].forEach(k => cards[k].classList.add('hot'));
-    },
+        cut.forEach(k=>cards[k].classList.add('hot'));
+      } else if (r > rounds.length) {
+        ['L1','2BB'].forEach(k=>cards[k].classList.add('hot'));
+      }
+      $('#wf-cut-status').textContent = cut ?
+        'Cut '+r+' · '+names[cut[0]]+' → '+names[cut[1]]+' + '+names[cut[2]] :
+        r===0 ? 'First extraction · '+first.length+' layers' : 'Manual correction · costume above neck';
+    }
   };
-})();
-function treeHot(r) { tree.hot(r); }
-whenReady(() => tree.mount());
+}
+
 
 // ---------------------------------------------------------------- 3 Eyes
 const eyesBox = $('#wf-eyes');
 const eyes = new Stack(eyesBox, {view: [296, 336, 560, 150], fit: .9, ox: -.05, depth: 300, gap: 110, rx: 22, ry: -32, sway: 3, labels: true});
-const eyeItems = M.eyes.map((e, i) => ({key: `e:${i + 1}`, tone: EYE_TONES[i], label: `${e.name} · ${e.native[0]}×${e.native[1]}`}));
-const tb = $('#wf-eyes-t');
-M.eyes.forEach((e, i) => {
-  const tr = h('tr', null, tb);
-  tr.style.setProperty('--tone', EYE_TONES[i]);
-  tr.innerHTML = `<td><i></i>${e.name}</td><td class="r m">${e.native[0]} × ${e.native[1]}</td><td class="r m">${e.size[0]} × ${e.size[1]}</td><td class="r m">(${e.at[0]},${e.at[1]})</td>`;
-});
+function renderEyes() {
+  const src = sheet.flow.order12.find(k=>sheet.flow.names[k]==='Eyes');
+  const [x,y,w,hgt] = sheet.flow.pos[src];
+  $('#wf-eye-source').textContent = src+' at ('+x+', '+y+'), '+w+' × '+hgt+' px';
+  $('#wf-eyes .corner').textContent = src+' → 4 layers';
+  const eyeItems = sheet.eyes.map((e, i) => ({key: `e:${i + 1}`, tone: EYE_TONES[i], label: `${e.name} · ${e.native[0]}×${e.native[1]}`}));
+  const tb = $('#wf-eyes-t');
+  tb.replaceChildren();
+  sheet.eyes.forEach((e, i) => {
+    const tr = h('tr', null, tb);
+    tr.style.setProperty('--tone', EYE_TONES[i]);
+    tr.innerHTML = `<td><i></i>${e.name}</td><td class="r m">${e.native[0]} × ${e.native[1]}</td><td class="r m">${e.size[0]} × ${e.size[1]}</td><td class="r m">(${e.at[0]},${e.at[1]})</td>`;
+  });
+  eyes.useSheet(sheet);
+  eyes.set(eyeItems);
+  if (eyeOpen || REDUCE) eyes.pose(1); else eyes.pose(0, 0, 0);
+}
 let eyeOpen = false;
 whenReady(() => {
-  eyes.set(eyeItems);
-  eyes.pose(0, 0, 0);
   const loop = () => {
     if (eyes.visible || eyeOpen) { eyeOpen = !eyeOpen; eyes.pose(eyeOpen ? 1 : 0, eyeOpen ? 22 : 0, eyeOpen ? -32 : 0); }
     setTimeout(loop, eyeOpen ? 4200 : 1900);
   };
-  if (REDUCE) eyes.pose(1); else setTimeout(loop, 600);
+  if (!REDUCE) setTimeout(loop, 600);
 });
 
 // ---------------------------------------------------------------- 4 Neck reveal
@@ -788,60 +904,78 @@ whenReady(() => {
 }
 
 // ---------------------------------------------------------------- 6 Parts table and split explorer
+let updateExplorer, drawExplorer;
 {
   const ptable = $('#wf-ptable'), filter = $('#wf-filter'), info = $('#wf-info'), chips = $('#wf-chips'), pinfo = $('#wf-pinfo');
-  const sbox = $('#wf-split'), refinedName = Object.fromEntries(M.refined.map(r => [r.key, r.name]));
-  const kidsOf = k => M.parts.filter(p => k === 'add' ? !p.from : p.from === k);
-  const SOURCES = [...M.refined.filter(r => !r.bg).map((r, i) => ({key: r.key, no: String(i + 1).padStart(2, '0'), name: r.name})),
-    {key: 'add', no: '+', name: 'Synthesised by NB3 or Flow rather than cut from a layer'}];
+  const sbox = $('#wf-split'), caption = $('#wf-split-caption'), sandCaption = caption.innerHTML;
+  const kidsOf = k => sheet.parts.filter(p => (p.from || 'add') === k);
   const sourceOf = p => p.from || 'add';
-  let group = -1, sel = null, cur = null, sAuto = !REDUCE, sTimer = 0;
+  const idle = pinfo.textContent, defaultInfo = info.innerHTML;
+  let SOURCES, TOUR, group, sel, cur, sAuto, sTimer;
   const tiles = [];
-  M.groups.forEach((g, gi) => {
-    const box = h('div', 'wf-pgroup', ptable), list = M.parts.filter(p => p.group === gi);
-    box.style.setProperty('--tone', GROUP_TONE[gi]);
-    box.innerHTML = `<h4>${g}<span>${list.length}</span></h4>`;
-    const grid = h('div', 'wf-tiles', box);
-    list.forEach(p => {
-      const b = h('button', 'wf-tile' + (p.on ? '' : ' off'), grid);
-      b.type = 'button';
-      b.style.setProperty('--tone', GROUP_TONE[gi]);
-      b.setAttribute('aria-label', `#${pad3(p.num)} ${p.name}`);
-      b.dataset.key = p.key;
-      h('span', 't', b); h('span', 'no', b, pad3(p.num));
-      tiles.push(b);
-      b.title = `#${pad3(p.num)} · ${p.name}`;
-      b.addEventListener('mouseenter', () => pick(p.key));
-      b.addEventListener('focus', () => pick(p.key));
-      b.addEventListener('click', () => { stopSplit(); pick(p.key); });
+  updateExplorer = () => {
+    clearTimeout(sTimer);
+    sAuto = !REDUCE; sel = cur = null; group = -1;
+    tiles.length = 0;
+    for (const el of [ptable, filter, chips]) el.replaceChildren();
+    pinfo.textContent = idle;
+    info.innerHTML = defaultInfo;
+    stip.classList.remove('on');
+    $('#wf-parts-title').textContent = actorName() + ' · All 103 parts';
+    $('#wf-split-title').textContent = actorName() + ' · ' + sheet.refined.length + ' → 103';
+    caption.innerHTML = sheet === M ? sandCaption :
+      '<b>Figure 13.</b>Columbina. Select a source layer to trace its parts back to their original positions. The 22-layer composite includes the background and two NB3 repairs. The + group contains the back of the head and nine expression replacements.';
+    SOURCES = sheet.refined.map((r, i) => ({key:r.key, name:r.name, no:String(i + 1).padStart(2, '0')}))
+      .filter(r => kidsOf(r.key).length);
+    SOURCES.push({key:'add', no:'+', name:sheet === M ? 'Synthesised by NB3 / Flow' : 'Synthesised by NB3'});
+    TOUR = sheet === M ? ['r:26', 'r:04', 'r:01', 'add', 'r:25', 'r:07'] :
+      [...SOURCES].sort((a,b) => kidsOf(b.key).length - kidsOf(a.key).length).map(r => r.key);
+    sheet.groups.forEach((g, gi) => {
+      const box = h('div', 'wf-pgroup', ptable), list = sheet.parts.filter(p => p.group === gi);
+      box.style.setProperty('--tone', GROUP_TONE[gi]);
+      box.innerHTML = `<h4>${g}<span>${list.length}</span></h4>`;
+      const grid = h('div', 'wf-tiles', box);
+      list.forEach(p => {
+        const b = h('button', 'wf-tile' + (p.on ? '' : ' off'), grid);
+        b.type = 'button';
+        b.style.setProperty('--tone', GROUP_TONE[gi]);
+        b.setAttribute('aria-label', `#${pad3(p.num)} ${p.name}`);
+        b.dataset.key = p.key;
+        h('span', 't', b); h('span', 'no', b, pad3(p.num));
+        tiles.push(b);
+        b.title = `#${pad3(p.num)} · ${p.name}`;
+        b.addEventListener('mouseenter', () => pick(p.key));
+        b.addEventListener('focus', () => pick(p.key));
+        b.addEventListener('click', () => { stopSplit(); pick(p.key); });
+      });
     });
-  });
+    ['All', ...sheet.groups].forEach((g, i) => {
+      const b = h('button', 'wf-btn', filter);
+      b.type = 'button';
+      b.style.setProperty('--tone', i ? GROUP_TONE[i - 1] : '23 33 43');
+      b.innerHTML = (i ? '<i></i>' : '') + g;
+      b.setAttribute('aria-pressed', i === 0);
+      b.addEventListener('click', () => {
+        group = i - 1;
+        $$('button', filter).forEach((x, j) => x.setAttribute('aria-pressed', j === i));
+        tiles.forEach(t => t.classList.toggle('dim', group >= 0 && byKey[t.dataset.key].group !== group));
+      });
+    });
+    SOURCES.forEach(src => {
+      const n = kidsOf(src.key).length, b = h('button', null, h('li', null, chips));
+      b.type = 'button'; b.dataset.key = src.key;
+      const g = byKey[kidsOf(src.key)[0].key].group;
+      b.style.setProperty('--tone', src.key === 'add' ? T.flow : GROUP_TONE[g]);
+      b.innerHTML = `<span class="k">${src.no}</span><span class="nm">${src.name}</span><b>${n}</b>`;
+      b.addEventListener('click', () => { stopSplit(); showSplit(src.key); });
+    });
+  };
   const fitTiles = () => tiles.forEach(b => {
-    const it = AI[b.dataset.key], s = b.clientWidth - 10, k = Math.min(s / it.w, s / it.h);
+    const it = sheet.atlas.items[b.dataset.key], s = b.clientWidth - 10, k = Math.min(s / it.w, s / it.h);
     const t = b.firstChild;
-    sprite(t, it, k);
+    sprite(t, it, k, sheet.atlas.size);
     t.style.left = (b.clientWidth - it.w * k) / 2 - 1 + 'px';
     t.style.top = (b.clientWidth - it.h * k) / 2 - 3 + 'px';
-  });
-  ['All', ...M.groups].forEach((g, i) => {
-    const b = h('button', 'wf-btn', filter);
-    b.type = 'button';
-    b.style.setProperty('--tone', i ? GROUP_TONE[i - 1] : '23 33 43');
-    b.innerHTML = (i ? '<i></i>' : '') + g;
-    b.setAttribute('aria-pressed', i === 0);
-    b.addEventListener('click', () => {
-      group = i - 1;
-      $$('button', filter).forEach((x, j) => x.setAttribute('aria-pressed', j === i));
-      tiles.forEach(t => t.classList.toggle('dim', group >= 0 && byKey[t.dataset.key].group !== group));
-    });
-  });
-  SOURCES.forEach(src => {
-    const n = kidsOf(src.key).length, b = h('button', null, h('li', null, chips));
-    b.type = 'button'; b.dataset.key = src.key;
-    const g = byKey[kidsOf(src.key)[0].key].group;
-    b.style.setProperty('--tone', src.key === 'add' ? T.flow : GROUP_TONE[g]);
-    b.innerHTML = `<span class="k">${src.no}</span><span class="nm">${src.key === 'add' ? 'Synthesised by NB3 / Flow' : src.name}</span><b>${n}</b>`;
-    b.addEventListener('click', () => { stopSplit(); showSplit(src.key); });
   });
 
   // The explorer: the chosen refined layer stays where it sits on the faint
@@ -861,7 +995,7 @@ whenReady(() => {
       list.push({key: k, tone: '226 182 90', x, y, z: Z0, a: .5, g: .8, pick: false});
     }
     kids.forEach((p, i) => {
-      const it = AI[p.key], col = i % cols, row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols);
+      const it = sheet.atlas.items[p.key], col = i % cols, row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols);
       const x = (col - (inRow - 1) / 2) * cell + 60, y = ((rows - 1) / 2 - row) * cell - 30;
       const s = Math.min(2.4, box * .82 / Math.max(it.w, it.h));
       const [hx, hy] = homeOf(p.key);
@@ -876,9 +1010,11 @@ whenReady(() => {
     const src = SOURCES.find(s => s.key === k), n = kidsOf(k).length;
     sn.textContent = n;
     sname.textContent = k === 'add' ? 'Synthesised parts' : src.name;
-    $('#wf-split-d').textContent = k === 'add'
+    $('#wf-split-d').textContent = k === 'add' && sheet === C
+      ? 'The hidden eyelids and open mouth replace the default features. The back of the head remains visible behind the face.'
+      : k === 'add'
       ? 'Four closed-eye and five open-mouth replacement parts synthesised by NB3, and three back-hair layers mapped from the Flow inner-hair texture.'
-      : `Refined layer ${src.no} of 28, divided into ${n} part${n > 1 ? 's' : ''}${n > 1 ? ' along partings, curls and overlaps' : ''}.`;
+      : `Refined layer ${src.no} of ${sheet.refined.length}, divided into ${n} part${n > 1 ? 's' : ''}${n > 1 ? ' along partings, curls and overlaps' : ''}.`;
     if (!gl) return;
     const {list, w, h: hh} = splitLayout(k);
     const r = sbox.getBoundingClientRect(), asp = r.width / Math.max(r.height, 1);
@@ -887,7 +1023,6 @@ whenReady(() => {
       {dur: 1.05, stagger: Math.min(.05, .9 / list.length), arc: 120, fadeDelay: .2, camDur: 1.2});
   }
   function stopSplit() { sAuto = false; clearTimeout(sTimer); }
-  const TOUR = ['r:26', 'r:04', 'r:01', 'add', 'r:25', 'r:07'];
   function splitLoop() {
     clearTimeout(sTimer);
     if (!sAuto) return;
@@ -897,18 +1032,18 @@ whenReady(() => {
     }, 5200);
   }
   function describe(p) {
-    const it = AI[p.key];
+    const it = sheet.atlas.items[p.key];
     info.style.setProperty('--tone', GROUP_TONE[p.group]);
-    info.innerHTML = `<span class="num">#${pad3(p.num)} · ${M.groups[p.group]} · ${p.sub}</span><h4>${p.name}</h4>
+    info.innerHTML = `<span class="num">#${pad3(p.num)} · ${sheet.groups[p.group]} · ${p.sub}</span><h4>${p.name}</h4>
       <p>Canvas origin (${it.x}, ${it.y}) · ${it.w} × ${it.h} px · ${p.on ? 'visible by default' : 'replacement part, hidden by default'}<br>
-      ${p.from ? 'Derived from refined layer ' + (SOURCES.find(s => s.key === p.from).no) + ': ' + refinedName[p.from] : p.src === 'NB3' ? 'Synthesised by Nano Banana 3, registered and composited through a mask' : 'Inner-hair texture from Flow, mapped through a mask'}</p>`;
+      ${p.from ? 'Derived from refined layer ' + (SOURCES.find(s => s.key === p.from).no) + ': ' + SOURCES.find(s => s.key === p.from).name : p.src === 'NB3' ? 'Synthesised by Nano Banana 3, registered and composited through a mask' : 'Inner-hair texture from Flow, mapped through a mask'}</p>`;
   }
   function pick(key) {
     sel = key;
     tiles.forEach(t => t.classList.toggle('sel', t.dataset.key === key));
     const p = byKey[key];
     describe(p);
-    pinfo.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b> · ${M.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}`;
+    pinfo.innerHTML = `<b>#${pad3(p.num)} · ${p.name}</b> · ${sheet.groups[p.group]} · ${p.sub}${p.on ? '' : ' · hidden replacement part'}`;
     pinfo.style.setProperty('--tone', GROUP_TONE[p.group]);
     if (cur !== sourceOf(p)) showSplit(sourceOf(p));
     if (gl) gl.highlight(key);
@@ -933,12 +1068,107 @@ whenReady(() => {
   ptable.addEventListener('mouseleave', () => {
     if (!ptable.contains(document.activeElement)) { sel = null; tiles.forEach(t => t.classList.remove('sel')); if (gl) gl.highlight(null); }
   });
-  whenReady(() => {
-    if (gl) gl.setAtlas(atlas);
-    showSplit(TOUR[0]); splitLoop();
-    fitTiles(); new ResizeObserver(fitTiles).observe(ptable);
-  });
+  new ResizeObserver(fitTiles).observe(ptable);
+  drawExplorer = img => {
+    if (gl) gl.setSheet(sheet, img);
+    showSplit(TOUR[0]);
+    splitLoop();
+    fitTiles();
+  };
 }
+
+// One selection across the banner, hero, parts table, and split explorer.
+// The camera player is a separate destination, never a prerequisite to compare PSDs.
+const switches = $$('.wf-switch button');
+const players = $$('.wf-cast');
+const browse = $('#wf-browse');
+const sandLayers = browse.href;
+const currentPlayer = document.querySelector('main[data-player]')?.dataset.player;
+const openPlayer = $('#wf-open-player');
+const requested = new URL(location.href).searchParams.get('character');
+const initial = (requested || currentPlayer) === 'columbina' ? C : M;
+let pending, colImage;
+function selectSheet(model) {
+  const isCol = model === C;
+  const slug = isCol ? 'columbina' : 'sandrone';
+  sheet = model;
+  STAGES = isCol ? colStages : sandStages;
+  PIPE = isCol ? colPipe : sandPipe;
+  nameOf = isCol ? colNames : sandNames;
+  byKey = Object.fromEntries(sheet.parts.map(p => [p.key, p]));
+  root.dataset.character = slug;
+  switches.forEach(b => b.setAttribute('aria-pressed', b.dataset.character === slug));
+  browse.href = isCol ? new URL('Columbina.html', sandLayers).href : sandLayers;
+  browse.textContent = 'Browse ' + actorName() + ' layers ↗';
+  openPlayer.href = players[isCol ? 1 : 0].href;
+  openPlayer.textContent = 'Open ' + actorName() + ' ↗';
+  $('#wf-h0').textContent = 'Method overview · ' + actorName();
+  renderHeroControls();
+  renderSource();
+  renderExtraction();
+  renderEyes();
+  updateExplorer();
+}
+function displaySheet(image) {
+  const style = 'url("' + image.src + '")';
+  root.style.setProperty('--wf-selected',style);
+  $('#wf-ptable').style.setProperty('--wf-atlas','var(--wf-selected)');
+  tree.image.setAttribute('href',image.src);
+  if (td) td.setSheet(sheet, image);
+  if (hero) {
+    hero.useSheet(sheet);
+    hero.layout();
+  }
+  drawExplorer(image);
+  showStage(Math.max(0, heroIdx), undefined, true);
+  autoStep();
+}
+async function requestSheet(model, first = false) {
+  const ticket = pending = {};
+  delete heroBox.dataset.failed;
+  heroBox.setAttribute('aria-busy','true');
+  for (const b of switches) b.setAttribute('aria-busy', (b.dataset.character === 'columbina') === (model === C));
+  if (!first) load();
+  try {
+    const base = new Promise(whenReady);
+    if (model === C && !colImage) {
+      colImage = new Image();
+      colImage.src = root.dataset.columbina;
+    }
+    await Promise.all([base, model === C && colImage.decode()]);
+    if (ticket !== pending) return;
+    const prev = STAGES[heroIdx]?.short;
+    if (model !== sheet) {
+      selectSheet(model);
+      heroIdx = STAGES.findIndex(s => s.short === prev);
+    }
+    displaySheet(model === C ? colImage : atlas);
+  } catch (error) {
+    if (ticket !== pending) return;
+    if (model === C) colImage = null;
+    heroBox.dataset.failed = 'true';
+    $('#wf-hero-name').textContent = 'Layer image unavailable. Select the character to retry.';
+    console.error(error);
+  } finally {
+    if (ticket === pending) {
+      heroBox.removeAttribute('aria-busy');
+      for (const b of switches) b.removeAttribute('aria-busy');
+    }
+  }
+}
+for (const b of switches) b.addEventListener('click', async () => {
+  const next = b.dataset.character === 'columbina' ? C : M;
+  if (next === sheet && !heroBox.dataset.failed && !heroBox.hasAttribute('aria-busy')) return;
+  const top = b.getBoundingClientRect().top;
+  await requestSheet(next);
+  // Sections above the switch may change height, especially the longer v10 split tree.
+  if (top >= 0 && top < innerHeight) {
+    window.scrollBy({top:b.getBoundingClientRect().top - top, behavior:'instant'});
+  }
+});
+selectSheet(initial);
+requestSheet(initial, true);
+
 
 // ---------------------------------------------------------------- 7 Corner blend
 {
@@ -981,4 +1211,73 @@ whenReady(() => {
   upd();
   $('#wf-bil').appendChild(svg);
 }
+})();
+
+// §6c. Both rigs use the same numbered reference frame. The diagrams contain
+// character-space offsets from the wrist, without video or camera input.
+(() => {
+  const study = document.getElementById('wf-hands');
+  if (!study) return;
+  const buttons = [...study.querySelectorAll('#wf-hand-poses button')];
+  for (const [index, button] of buttons.entries()) {
+    button.addEventListener('click', () => {
+      frame.value = button.dataset.frame;
+      update();
+      buttons.forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
+      study.querySelectorAll('.wf-cast').forEach(a => {
+        a.querySelectorAll('img').forEach((pic, n) => { pic.hidden = n !== index; });
+      });
+    });
+  }
+  const slider = study.querySelector('.wf-overhead input');
+  slider.addEventListener('input', () => slider.parentElement.style.setProperty('--pos', slider.value + '%'));
+
+  const record = JSON.parse(document.getElementById('wf-hand-track').textContent);
+  const diagram = document.getElementById('wf-hand-svg');
+  const frame = document.getElementById('wf-hand-frame');
+  const side = document.getElementById('wf-hand-side');
+  const output = frame.nextElementSibling;
+  let track = 0;
+  function node(parent, type, attrs) {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', type);
+    for (const key in attrs) element.setAttribute(key, attrs[key]);
+    parent.appendChild(element);
+    return element;
+  }
+  const plots = ['#ffb49c', '#70ded4'].map(stroke => {
+    const g = node(diagram, 'g', {stroke, 'stroke-width':3.6, fill:'#0d131b'});
+    const lines = node(g, 'path', {fill:'none', 'stroke-linejoin':'round'});
+    const dots = Array.from({length:21}, (_, n) => node(g, 'circle', {
+      r: n === 0 ? 7.8 : n % 4 === 0 ? 6.4 : 5, fill:n % 4 === 0 ? stroke : '#0d131b'
+    }));
+    return {lines, dots};
+  });
+  function update() {
+    const k = Number(frame.value), xy = record.points[k][track];
+    let l = 0, t = 0, r = 0, b = 0;
+    for (let i = 0; i < xy.length; i += 2) {
+      l = Math.min(l, xy[i]); r = Math.max(r, xy[i]);
+      t = Math.min(t, xy[i+1]); b = Math.max(b, xy[i+1]);
+    }
+    const scale = Math.min(353 / Math.max(1, r-l), 238 / Math.max(1, b-t));
+    plots.forEach(({lines, dots}, i) => {
+      const p = dots.map((dot, n) => {
+        const x = 205 + 410*i + (xy[42*i + 2*n] - (l+r)/2)*scale;
+        const y = 146 + (xy[42*i + 2*n+1] - (t+b)/2)*scale;
+        dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+        return x + ',' + y;
+      });
+      const digits = [1,5,9,13,17].map(n => 'M' + p[0] + 'L' + p.slice(n,n+4).join(' '));
+      lines.setAttribute('d', digits.join('') + 'M' + [5,9,13,17].map(n => p[n]).join('L'));
+    });
+    const measured = Number(record.valid[k]) & (track ? 1 : 2);
+    output.textContent = k + ' / 634';
+    side.textContent = track ? 'Track B' : 'Track A';
+    frame.setAttribute('aria-valuetext', 'Frame ' + k + (measured ? ', accepted' : ', reconstructed'));
+    diagram.setAttribute('aria-label', side.textContent + ', ' + frame.getAttribute('aria-valuetext') +
+      '. Original projection on the left, revised projection on the right.');
+  }
+  side.addEventListener('click', () => { track = 1-track; update(); });
+  frame.addEventListener('input', update);
+  update();
 })();

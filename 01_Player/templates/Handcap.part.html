@@ -48,9 +48,7 @@
 </div>
 <script id="mp-hand" type="application/octet-stream">__MP_HAND__</script>
 <script>
-__HAND_ENGINE__
-__HAND_TRACKING__
-__HAND_CAPTURE__
+__HAND_MODULES__
 window.Handcap=(()=>{
   'use strict';
   const $=id=>document.getElementById(id),s=window.Sand;
@@ -69,15 +67,16 @@ window.Handcap=(()=>{
     $('assign-tip').textContent='只举起一只手，指定它是你的哪只手。持续跟踪期间有效。';
   }
   correct.onclick=()=>assignment(assign.hidden);
+  const input=HandInput.create();
   for(const side of ['Left','Right']){
     $('assign-'+side.toLowerCase()).onclick=()=>{
-      if(!tracker?.anchor(side)){
+      if(!input.anchor(side)){
         $('assign-tip').textContent='需要画面里有且只有一只手。请让另一只手离开画面再试。';return;
       }
       s.trackHands(null);mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());assignment(false);
     };
   }
-  let video=null,engine=null,mapping,tracker,enabled=true,epoch=0,latest=null,ready=false,bodyWrists=null,bodyFeed=null,bodyFeeds=[];
+  let video=null,engine=null,mapping,stopLoop,enabled=true,epoch=0,latest=null,ready=false;
   const PALM_DEBUG=new URLSearchParams(location.search).has('palm');
   let count=0,fps=0,since=0,backend='';
   const show=(el,value)=>{if(el.textContent!==value)el.textContent=value};
@@ -87,6 +86,7 @@ window.Handcap=(()=>{
   };
   gain.oninput();
   function observed(h,t){
+    input.observeFace(h,t);
     if(mapping&&video)mapping.observe(h,t,video.videoWidth/video.videoHeight);
   }
   function overlay(g,w,h){
@@ -157,8 +157,9 @@ window.Handcap=(()=>{
   }
   function clear(){
     epoch++;ready=false;
+    stopLoop?.();stopLoop=null;input.resetHands();
     engine?.close();engine=null;
-    latest=null;mapping=null;tracker=null;
+    latest=null;mapping=null;
     s.trackHands(null);
     meter('left');meter('right');assignment(false);correct.disabled=true;
   }
@@ -166,84 +167,37 @@ window.Handcap=(()=>{
     if(!video||!enabled)return;
     const id=++epoch;
     const source=video,task=HandEngine.create();
-    engine=task;tracker=HandTracking.create();mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());
+    engine=task;mapping=HandMapping.create(s.handRest(),s.shoulders(),s.pairPalms());
     note.textContent='载入双手识别…';
     window.LiveAssets?.startHand();
-    let busy=false,pending=false,last=-1;
-    // Camera frame interval and arrival of the newest frame. A frame may end
-    // up to 45% of an interval after the next one arrives; extra passes that
-    // would run later wait for a frame with time to spare.
-    let period=33.3,frameAt=0,presented=0,seen=-1;
-    bodyFeeds.length=0;
     function fail(e){
       if(id!==epoch)return;
       window.LiveAssets?.failed('hand');
       clear();note.textContent='手捕启动失败，面捕仍可用';console.error(e);
-    }
-    // The body worker sees the same camera frames. Its pose for this very
-    // frame usually arrives first: then it counts as captured together.
-    // Newer frames' poses may arrive meanwhile, so keep the last few.
-    function pair(r,frame,t){
-      const f=bodyFeeds.findLast(f=>f.frame===frame);
-      if(!r.body||!f?.pts||r.ownPose)return;
-      f.t=t;
-      const body=f.pts.slice(3,9);
-      r.body=body;r.bodyAge=0;r.head={nose:f.pts[0],leftEar:f.pts[1],rightEar:f.pts[2]};
-      for(const d of r.candidates){d.body=body;d.bodyAge=0}
-    }
-    async function detect(){
-      if(id!==epoch||source.readyState<2||source.currentTime===last)return;
-      if(busy){pending=true;return}
-      busy=true;last=source.currentTime;
-      const t=performance.now(),frame=last;
-      try{
-        // Faster cameras still leave each kept frame 1/30 s of work.
-        const P=Math.max(period,33.3),budget=frameAt?frameAt+1.45*P-performance.now():undefined;
-        const r=await task.detect(source,t,{budget,period:P,body:bodyFeed});
-        if(id!==epoch)return;
-        pair(r,frame,t);
-        const w=source.videoWidth,h=source.videoHeight;
-        const sample=tracker.update(r.candidates,t,w,h);
-        const body=s.bodyPose();
-        // Wrists from the always-running body model, for pressed palms.
-        r.wrists=bodyWrists&&Math.abs(t-bodyWrists.t)<250?bodyWrists:null;
-        const goals=mapping.update(sample.hands,t,w/h,+gain.value/100,s.faceSurface(),r,body?.rootRoll,body?.faceCenter);
-        latest={hands:sample.hands,goals,t,ms:r.ms};
-        s.trackHands(goals);
-        report(goals,t);
-      }catch(e){fail(e)}
-      finally{
-        busy=false;
-        if(pending&&id===epoch){pending=false;detect()}
-      }
-    }
-    function loop(now,md){
-      if(id!==epoch)return;
-      if(source.requestVideoFrameCallback)source.requestVideoFrameCallback(loop);
-      else requestAnimationFrame(loop);
-      if(source.currentTime!==seen){
-        const at=performance.now(),n=md?.presentedFrames??presented+1,p=(at-frameAt)/Math.max(1,n-presented);
-        if(frameAt&&p>4&&p<150)period+=.05*(p-period);
-        seen=source.currentTime;frameAt=at;presented=n;
-      }
-      detect();
     }
     try{
       const info=await task.load();
       if(id!==epoch)return;
       ready=true;correct.disabled=false;backend=info.delegate;count=0;fps=0;since=performance.now();
       window.LiveAssets?.ready('hand');
-      loop();
+      stopLoop=input.run(source,task,(hands,t,aspect,r)=>{
+        if(id!==epoch)return;
+        const body=s.bodyPose();
+        const goals=mapping.update(hands,t,aspect,+gain.value/100,s.faceSurface(),r,body?.rootRoll,body?.faceCenter);
+        latest={hands,goals,t,ms:r.ms};
+        s.trackHands(goals);
+        report(goals,t);
+      },fail);
     }catch(e){fail(e)}
   }
   function start(v){
-    video=v;
+    input.reset();video=v;
     $('cam-view').style.aspectRatio=v.videoWidth+'/'+v.videoHeight;
     if(enabled)launch();
   }
   function stop(){
     window.LiveAssets?.stopHand();
-    clear();video=null;note.textContent='已停止';
+    clear();input.reset();video=null;note.textContent='已停止';
   }
   toggle.onclick=()=>{
     enabled=!enabled;
@@ -261,48 +215,9 @@ window.Handcap=(()=>{
     handGroup.querySelector('.hint').textContent='小窗圆圈标出手肘。并肘时让肩、肘和手腕同时入镜。横伸或高举可开「双臂全景」。底部刻度从拇指到小指，橙色表示左右待确认。起手判反时单独举手，点「校正左右」。';
     $('cam').setAttribute('aria-label','面部与手部识别');
   });
-  // Pose shoulders wander by a few pixels on a person who keeps still. The
-  // overlay draws them and every hand frame measures the upper arm from
-  // them, so the shoulder dots shook and the arm swayed about its shoulder.
-  // A One Euro filter holds them at rest; a lean raises its cutoff, so they
-  // trail a moving body by about one camera frame.
-  const steady=(()=>{
-    const state=new Map(),alpha=(c,dt)=>1/(1+1/(2*Math.PI*c*dt));
-    // v: coordinates; beta: cutoff gain per unit of speed (per second).
-    return (key,v,t,beta)=>{
-      const s=state.get(key);
-      if(!s||!(t>s.t)||t-s.t>250){state.set(key,{t,v:[...v],d:v.map(()=>0)});return v}
-      const dt=(t-s.t)/1000,a=alpha(1,dt);
-      let speed=0;
-      for(let i=0;i<v.length;i++){s.d[i]+=a*((v[i]-s.v[i])/dt-s.d[i]);speed+=s.d[i]*s.d[i]}
-      const k=alpha(1+beta*Math.sqrt(speed),dt);
-      for(let i=0;i<v.length;i++)s.v[i]+=k*(v[i]-s.v[i]);
-      s.t=t;return [...s.v];
-    };
-  })();
-  function shoulder(i,pts,world,t){
-    const p={...pts[i],world:world?.[i]};
-    if(![p.x,p.y].every(Number.isFinite))return p;
-    // Speed in image-height units, as both axes appear on screen.
-    const aspect=video?.videoWidth/video?.videoHeight||16/9;
-    const [x,y]=steady(i,[p.x*aspect,p.y],t,8);
-    p.x=x/aspect;p.y=y;
-    const w=p.world;
-    // At webcam distance a metre is about one image height: same gain.
-    if(w&&[w.x,w.y,w.z].every(Number.isFinite)){
-      const [wx,wy,wz]=steady('w'+i,[w.x,w.y,w.z],t,8);
-      p.world={...w,x:wx,y:wy,z:wz};
-    }
-    return p;
-  }
-  // Returns the filtered shoulders (anatomical left, right) for display.
   function observeBody(pts,t,world,frame){
-    bodyWrists=pts?{right:pts[16],left:pts[15],rightElbow:pts[14],leftElbow:pts[13],t}:null;
-    // Nose, ears, shoulders, elbows and wrists replace the hand worker's own
-    // pose model. frame pairs them with the hand result of the same image.
-    bodyFeed={t,frame,pts:pts?[0,7,8,11,12,13,14,15,16].map(i=>i===11||i===12?shoulder(i,pts,world,t):({...pts[i],world:world?.[i]})):null};
-    bodyFeeds.push(bodyFeed);if(bodyFeeds.length>4)bodyFeeds.shift();
-    return bodyFeed.pts&&[bodyFeed.pts[3],bodyFeed.pts[4]];
+    const feed=input.observeBody(pts,t,world,frame,video?.videoWidth/video?.videoHeight||16/9);
+    return feed.pts?.slice(3,5);
   }
   return {start,stop,observe:observed,observeBody,overlay,last:()=>latest,get ready(){return ready},
     get stats(){return {fps,backend}}};

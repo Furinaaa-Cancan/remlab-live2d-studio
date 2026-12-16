@@ -11,6 +11,46 @@ from playwright.sync_api import sync_playwright
 from face_browser import launch
 
 
+def check_poster_links(page, url):
+    current = "columbina" if page.url == url + "columbina/" else "sandrone"
+    layer_paths = {"sandrone": "layers/", "columbina": "layers/Columbina.html"}
+    assert page.locator(".live-links a[href*='layers/']").evaluate("a => a.href") == url + layer_paths[current]
+    assert page.locator("aside .panel-head h2").inner_text() == "模型参数"
+    assert page.locator("aside .scroll > details > summary").all_text_contents() == [
+        "风动与衣料", "头部姿态", "面部细节", "表情", "手部与动作"
+    ]
+    assert page.locator("aside .scroll > details").evaluate_all("els=>els.map(el=>el.open)") == [
+        True, True, False, True, True
+    ]
+    page.locator("#workflow").scroll_into_view_if_needed()
+    poster = page.locator("#workflow")
+    assert poster.get_attribute("data-character") == current
+    for name in ("columbina" if current == "sandrone" else "sandrone", current):
+        selector = "#wf-split-tree" if name == current else ".wf-banner"
+        page.locator(f"{selector} button[data-character='{name}']").click()
+        page.wait_for_selector(f"#workflow[data-character='{name}'] #wf-hero:not([aria-busy])")
+        assert name in page.locator("#wf-hero-name").inner_text().lower()
+        assert page.locator("#wf-browse").evaluate("a => a.href") == url + layer_paths[name]
+        assert page.locator("#wf-ptable .wf-tile").count() == 103
+        assert page.locator("#wf-tree .card.leaf").count() == 12
+        assert page.locator("#wf-tree .cut").count() == (8 if name == "columbina" else 7)
+        assert page.locator("#wf-tree .card[data-key='3FFBFFFF']").count() == int(name == "columbina")
+        page.locator("#wf-tree .cut").last.click()
+        assert page.locator("#wf-flow-n").inner_text() == "12"
+        assert page.locator("#wf-tree .cut.hot").text_content() == ("8" if name == "columbina" else "7")
+        assert page.locator("#wf-hero-scrub button").count() == (9 if name == "columbina" else 8)
+        assert page.locator("#wf-chips button").count() == (22 if name == "columbina" else 28)
+    assert page.locator(".live-links a[href='#wf-hands']").count() == 1
+    study = page.locator("#wf-hands")
+    assert study.locator(".wf-cast").evaluate_all("es => es.map(a => a.href)") == [
+        url, url + "columbina/"
+    ]
+    assert study.locator("#wf-hand-svg circle").count() == 42
+    study.locator("button[data-frame='441']").click()
+    assert study.locator("#wf-hand-frame").input_value() == "441"
+    assert study.locator(".wf-cast img[alt$='441']:visible").count() == 2
+
+
 def check(dist):
     requests = Counter()
     portrait, body = Event(), Event()
@@ -20,7 +60,10 @@ def check(dist):
             pass
 
         def do_GET(self):
-            key = self.path.strip("/").split("-")[0]
+            # Only count model and runtime binaries, never the player URL or poster figures.
+            if not self.path.endswith(".bin"):
+                return super().do_GET()
+            key = Path(self.path).name.split("-", 1)[0]
             requests[key] += 1
             if key == "scene":
                 portrait.wait(15)
@@ -85,10 +128,18 @@ def check(dist):
                 for key in ["pose", "hand", "scene", "loader", "wasm", "bundle"]:
                     assert requests[key] == 1, requests
                 assert requests["face"] == 2 and not errors, (requests, errors)
-                assert page.locator("a[href='./layers/']").count() == 1
-                print(
-                    "Neutral portrait, early face capture, retry, shared assets and release passed."
-                )
+                check_poster_links(page, url)
+                page.locator("#roster a").click()
+                page.wait_for_url(url + "columbina/")
+                page.wait_for_function("window.Columbina && document.querySelector('#stage').dataset.ready==='1'")
+                assert requests["columbina"] == 1
+                assert not page.evaluate("Columbina.capture().running")
+                check_poster_links(page, url)
+                page.locator("#roster a").click()
+                page.wait_for_url(url)
+                page.wait_for_function("!!window.Sand")
+                assert not errors, errors
+                print("Capture, retry, shared assets, camera release, both players and hand figures passed.")
         finally:
             portrait.set()
             body.set()

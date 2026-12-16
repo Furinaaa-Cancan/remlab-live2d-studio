@@ -207,7 +207,17 @@ class Teardown {
     cv.addEventListener('webglcontextlost', ev => { ev.preventDefault(); this.lost = true; });
     this.resize();
   }
-  setAtlas(img) { this.tex = this.texture(img); this.kick(); }
+  setSheet(sheet, img) {
+    // Keys like p:001 are local to one PSD. Never interpolate between two characters.
+    const next = this.texture(img);
+    if (this.tex) this.gl.deleteTexture(this.tex);
+    this.tex = next;
+    Object.assign(this.o, {items: sheet.atlas.items, size: sheet.atlas.size, canvas: sheet.canvas, bg: sheet.bg});
+    this.items.clear();
+    this.mouse = this.forced = null;
+    this.setHover(null);
+    this.kick();
+  }
   texture(src) {
     const gl = this.gl, t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);

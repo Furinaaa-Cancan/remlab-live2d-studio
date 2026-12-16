@@ -1,4 +1,4 @@
-"""Export a one-pose offline capture player and a same-origin Pages build."""
+"""Export the one-pose Sandrone player and the two-character Pages site."""
 
 import argparse
 import gzip
@@ -9,29 +9,33 @@ import json
 from pathlib import Path
 import re
 
+from arm_constraints import wire_arm
+from columbina_body import wire_body
+from live_capture import hand_layer, wire_columbina
 from site_workflow import workflow_section
 
 ROOT = Path(__file__).resolve().parent.parent
 LIVE = ROOT / "01_Player/Live.html"
+COLUMBINA = ROOT / "01_Player/Columbina.html"
 POSTER = LIVE.with_suffix(".webp")
 MODEL = '<script id="model" type="application/json">'
 VISION = re.compile(
     r'<script id="mp-([a-z]+)" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>'
 )
-# Homepage character roster, shown in place of the name title. The entry
-# without "href" is the character on this page; give another character its
-# own page and add it here with that link. "crop" is the head square in the
-# 800 x 1024 opening frame.
-ROSTER = [{"name": "桑多涅", "en": "Sandrone", "crop": (240, 225, 560, 545)}]
+# Each portrait comes from that player's own opening frame.
+ROSTER = {
+    LIVE: ("桑多涅", "Sandrone", "", (240, 225, 560, 545)),
+    COLUMBINA: ("哥伦比娅", "Columbina", "columbina/", (240, 200, 700, 660)),
+}
 
 
-def roster_html():
+def roster_html(current, root):
     from io import BytesIO
     from PIL import Image
 
     items = []
-    for who in ROSTER:
-        frame = Image.open(POSTER).convert("RGBA").crop(who["crop"])
+    for player, (name, en, href, crop) in ROSTER.items():
+        frame = Image.open(player.with_suffix(".webp")).convert("RGBA").crop(crop)
         head = Image.new("RGBA", frame.size, (238, 242, 245, 255))
         head.alpha_composite(frame)
         f = BytesIO()
@@ -40,10 +44,11 @@ def roster_html():
             f'<img src="data:image/webp;base64,{b64encode(f.getvalue()).decode()}" '
             f'alt="" width="56" height="56">'
         )
-        label = f'{who["name"]} · {who["en"]}'
-        if "href" in who:
+        img += f'<span class="roster-name">{name}</span>'
+        label = f"{name} · {en}"
+        if player != current:
             items.append(
-                f'<a class="roster-item" href="{who["href"]}" title="切换到{label}" '
+                f'<a class="roster-item" href="{root}{href}" title="切换到{label}" '
                 f'aria-label="切换到{label}">{img}</a>'
             )
         else:
@@ -63,22 +68,21 @@ def roster_html():
     )
 
 
-def homepage_top(page):
-    """Swap the name title for the roster and move the voice button right."""
+def homepage_top(page, player, root):
+    """Keep camera controls next to the roster and the voice button on the right."""
     title = re.compile(
-        r'(<div class="identity quiet">)\s*<h1>[^<]*</h1>\s*<div class="logo">[^<]*</div>\s*'
-        r'(<button id="b-voice".*?</button>)\s*(</div>)',
-        re.S,
+        r'(<div class="identity quiet">)\s*<h1>[^<]*</h1>\s*<div class="logo">[^<]*</div>'
     )
-    found = title.findall(page)
-    if len(found) != 1:
-        raise ValueError("Unexpected title block")
-    voice = found[0][1]
-    page = title.sub(lambda m: m[1] + roster_html() + m[3], page, count=1)
+    voice = re.compile(r'<button id="b-voice".*?</button>', re.S)
     utility = '<div class="utility">'
-    if page.count(utility) != 1:
-        raise ValueError("Missing utility bar")
-    return page.replace(utility, utility + "\n     " + voice, 1)
+    buttons = voice.findall(page)
+    if len(buttons) != 1 or len(title.findall(page)) != 1 or page.count(utility) != 1:
+        raise ValueError(f"Unexpected {player.name} title or controls")
+    page = title.sub(lambda m: m[1] + roster_html(player, root), page, count=1)
+    page = voice.sub("", page, count=1)
+    return page.replace(utility, utility + "\n     " + buttons[0], 1)
+
+
 def export():
     """Retain the calibrated standing pose and its two matching glove cels."""
     page = (ROOT / "01_Player/Handcap.html").read_text(encoding="utf-8")
@@ -217,36 +221,13 @@ def scene_bytes(model):
     )
 
 
-def publish(dest):
-    """Keep the site separate from the local dance player and the media archive."""
-    if dest.exists() and any(dest.iterdir()):
-        raise ValueError("Use an empty destination")
-    dest.mkdir(parents=True, exist_ok=True)
-    source = LIVE.read_text(encoding="utf-8")
-    validate(source)
-    assets = {}
-
-    def write(key, data, extension="bin"):
-        filename = f"{key}-{sha256(data).hexdigest()[:16]}.{extension}"
-        (dest / filename).write_bytes(data)
-        return filename
-
-    def external(match):
-        key, encoded = match.groups()
-        data = b64decode(encoded, validate=True)
-        assets["mp-" + key] = [write(key, data), len(data)]
-        return f'<script id="mp-{key}" type="application/octet-stream" data-src="{assets["mp-" + key][0]}"></script>'
-
-    page = VISION.sub(external, source)
-    if len(assets) != 6:
-        raise ValueError("Unexpected vision assets")
+def sandrone_page(page, write):
     head, raw = page.split(MODEL)
     payload, tail = raw.split("</script>", 1)
     model = json.loads(payload)
     for i, line in enumerate(model["lines"]):
         line["sound"] = write(f"line{i}", b64decode(line["sound"].split(",")[1]), "m4a")
     scene = scene_bytes(model)
-    assets["scene"] = [write("scene", scene), len(scene)]
     # Defer the original scripts as one unit. The module runs after all
     # classic scripts, including Handcap's registration, just as offline.
     code = re.compile(r'<script( type="module")?>(.*?)</script>', re.S)
@@ -263,6 +244,9 @@ def publish(dest):
     if classic[0].count(start) != 1:
         raise ValueError("Missing model entry")
     classic[0] = classic[0].replace(start, "const model=scene;")
+    if 'window.Handcap=' not in classic[3]:
+        raise ValueError("Missing Sandrone hand controller")
+    classic[3] = hand_layer().split("<script>", 1)[1].split("</script>", 1)[0]
     runtime = "\n".join(classic + modules)
     for begin, end, replacement in (
         (
@@ -282,21 +266,93 @@ def publish(dest):
         runtime = (
             runtime[:start] + replacement + "\n" + runtime[runtime.index(end, start) :]
         )
+    return page, runtime, scene
+
+
+def columbina_page(page):
+    """Externalise only the model. Preserve all original mesh and image bytes."""
+    scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+    if len(scripts) != 3 or "data:audio/" in page or "<audio" in page:
+        raise ValueError("Unexpected Columbina scripts or audio")
+    marker = "(()=>{const model="
+    if not scripts[1].startswith(marker):
+        raise ValueError("Missing Columbina model")
+    payload, tail = scripts[1][len(marker):].split(";\n", 1)
+    model = json.loads(payload)
+    if not all(model.get(k) for k in ("frontToBack", "armArt", "gloveRig", "sand")):
+        raise ValueError("Incomplete Columbina model")
+    scene = gzip.compress(payload.encode(), compresslevel=8, mtime=0)
+    scripts[1] = marker + "scene;\n" + tail
+    return re.sub(r"<script>.*?</script>", "", page, flags=re.S), "\n;\n".join(scripts), scene
+
+
+def player_page(player, write, workflow):
+    root = "../" if player == COLUMBINA else "./"
+    source = player.read_text(encoding="utf-8")
+    assets = {}
+
+    def external(match):
+        key, encoded = match.groups()
+        data = b64decode(encoded, validate=True)
+        url = root + write(key, data)
+        assets["mp-" + key] = [url, len(data)]
+        return f'<script id="mp-{key}" type="application/octet-stream" data-src="{url}"></script>'
+
+    # Both players embed identical MediaPipe resources. Publish one copy and
+    # let the browser reuse the same content-addressed URLs across switches.
+    page = VISION.sub(external, source)
+    if len(assets) != 6:
+        raise ValueError("Unexpected vision assets")
+    if player == COLUMBINA:
+        page, runtime, scene = columbina_page(page)
+        runtime = wire_columbina(wire_body(runtime))
+        workflow = workflow.replace('="./', '="../')
+        key = "columbina"
+    else:
+        validate(page)
+        page, runtime, scene = sandrone_page(page, write)
+        key = "scene"
+    runtime = wire_arm(runtime, player == COLUMBINA)
+    assets["scene"] = [root + write(key, scene), len(scene)]
+    # Match the studio controls before the standalone runtime builds its groups.
+    # The camera / pose logic and slider event handlers still belong to each rig.
+    if player == COLUMBINA:
+        for before, after in (
+            ("block.open=false;summary.textContent=info.group;", "block.open=groups.size<2;summary.textContent=info.group;"),
+            ("let current=3,expanded;", "let current=0,expanded;"),
+            ("summary.textContent=active?'动作捕捉':'动作定格';", "summary.textContent=active?'动作捕捉':'手部与动作';"),
+        ):
+            if runtime.count(before) != 1:
+                raise ValueError(f"Unexpected player panel option: {before}")
+            runtime = runtime.replace(before, after)
+        page = page.replace("穿衣验收", "模型参数")
+        page = page.replace('<div id="cap-launch">', """<div id="cap-launch">
+      <div class="cap-help">
+        <strong>面部、肩臂与双手</strong>
+        <span>点开启摄像头，正对镜头，双肩自然放松。</span>
+        <small>仅显示骨架，视频只在本机处理。</small>
+      </div>""")
+    else:
+        runtime = runtime.replace("handGroup.querySelector('summary').textContent='手部跟随';",
+                                  "handGroup.querySelector('summary').textContent='手部与动作';")
+    page = page.replace("<summary>动作定格</summary>", "<summary>手部与动作</summary>")
+    page = page.replace('id="b-return">双手复位', 'id="b-return">姿态复位')
+    page = page.replace('id="b-pin" aria-pressed="false">松手定格', 'id="b-pin" aria-pressed="false">松手保留位置')
     boot = Path(__file__).with_name("capture_boot.js").read_text(encoding="utf-8")
     boot = boot.replace("__MANIFEST__", json.dumps(assets, separators=(",", ":")))
     boot = boot.replace("/*PLAYER*/", runtime)
     page = page.replace(
         "</body>", '<script type="module">\n' + boot + "\n</script>\n</body>"
     )
-    poster = b64encode(POSTER.read_bytes()).decode()
-    page = page.replace("<main>", "<main data-loading>", 1)
+    poster = b64encode(player.with_suffix(".webp").read_bytes()).decode()
+    page = page.replace("<main>", f'<main data-loading data-player="{player.stem.lower()}">', 1)
     page = page.replace(
-        "<canvas></canvas>",
-        f'<img id="live-poster" alt="" fetchpriority="high" src="data:image/webp;base64,{poster}"><canvas></canvas>',
+        '<div id="stage">',
+        f'<div id="stage"><img id="live-poster" alt="" fetchpriority="high" src="data:image/webp;base64,{poster}">',
         1,
     )
     page = page.replace('id="b-loading"', 'id="b-loading" hidden', 1)
-    page = homepage_top(page)
+    page = homepage_top(page, player, root)
     page = page.replace(
         '<div class="portrait">',
         """<div class="portrait">
@@ -304,15 +360,15 @@ def publish(dest):
     <progress value="0" max="100" aria-label="下载进度"></progress></div>""",
         1,
     )
-    links = """<nav class="live-links" aria-label="项目链接">
+    links = f"""<nav class="live-links" aria-label="项目链接">
       <a href="#workflow">制作流程 ↓</a>
       <a href="#vision">识别算法 ↓</a>
-      <a href="./layers/" target="_blank" rel="noopener">分层浏览 ↗</a>
+      <a href="#wf-hands">手与手臂 ↓</a>
+      <a href="{root}layers/{'Columbina.html' if player == COLUMBINA else ''}" target="_blank" rel="noopener">分层浏览 ↗</a>
       <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio" target="_blank" rel="noopener">GitHub ↗</a>
       <a href="https://github.com/Furinaaa-Cancan/remlab-live2d-studio/blob/main/LICENSE.md"
          target="_blank" rel="noopener">仅限非商用 ↗</a></nav>"""
-    # Start the portrait's download from <head>; the boot script, at the end
-    # of a 700 KB page, picks up the same response.
+    # Start the portrait download in <head> before reading the workflow poster.
     preload = (
         f'<link rel="preload" href="{assets["scene"][0]}" as="fetch" '
         'crossorigin fetchpriority="high">'
@@ -330,16 +386,37 @@ def publish(dest):
     )
     if page.count("</main>") != 1:
         raise ValueError("Missing player end")
-    page = page.replace("</main>", "</main>\n" + workflow_section(write), 1)
+    page = page.replace("</main>", "</main>\n" + workflow, 1)
     style = Path(__file__).with_name("capture_boot.css").read_text(encoding="utf-8")
     page = page.replace("</head>", "<style>" + style + "</style></head>", 1)
-    (dest / "index.html").write_text(page, encoding="utf-8", newline="\n")
-    layers = (ROOT / "05_Artwork/Layers.html").read_bytes()
-    if b"data:audio/" in layers or b"<audio" in layers:
-        raise ValueError("Unexpected audio in layer viewer")
+    print(player.stem, len(page.encode()), "scene", len(scene), "bytes")
+    return page
+
+
+def publish(dest):
+    """Keep the site separate from the local dance player and the media archive."""
+    if dest.exists() and any(dest.iterdir()):
+        raise ValueError("Use an empty destination")
+    dest.mkdir(parents=True, exist_ok=True)
+
+    def write(key, data, extension="bin"):
+        filename = f"{key}-{sha256(data).hexdigest()[:16]}.{extension}"
+        if not (dest / filename).exists():
+            (dest / filename).write_bytes(data)
+        return filename
+
+    workflow = workflow_section(lambda *args: "./" + write(*args))
+    for player, (_, _, path, _) in ROSTER.items():
+        target = dest / path
+        target.mkdir(exist_ok=True)
+        page = player_page(player, write, workflow)
+        (target / "index.html").write_text(page, encoding="utf-8", newline="\n")
     (dest / "layers").mkdir()
-    (dest / "layers/index.html").write_bytes(layers)
-    print("Homepage", len(page.encode()), "scene", len(scene), "bytes")
+    for file, page in (("Layers.html", "index.html"), ("Columbina.html", "Columbina.html")):
+        viewer = (ROOT / "05_Artwork" / file).read_bytes()
+        if b"data:audio/" in viewer or b"<audio" in viewer:
+            raise ValueError("Unexpected audio in layer viewer")
+        (dest / "layers" / page).write_bytes(viewer.replace(b'href="./Layers.html"', b'href="./"'))
 
 
 if __name__ == "__main__":

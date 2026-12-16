@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from live_capture import hand_layer
+
 HERE = Path(__file__).resolve().parent.parent / "01_Player"
 PLAYER = HERE / "Motion.html"
 
@@ -67,19 +69,6 @@ def inline_face(text):
         assert text.count(key) == 1, key
         text = text.replace(key, b64encode((VENDOR / file).read_bytes()).decode())
     return text
-
-
-def hand_layer():
-    part = (HERE / "templates" / "Handcap.part.html").read_text(encoding="utf-8")
-    for key, file in (
-        ("__HAND_ENGINE__", "hand_engine.js"),
-        ("__HAND_TRACKING__", "hand_tracking.js"),
-        ("__HAND_CAPTURE__", "hand_capture.js"),
-    ):
-        code = (HERE.parent / "02_Source" / file).read_text(encoding="utf-8")
-        assert part.count(key) == 1 and "</script" not in code
-        part = part.replace(key, code)
-    return part
 
 
 def facecap(studio, *, hands=False):

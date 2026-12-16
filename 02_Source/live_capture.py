@@ -1,0 +1,65 @@
+"""Assemble one hand pipeline for the two live players."""
+
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parent
+TEMPLATE = SOURCE.parent / "01_Player/templates/Handcap.part.html"
+
+
+def hand_modules():
+    files = ("hand_engine.js", "hand_tracking.js", "hand_capture.js", "hand_input.js")
+    code = "\n".join((SOURCE / file).read_text(encoding="utf-8") for file in files)
+    if "</script" in code:
+        raise ValueError("Unexpected script end in hand capture")
+    return code
+
+
+def hand_layer():
+    part = TEMPLATE.read_text(encoding="utf-8")
+    if part.count("__HAND_MODULES__") != 1:
+        raise ValueError("Missing hand controller entry")
+    return part.replace("__HAND_MODULES__", hand_modules())
+
+
+def wire_columbina(runtime):
+    """Replace the standalone camera loop, retaining the character's rig bindings."""
+    def replace(old, new):
+        nonlocal runtime
+        if runtime.count(old) != 1:
+            raise ValueError(f"Unexpected Columbina camera source: {old[:65]}")
+        runtime = runtime.replace(old, new)
+
+    def block(start, end, new):
+        i = runtime.index(start)
+        replace(runtime[i:runtime.index(end, i)], new)
+
+    # The two workers must report the same video frame identity for pairing.
+    start = runtime.index("// Camera runner for face and continuous body tracking.")
+    stop = runtime.index("\n})();", start) + len("\n})();")
+    replace(runtime[start:stop], (SOURCE / "face_engine.js").read_text(encoding="utf-8"))
+    end = "if(typeof module!=='undefined')module.exports=HandMapping;"
+    start = runtime.index("// The worker owns the video trackers")
+    replace(runtime[start:runtime.index(end, start) + len(end)], hand_modules())
+
+    block(" function observe(hands,now,aspect,body,stamp,r){", " // 手动试姿势",
+          """ function observe(hands,now,aspect,r){
+  drag.track(mapping.update(hands,now,aspect,1,null,r),now)
+ }
+""")
+    block("  if(s.frame!=null){", "  engines?.face.stop();", "  s.stopHands?.();\n")
+    replace("s.handsTrack=HandTracking.create();", "if(s.input)s.input.reset();else s.input=HandInput.create();")
+    replace("s.valid=new Set();", "s.feed=null;s.handAt=-Infinity;")
+    block(" // 近景中麦克风", " async function startCamera()", """ function handsLoop(s,engine){
+  s.stopHands=s.input.run(video,engine,(hands,now,aspect,r)=>{
+   if(current!==s||now<s.began)return;
+   s.hands=hands;s.handAt=now;s.times.h=performance.now();
+   palms.observe(hands,now,aspect,r)
+  },()=>{if(current===s){s.handError=true;engine.close()}})
+ }
+""")
+    replace("s.times.f=performance.now();", "s.times.f=performance.now();s.input.observeFace(s.face,t);")
+    replace("tasks.body.start(video,(result,t)=>{", "tasks.body.start(video,(result,t,cost,frame)=>{")
+    replace("s.body=p;s.times.p=performance.now();",
+            """s.body=p;s.times.p=performance.now();
+     s.feed=s.input.observeBody(p,t,world,frame,video.videoWidth/video.videoHeight);""")
+    return runtime

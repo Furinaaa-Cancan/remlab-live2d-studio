@@ -4,7 +4,10 @@ const files=__MANIFEST__;
 const meter=document.getElementById('live-meter');
 const text=meter.querySelector('span'),bar=meter.querySelector('progress');
 const loading=new Map(),received=new Map(),done=new Set(),errors=new Set();
-const selected=['scene','face','body'];
+const main=document.querySelector('main[data-player]');
+const columbina=main.dataset.player==='columbina';
+// Columbina loads recognition models on the first explicit camera request.
+const selected=columbina?['scene']:['scene','face','body'];
 const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别'};
 const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand']};
 let ticker,hide,retrying=0,startTime=0;
@@ -122,6 +125,7 @@ function restore(layer,key,binary){
 }
 async function decode(buffer){
   const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
+  if(columbina)return new Response(stream).json();
   const raw=await new Response(stream).arrayBuffer();
   const length=new DataView(raw).getUint32(0,true),binary=new Uint8Array(raw,4,length);
   const scene=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4+length)));
@@ -132,26 +136,48 @@ async function decode(buffer){
   return scene;
 }
 
+// Keep shared controls in the same positions. The five compact tabs already
+// own references to their groups. Moving the nodes keeps their bindings intact.
+function arrangePanel(){
+  const pose=main.querySelector('#b-pose-group');
+  pose.before(main.querySelector('#b-faces').closest('details'));
+  pose.querySelector('.inside').prepend(pose.querySelector('.hand-opt'));
+  if(columbina){
+    const wing=pose.querySelector('#wing-demo');
+    wing.after(...['flap','charms'].map(key=>main.querySelector('.line[data-parameter="'+key+'"]')));
+  }
+}
+
 async function mount(scene){
   /*PLAYER*/
 }
-document.querySelector('.preview').append(document.getElementById('hand-bar'));
+// In-page links do not emit pagehide. Release the active capture before
+// navigating away from either player's controls, including the workflow.
+for(const link of document.querySelectorAll('#roster a, .live-links a, [data-player-link], .wf-authors a[href="#wf-hands"]')){
+  link.addEventListener('click',()=>{
+    const camera=document.getElementById(columbina?'cap-start':'cam-toggle');
+    if(camera.getAttribute('aria-pressed')==='true')camera.click();
+  });
+}
+if(!columbina)document.querySelector('.preview').append(document.getElementById('hand-bar'));
 show();
 // Keep large downloads off the critical path of the interactive portrait.
 // Begin the small loader scripts immediately and overlap face downloads
 // with decoding. The arm and torso workers share a single pose download.
 const portrait=shared('scene');
-for(const id of ['mp-bundle','mp-loader'])shared(id).catch(()=>{});
-const faceFiles=portrait.then(()=>Promise.all(groups.face.map(shared))).catch(()=>{});
+if(!columbina)for(const id of ['mp-bundle','mp-loader'])shared(id).catch(()=>{});
+const faceFiles=columbina?null:portrait.then(()=>Promise.all(groups.face.map(shared))).catch(()=>{});
 portrait.then(decode).then(scene=>{
   const mounted=mount(scene);
-  window.Sand.ready.then(()=>{
+  const player=columbina?window.Columbina:window.Sand;
+  const ready=player.ready.then(()=>{
+    arrangePanel();
     document.getElementById('live-poster').remove();
-    document.querySelector('main').removeAttribute('data-loading');
+    main.removeAttribute('data-loading');
     loading.delete('scene');
     LiveAssets.ready('scene');
-  }).catch(()=>{});
-  return mounted;
+  });
+  return Promise.all([mounted,ready]);
 }).catch(e=>{
   console.error(e);selected.splice(1);LiveAssets.failed('scene');
 });

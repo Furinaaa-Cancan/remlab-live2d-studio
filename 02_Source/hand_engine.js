@@ -108,6 +108,9 @@ const HandEngine=(()=>{
       // Leave room for acceleration. Tight crops repeatedly cut off the
       // fingertips and each retry would shrink the next search window.
       const k=a.k*.76,angle=a.angle,x=a.x+a.vx*dt,y=a.y+a.vy*dt;
+      return fitWrist(bitmap,x,y,k,angle);
+    }
+    function fitWrist(bitmap,x,y,k,angle){
       const d=inspect(bitmap,{x,y,k,angle});
       if(!d||Math.hypot(d.points[0].x-.5,d.points[0].y-280/384)>.22)return;
       const c=Math.cos(angle),s=Math.sin(angle);
@@ -118,6 +121,20 @@ const HandEngine=(()=>{
       }
       for(const p of d.world)[p.x,p.y]=[c*p.x-s*p.y,s*p.x+c*p.y];
       return d;
+    }
+    // A short loss of just one hand has a better search region than the
+    // whole frame. Only use a previously verified, well-separated pair.
+    function recoverOther(bitmap,t,pair,first){
+      if(!pair||t-pair.t>120||t<=pair.t)return;
+      const {width:w,height:h}=bitmap;
+      const distance=(a,b)=>Math.hypot((a.x-b.x)*w,(a.y-b.y)*h);
+      const missing=pair.palms.filter(p=>first.every(d=>distance(p,d.points[0])>1.55*p.size));
+      if(missing.length!==1||!fits('verify'))return;
+      const p=missing[0];
+      // Five palm lengths leave space for a spread hand and inter-frame motion.
+      const found=fitWrist(bitmap,p.x*w,p.y*h,384/(5*p.size),p.angle);
+      if(found&&distance(p,found.points[0])<p.size&&
+         first.every(d=>distance(d.points[0],found.points[0])>p.size))first.push(found);
     }
     // This only extends sampling. A pose wrist near the head is neither
     // a detected hand nor proof that the wrist is behind the head.
@@ -148,7 +165,7 @@ const HandEngine=(()=>{
       head=pts&&{nose:point(0),leftEar:point(1),rightEar:point(2)};
       lastBody=ext.t;
     }
-    function detect(bitmap,t,image,assist,ext){
+    function detect(bitmap,t,image,assist,ext,pair){
       const run=(task,input)=>image?task.detect(input):task.detectForVideo(input,t);
       const first=hands(run(live,bitmap));
       const base=first.length;
@@ -171,6 +188,7 @@ const HandEngine=(()=>{
         if(more.some(e=>first.every(d=>Math.hypot(d.points[0].x-e.points[0].x,d.points[0].y-e.points[0].y)>.06)))novelAt=t;
         first.push(...more);
       }
+      if(assist&&!image&&first.length&&base<2)recoverOther(bitmap,t,pair,first);
       if(assist&&!image&&!first.length&&previousPalm&&fits('verify')){
         const found=recover(bitmap,t);
         if(found)first.push(found);
@@ -240,7 +258,7 @@ const HandEngine=(()=>{
         if(data.type==='init'){const delegate=await init(data);self.postMessage({ready:true,delegate});return}
         const t0=performance.now();
         end=t0+(data.budget??Infinity);period=data.period||period;
-        const result=detect(data.bitmap,data.t,data.image,data.assist,data.body);
+        const result=detect(data.bitmap,data.t,data.image,data.assist,data.body,data.pair);
         self.postMessage({...result,ms:performance.now()-t0});
       }catch(err){self.postMessage({error:String(err.message||err)})}
       finally{data.bitmap?.close()}
@@ -283,10 +301,11 @@ const HandEngine=(()=>{
     // budget: ms from now until the frame should be done; period: the camera
     // frame interval, at least 1/30 s. body: the latest
     // body-worker pose {t,pts} with landmarks 0,7,8,11-16, or pts null.
-    async function detect(source,t,{assist=true,budget,period,body}={}){
+    // pair: last verified two-hand search regions, never synthetic landmarks.
+    async function detect(source,t,{assist=true,budget,period,body,pair}={}){
       const bitmap=await createImageBitmap(source);
       if(!worker||waiting){bitmap.close();throw Error('识别线程未就绪')}
-      return request({bitmap,t,image:mode==='IMAGE',assist,budget,period,body},[bitmap]);
+      return request({bitmap,t,image:mode==='IMAGE',assist,budget,period,body,pair},[bitmap]);
     }
     return {load,detect,close};
   }
