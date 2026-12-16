@@ -38,3 +38,13 @@ main[data-player="columbina"]~#cam #mic{display:none}
 #finger-rows input[type=range]{min-width:0}
 #finger-rows input{--default:0%}
 #finger-rows #finger-5{--default:50%}
+/* Live readouts while the camera runs: Columbina's grids, now on Sandrone's
+   page too. The presets and expression buttons step aside on both. */
+.cap-grid{display:none}
+main:is(.tracking,.capturing) .cap-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.cap-grid>div{display:flex;justify-content:space-between;align-items:center;color:#506172;background:#f1f4f6;border-radius:7px;padding:7px 9px;position:relative;overflow:hidden;font-size:12px}
+.cap-grid>div:after{content:'';position:absolute;bottom:0;left:0;height:2px;width:var(--v,0%);background:#be4050;transition:width .11s linear}
+.cap-grid output{color:var(--ink);font-weight:560;font-variant-numeric:tabular-nums}
+.cap-grid .present{color:#13755e}
+.cap-grid p{grid-column:1/-1;color:var(--muted);font-size:11.5px;margin:3px 0 1px;line-height:1.5}
+main.tracking :is(#b-faces,.hand-opt,#b-pose-group .inside>p.hint){display:none}

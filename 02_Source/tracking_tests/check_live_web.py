@@ -61,8 +61,10 @@ PANEL = """()=>{
     bar:ids('.preview #hand-bar > *'),
     utility:text('.utility #fit-open, .utility #b-zoom b'),
     rows:ids('#b-pose-group .inside > *').filter(id=>id!=='own-block'),
-    head:text('#b-poses button'),arms:text('#arm-select button'),
+    head:text('#b-poses button'),presets:text('#arm-select button'),
     gestures:text('#hand-options button'),fingers:text('#finger-side button, #finger-rows label'),
+    readouts:[...document.querySelectorAll('.cap-grid > div')].map(e=>e.firstChild.textContent.trim()),
+    arms:text('#arm-select [aria-pressed=true]'),
     faces:text('#b-faces button').filter(f=>!['嘟嘴','果冻眼','闭眼','说话'].includes(f)),
     defaultFace:text('#b-faces [aria-pressed=true]'),
     hidden:[...document.querySelectorAll('#cap-launch, .preview .player')].every(e=>!e.getClientRects().length)};
@@ -72,9 +74,9 @@ PANEL = """()=>{
 def check_panel(page, seen):
     panel = page.evaluate(PANEL)
     assert panel["hidden"], "Columbina's own launcher or demo bar is visible"
-    assert panel["rows"] == ["hand-opt", "head-block", "arm-demo", "cap-motion", "gesture-block", "hint"] or \
-        panel["rows"] == ["hand-opt", "head-block", "arm-demo", "gesture-block", "hint"], panel["rows"]
-    panel["rows"] = [r for r in panel["rows"] if r != "cap-motion"]
+    assert panel["rows"] == ["hand-opt", "head-block", "arm-demo", "cap-motion", "gesture-block", "hint"], panel["rows"]
+    assert len(panel["readouts"]) == 10, panel["readouts"]
+    assert panel["arms"] == ["垂手"], panel["arms"]
     assert panel["defaultFace"] == ["自动"], panel["defaultFace"]
     if seen:
         assert panel == seen[0], (panel, seen[0])

@@ -95,6 +95,21 @@ def wire_columbina_panel(runtime):
     # 双臂全景: the same canvas ratio, 1.3 times wider, hem kept in place.
     swap("function crop(){return state.close?[174,79,612,807.32]:[10,-45,940,1240]}",
          "function crop(){return state.close?[174,79,612,807.32]:CAM?.wide?[-131,-417,1222,1612]:[10,-45,940,1240]}")
+    # Arms start and reset to 垂手, as on Sandrone's page.
+    swap(" let mapping,drag,live,shot=496,mode='palm',showBones=false,playingFrame=496,recorded=true;",
+         " let mapping,drag,live,shot=635,mode='down',showBones=false,playingFrame=635,recorded=true;")
+    swap("  if(reset){for(const a of arms)a.flow=null;shot=496;drag?.reset();mode='palm'}",
+         "  if(reset){for(const a of arms)a.flow=null;shot=635;drag?.reset();mode='down'}")
+    # The head turns while the face is pressed and dragged, then springs
+    # back, as on Sandrone's page. Hovering only moves the eyes.
+    swap("let ptr=null, px=0,py=0, tx=0,ty=0, gazeX=0,gazeY=0,",
+         "let ptr=null, px=0,py=0, tx=0,ty=0, lookX=0,lookY=0,lookUntil=-9, gazeX=0,gazeY=0,")
+    swap(" tx=mix(tx,x,ease(10));ty=mix(ty,y,ease(10));gazeX=mix(gazeX,clamp(x+p.gazeX/100,-1,1),ease(19));gazeY=mix(gazeY,clamp(y+p.gazeY/100,-1,1),ease(19));",
+         " const lw=ptr?0:smooth((lookUntil-t)/.35);"
+         "tx=mix(tx,x,ease(10));ty=mix(ty,y,ease(10));gazeX=mix(gazeX,clamp(mix(x,lookX,lw)+p.gazeX/100,-1,1),ease(19));gazeY=mix(gazeY,clamp(mix(y,lookY,lw)+p.gazeY/100,-1,1),ease(19));")
+    swap("\nfunction aim(e){", "\nfunction look(e){\n const [x,y]=point(e);\n lookX=clamp((x-480)/315,-1,1);lookY=clamp((405-y)/370,-1,1);\n lookUntil=t+1.25;lastControl=t\n}\nfunction aim(e){")
+    swap("\n if(!manual)aim(e)\n});", "\n if(ptr&&!manual)aim(e);else if(!ptr)look(e)\n});")
+    swap(" if(e.pointerType!=='mouse')px=py=0\n}", " px=py=0\n}")
     return runtime
 
 

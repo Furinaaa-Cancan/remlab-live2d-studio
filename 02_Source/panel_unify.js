@@ -11,7 +11,7 @@ function unifyPanel(player){
     title.className='unify-title';title.textContent=label;
     el.append(title,...rows.filter(Boolean));return el;
   };
-  if(!columbina){headGrid(player,q('#b-poses'));sandronePoses(player)}
+  if(!columbina){headGrid(player,q('#b-poses'));sandronePoses(player);sandroneReadouts(player)}
   const hint=[...inside.querySelectorAll(':scope > p.hint')].pop();
   if(hint)hint.textContent=(columbina?'拖动手掌摆姿势，拖动脸部转头，轻拨发梢。':'拖动手套摆姿势，拖动脸部转头。')+
     '开摄像头后，横伸或高举双臂可开「双臂全景」；起手判反时单独举手，点「校正左右」。';
@@ -223,4 +223,84 @@ function sandronePoses(s){
   let tracking=false;
   s.onchange(v=>{if(v.tracking&&!tracking)toRest();tracking=!!v.tracking});
   style('down');
+}
+
+// Live readouts while the camera runs, as on Columbina's page: the same
+// grids, labels and arm-lift formula, read from Sandrone's own trackers.
+function sandroneReadouts(s){
+  const q=sel=>main.querySelector(sel),$=id=>document.getElementById(id);
+  const motion=document.createElement('div');
+  motion.className='cap-grid';motion.id='cap-motion';motion.setAttribute('aria-label','实时动作');
+  motion.innerHTML='<div>肩部倾斜<output id="live-roll">0°</output></div><div>身体转向<output id="live-turn">0°</output></div>'+
+    '<div>左臂抬起<output id="live-liftL">0%</output></div><div>右臂抬起<output id="live-liftR">0%</output></div>'+
+    '<div>左手<output id="live-left">—</output></div><div>右手<output id="live-right">—</output></div>'+
+    '<p>手腕与五指实时跟随，手掌出框后自动放下。画面仅在本机处理。</p>';
+  q('#b-poses').after(motion);
+  const features=document.createElement('div');
+  features.className='inside cap-grid';features.id='cap-features';features.setAttribute('aria-label','实时表情');
+  features.innerHTML='<div>左眼闭合<output id="live-blinkL">0%</output></div><div>右眼闭合<output id="live-blinkR">0%</output></div>'+
+    '<div>微笑<output id="live-joy">0%</output></div><div>张口<output id="live-mouth">0%</output></div>';
+  q('#b-faces').after(features);
+  const summary=q('#b-pose-group summary');
+  const label={palm:'张开',pinch:'捏合',victory:'比 V',two:'两指',point:'指向',thumb:'点赞',fist:'握拳'};
+  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),mix=(a,b,k)=>a+(b-a)*k;
+  // The face sample Facecap hands the player, and the body points it
+  // passes to the hand tracker. Both are looked up on every call.
+  let face=null,body=null,bodyAt=-Infinity,timer=0,last=0;
+  const track=s.track;
+  s.track=sample=>{face=sample;return track.call(s,sample)};
+  const hook=()=>{
+    const hand=window.Handcap;
+    if(!hand||hand.observeBody.wrapped)return;
+    const observe=hand.observeBody;
+    hand.observeBody=(pts,...rest)=>{body=pts||null;bodyAt=performance.now();return observe(pts,...rest)};
+    hand.observeBody.wrapped=true;
+  };
+  const arms=[{lift:0},{lift:0}];
+  function update(){
+    const now=performance.now(),dt=Math.min(.25,(now-(last||now))/1000);last=now;
+    const video=$('cam-video'),aspect=(video?.videoWidth||16)/(video?.videoHeight||9);
+    const pts=now-bodyAt<420?body:null;
+    const hands=(window.Handcap?.last()?.hands||[]).filter(h=>!h.held);
+    const visible=p=>p&&p.visibility>=.48&&Number.isFinite(p.x+p.y);
+    const inside=p=>visible(p)&&p.x>0&&p.x<1&&p.y>0&&p.y<1;
+    const shoulders=!!(visible(pts?.[11])&&visible(pts?.[12]));
+    const span=shoulders?Math.max(.2,Math.abs(pts[11].x-pts[12].x)*aspect):.5;
+    for(const [i,a] of arms.entries()){
+      const dir=i?-1:1,hand=hands.find(h=>h.side===(i?'Right':'Left'));
+      const el=pts?.[13+i],wrist=pts?.[15+i];
+      const arm=shoulders&&inside(el)&&el.visibility>.64;
+      const wr=hand?.points[0]||(arm&&inside(wrist)&&wrist.visibility>.70?wrist:null);
+      const shoulder=shoulders?pts[11+i]:{x:.5+dir*.18,y:.72};
+      const elbow=arm&&(wr||el.visibility>.82)?el:null;
+      const liftW=wr?clamp((shoulder.y-wr.y)/span+.42):0,liftE=elbow?clamp((shoulder.y-elbow.y)/span+.65):0;
+      const lift=elbow&&wr?.69*liftW+.31*liftE:Math.max(liftW,.48*liftE);
+      a.lift=mix(a.lift,lift,1-Math.exp(-dt*(elbow||wr?13:6)));
+    }
+    const f=face?.face||{},value=k=>f[k]||0;
+    const val={liftL:arms[0].lift,liftR:arms[1].lift,blinkL:value('blinkLeft'),blinkR:value('blinkRight'),
+      mouth:value('mouth'),joy:Math.max(value('smile'),value('laugh'))};
+    for(const k of ['liftL','liftR','blinkL','blinkR','mouth','joy']){
+      const el=$('live-'+k);
+      el.value=Math.round(val[k]*100)+'%';el.parentNode.style.setProperty('--v',el.value);
+    }
+    const torso=s.bodyPose();
+    for(const k of ['turn','roll'])$('live-'+k).value=Math.round((torso?.[k]||0)*180/Math.PI)+'°';
+    for(const k of ['Left','Right']){
+      const hand=hands.find(h=>h.side===k),el=$('live-'+k.toLowerCase());
+      el.value=hand?(label[hand.gesture]||'跟随'):'—';
+      el.classList.toggle('present',!!hand);
+    }
+  }
+  function clear(){
+    for(const el of main.querySelectorAll('.cap-grid output')){el.value='—';el.parentNode.style.setProperty('--v','0%')}
+    for(const a of arms)a.lift=0;
+    face=body=null;last=0;
+  }
+  s.onchange(v=>{
+    const on=!!v.tracking;
+    summary.textContent=on?'动作捕捉':'手部与动作';
+    if(on&&!timer){hook();timer=setInterval(update,92)}
+    else if(!on&&timer){clearInterval(timer);timer=0;clear()}
+  });
 }
