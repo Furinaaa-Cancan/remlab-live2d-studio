@@ -1,0 +1,168 @@
+// node --test 02_Source/tracking_tests/test_capture_lifecycle.cjs
+// Synthetic cameras and model outputs. No device or network access.
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const read=name=>fs.readFileSync(require.resolve('../'+name+'.js'),'utf8');
+const flush=()=>new Promise(setImmediate);
+
+test('a callback dequeued before stop cannot duplicate the next camera loop',async()=>{
+  let worker,n=0;
+  const callbacks=new Map(),frames=[],seen=[],LiveAssets={stageVisible:true};
+  const video={readyState:3,videoWidth:1280,videoHeight:720,currentTime:1,
+    requestVideoFrameCallback(cb){callbacks.set(++n,cb);return n},
+    cancelVideoFrameCallback(id){callbacks.delete(id)}};
+  function tick(t){
+    video.currentTime=t;
+    const [id,cb]=callbacks.entries().next().value;
+    callbacks.delete(id);cb();
+  }
+  class Worker{
+    constructor(){worker=this}
+    terminate(){}
+    postMessage(data){
+      if(data.type==='init')queueMicrotask(()=>this.onmessage({data:{type:'ready',delegate:'GPU'}}));
+      else frames.push(data);
+    }
+  }
+  const engine=vm.runInNewContext(read('face_engine')+';FaceEngine.create({bytes:async()=>new ArrayBuffer(1)})',{
+    Worker,URL,Blob,performance,LiveAssets,AbortController,setTimeout,clearTimeout,createImageBitmap:async()=>({close(){}})
+  });
+  await engine.load();
+  const start=()=>engine.start(video,(r,t,ms,frame)=>seen.push([frame,r.faceBlendshapes[0].categories[0].categoryName]));
+  const reply=(id,names)=>worker.onmessage({data:{type:'result',id,face:true,pts:[],scores:[1],names,ms:5}});
+  start();tick(1);await flush();
+  const old=callbacks.get(n);
+  engine.stop();start();old();
+  assert.equal(callbacks.size,1);
+  // The worker transmits its category names only on its first detection.
+  reply(frames[0].id,['jawOpen']);
+  assert.deepEqual(seen,[]);
+  tick(2);await flush();
+  for(let i=3;i<=1000;i++)tick(i);
+  assert.equal(frames.length,2);
+  reply(frames[1].id);await flush();
+  assert.equal(frames.length,3);
+  reply(frames[2].id);await flush();
+  assert.deepEqual(seen,[[2,'jawOpen'],[1000,'jawOpen']]);
+  tick(1001);await flush();tick(1002);
+  LiveAssets.stageVisible=false;
+  reply(frames[3].id);tick(1003);await flush();
+  assert.equal(frames.length,4);
+  LiveAssets.stageVisible=true;
+  tick(1004);await flush();
+  assert.equal(frames.length,5);
+  for(let i=0;i<100;i++){
+    const old=callbacks.get(n);
+    engine.stop();start();old();
+    assert.equal(callbacks.size,1);
+  }
+  engine.close();assert.equal(callbacks.size,0);
+});
+
+test('close aborts pending loads and releases a warm model before restoring the page',async()=>{
+  let release,stopped=0,fail=false;
+  const workers=[],pending=new Promise(resolve=>{release=resolve});
+  const bytes=async()=>{await pending;if(fail)throw Error('offline');return new ArrayBuffer(1)};
+  class Worker{
+    constructor(){workers.push(this)}
+    postMessage(){}
+    terminate(){stopped++}
+    ready(){this.onmessage({data:{type:'ready',delegate:'GPU'}})}
+  }
+  const engine=vm.runInNewContext(read('face_engine')+';FaceEngine.create({bytes})',{
+    bytes,Worker,URL,Blob,AbortController,setTimeout,clearTimeout
+  });
+  const stats=engine.stats;
+  const waiting=engine.load();
+  assert.equal(engine.load(),waiting);
+  engine.close();
+  await assert.rejects(waiting,{name:'AbortError'});
+  release();await flush();
+  assert.equal(workers.length,0);
+  fail=true;await assert.rejects(engine.load(),/offline/);fail=false;
+  const init=engine.load();await flush();
+  engine.close();await assert.rejects(init,{name:'AbortError'});
+  assert.equal(stopped,1);
+  for(let i=1;i<=3;i++){
+    const ready=engine.load();await flush();
+    workers[i].ready();await ready;await engine.load();
+    assert.equal(workers.length,i+1);
+    assert.equal(engine.stats.mode,'worker');
+    engine.close();engine.close();
+    assert.equal(stopped,i+1);
+    assert.equal(engine.stats,stats);
+    assert.equal(stats.mode,'');
+  }
+});
+
+test('a slow main-thread fallback closes its old model even if the page has already resumed',async()=>{
+  const bundle='data:text/javascript,'+encodeURIComponent(`
+    export const pending=[];
+    export let closed=0;
+    export const FaceLandmarker={createFromOptions:()=>new Promise(resolve=>{
+      pending.push(()=>resolve({close(){closed++}}));
+    })};
+  `);
+  const model=await import(bundle);
+  class Blob{constructor([src]){this.src=src}}
+  const URL={createObjectURL:blob=>blob.src,revokeObjectURL(){}};
+  const bytes=async id=>id==='mp-bundle'?bundle:new ArrayBuffer(1);
+  const engine=new Function('URL','Blob','bytes',read('face_engine')+
+    ';return FaceEngine.create({bytes,force:"main"})')(URL,Blob,bytes);
+  const first=engine.load();await flush();
+  engine.close();await assert.rejects(first,{name:'AbortError'});
+  const second=engine.load();await flush();
+  assert.equal(model.pending.length,2);
+  model.pending[1]();await second;
+  model.pending[0]();await flush();
+  assert.equal(engine.mode,'main');assert.equal(model.closed,1);
+  engine.close();assert.equal(model.closed,2);
+});
+
+test('snapshot and transport latency spend the hand budget before optional inferences',async()=>{
+  // Execute the real worker against empty detections on two monotonic clocks.
+  const bundle='data:text/javascript,'+encodeURIComponent(`
+    export const HandLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:[]})})};
+    export const PoseLandmarker={createFromOptions:async()=>({})};
+  `);
+  let now=2000,capture=0,transfer=0,closed=0;
+  const clock=timeOrigin=>({timeOrigin,now:()=>now-timeOrigin});
+  class Blob{constructor([src]){this.src=src}}
+  const URL={createObjectURL:blob=>blob.src,revokeObjectURL(){}};
+  class OffscreenCanvas{getContext(){return {drawImage(){}}}}
+  class Worker{
+    constructor(src){
+      const self=this.scope={postMessage:data=>queueMicrotask(()=>this.onmessage({data}))};
+      new Function('self','URL','Blob','performance','OffscreenCanvas','importScripts',src)(
+        self,URL,Blob,clock(1500),OffscreenCanvas,()=>{});
+    }
+    postMessage(data){
+      if(data.bitmap)now+=transfer;
+      this.scope.onmessage({data});
+    }
+    terminate(){}
+  }
+  const engine=vm.runInNewContext(read('hand_engine')+';HandEngine.create()',{
+    Worker,URL,Blob,performance:clock(1000),
+    document:{getElementById:()=>({dataset:{src:true}})},
+    window:{LiveAssets:{read:id=>id==='mp-bundle'?bundle:new ArrayBuffer(1)}},
+    createImageBitmap:async()=>{
+      now+=capture;
+      return {width:640,height:480,close(){closed++}};
+    }
+  });
+  await engine.load();
+  async function run(snap,delivery,budget){
+    now+=150;capture=snap;transfer=delivery;
+    const result=await engine.detect({},now-1000,{budget});
+    assert.equal(result.base,0);
+    return result.retry;
+  }
+  assert.equal(await run(2,2,40),true);
+  assert.equal(await run(45,1,40),false);
+  assert.equal(await run(1,45,40),false);
+  assert.equal(await run(2,2,40),true);
+  assert.equal(await run(45,45,undefined),true);
+  assert.equal(closed,5);
+  engine.close();
+});

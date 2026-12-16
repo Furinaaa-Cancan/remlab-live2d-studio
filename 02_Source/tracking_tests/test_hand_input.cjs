@@ -44,10 +44,10 @@ test('only nearby fresh observations confirm a weak hit, held frames expire',()=
 });
 // Feed already-associated observations to isolate the worker scheduler and
 // frame pairing. The landmark solver has its own tests in test_hands.cjs.
-function create(){
+function create(context={}){
   const HandTracking={create:()=>({update:hands=>({hands})})};
   const code=fs.readFileSync(require.resolve('../hand_input.js'),'utf8');
-  return vm.runInNewContext(code+';HandInput.create()',{HandTracking,performance});
+  return vm.runInNewContext(code+';HandInput.create()',{HandTracking,performance,...context});
 }
 test('an exact frame wins over a later pose, without replacing a dedicated pose',()=>{
   const input=create();
@@ -100,4 +100,22 @@ test('camera backpressure, recalibration and stop cannot publish stale results',
   assert.ok(stopped);
   assert.equal(received.length,1);
   assert.deepEqual(errors,[]);
+});
+test('offscreen stages keep only a wake-up callback, including after a busy frame',async()=>{
+  const LiveAssets={stageVisible:true},input=create({LiveAssets});
+  let tick,finish;
+  const calls=[],video={videoWidth:1000,videoHeight:500,readyState:3,currentTime:1,
+    requestVideoFrameCallback(cb){tick=cb;return 9},
+    cancelVideoFrameCallback(){tick=null}};
+  const engine={detect:v=>new Promise(resolve=>{calls.push(v.currentTime);finish=resolve})};
+  const stop=input.run(video,engine,()=>{},assert.fail);
+  video.currentTime=2;tick();
+  LiveAssets.stageVisible=false;
+  finish({candidates:[]});await new Promise(setImmediate);
+  for(let i=3;i<=1000;i++){video.currentTime=i;tick()}
+  assert.deepEqual(calls,[1]);
+  LiveAssets.stageVisible=true;video.currentTime=1001;tick();
+  assert.deepEqual(calls,[1,1001]);
+  stop();finish({candidates:[]});
+  assert.equal(tick,null);
 });

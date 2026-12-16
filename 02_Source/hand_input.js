@@ -155,12 +155,13 @@ const HandInput=(()=>{
         }catch(e){if(live){stop();fail(e)}}
         finally{
           busy=false;
-          if(pending){pending=false;detect()}
+          if(pending){pending=false;if(globalThis.LiveAssets?.stageVisible!==false)detect()}
         }
       }
       function tick(now,md){
         if(!live)return;
         callback=video.requestVideoFrameCallback?video.requestVideoFrameCallback(tick):requestAnimationFrame(tick);
+        if(globalThis.LiveAssets?.stageVisible===false)return;
         if(video.currentTime!==seen){
           seen=video.currentTime;
           const at=performance.now(),n=md?.presentedFrames??presented+1;

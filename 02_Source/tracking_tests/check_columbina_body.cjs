@@ -25,6 +25,28 @@ test('the two pages ship one copy of each shared camera module',()=>{
   }
 });
 const {Tracking,TorsoTracking}=new Function(shared+';return {Tracking,TorsoTracking}')();
+test('retrying a failed face load retains the already running pose worker',async()=>{
+  let faceLoads=0,bodyEngines=0,closed=0,hide;
+  const FaceEngine={create:({pose})=>{
+    if(pose)bodyEngines++;
+    return {close(){closed++},async load(){if(!pose&&++faceLoads===1)throw Error('offline')}};
+  }};
+  const load=new Function('FaceEngine','window','let engines;function stop(){}'+
+    section('function loadContinuous(){','function handsLoop(s,engine){')+
+    section("window.addEventListener('pagehide',()=>{\n  stop();engines","document.addEventListener('visibilitychange'")+
+    ';return loadContinuous')(FaceEngine,{addEventListener:(_,cb)=>{hide=cb}});
+  await assert.rejects(load(),/offline/);
+  const [a,b]=await Promise.all([load(),load()]);
+  assert.ok(await a.bodyInit);
+  assert.equal(a.face,b.face);
+  assert.equal(a.body,b.body);
+  assert.equal(bodyEngines,1);
+  hide();assert.equal(closed,2);
+  const restored=await load();
+  assert.notEqual(restored.face,a.face);
+  assert.notEqual(restored.body,a.body);
+  assert.equal(bodyEngines,2);
+});
 const video={videoWidth:1280,videoHeight:720},aspect=16/9;
 const pose=new Function('s','p','world','t','video',section('if(!p){s.shown=null;return}','\n    })'));
 const face=new Function('s','result','t',section('s.face=result.faceLandmarks?.[0];','s.times.f='));

@@ -6,8 +6,44 @@ const text=meter.querySelector('span'),bar=meter.querySelector('progress');
 const loading=new Map(),received=new Map(),done=new Set(),errors=new Set();
 const main=document.querySelector('main[data-player]');
 const columbina=main.dataset.player==='columbina';
-// Columbina loads recognition models on the first explicit camera request.
-const selected=columbina?['scene']:['scene','face','body'];
+// A navigation or a poster visit can leave the canvas alive but invisible.
+// Keep exactly one pending callback and resume the existing pose.
+const selected=['scene'];
+let inView=true,away=false,drawStage=null,stageFrame=null;
+function stageVisible(){return inView&&!away&&!document.hidden}
+function syncStage(){
+  if(!stageVisible()){
+    if(stageFrame!==null)cancelAnimationFrame(stageFrame);
+    stageFrame=null;
+  }else if(drawStage&&stageFrame===null){
+    stageFrame=requestAnimationFrame(now=>{
+      stageFrame=null;
+      const draw=drawStage;
+      drawStage=null;
+      draw(now);
+    });
+  }
+}
+function requestStage(draw){drawStage=draw;syncStage()}
+function cancelStage(){
+  drawStage=null;
+  if(stageFrame!==null)cancelAnimationFrame(stageFrame);
+  stageFrame=null;
+}
+new IntersectionObserver(entries=>{
+  inView=entries.at(-1).intersectionRatio>0;
+  syncStage();
+}, {threshold:[0,.001]}).observe(main.querySelector('.portrait'));
+document.addEventListener('visibilitychange',syncStage);
+window.addEventListener('pagehide',()=>{
+  away=true;syncStage();
+  // Discard the page's in-memory model copies. The browser HTTP cache
+  // retains the hashed resources across the two player URLs.
+  loading.clear();
+  for(const key of ['face','body','hand'])done.delete(key);
+  received.clear();
+});
+window.addEventListener('pageshow',()=>{away=false;syncStage()});
 const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别'};
 const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand']};
 let ticker,hide,retrying=0,startTime=0;
@@ -95,13 +131,18 @@ async function assemble(id){
   return data.buffer;
 }
 function shared(id){
-  if(!loading.has(id))loading.set(id,assemble(id).catch(e=>{loading.delete(id);throw e}));
+  if(!loading.has(id)){
+    const job=assemble(id);
+    loading.set(id,job);
+    job.catch(()=>{if(loading.get(id)===job)loading.delete(id)});
+  }
   return loading.get(id);
 }
 function faceFiles(){
   return Promise.all(groups.face.map(shared));
 }
 window.LiveAssets={
+  get stageVisible(){return stageVisible()},
   async read(id){
     // Reserve the first transfers for face tracking. Body and hands can
     // still work if the face model failed to load.
@@ -109,10 +150,11 @@ window.LiveAssets={
     return (await shared(id)).slice(0);
   },
   beginCapture(){
-    selected.splice(1,selected.length,'face','body','hand');
+    selected.splice(1,selected.length,'face','body');
+    if(columbina)selected.push('hand');
     errors.clear();meter.querySelector('button')?.remove();
     startTime=performance.now();show();
-    faceFiles().catch(()=>{});
+    if(!done.has('face'))faceFiles().catch(()=>{});
   },
   endCapture(){
     selected.splice(1);clearInterval(ticker);ticker=null;meter.hidden=true;

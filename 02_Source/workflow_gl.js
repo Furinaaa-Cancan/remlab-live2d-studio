@@ -132,7 +132,7 @@ class Teardown {
     cv.className = 'wf-gl';
     box.appendChild(cv);
     const gl = this.gl = cv.getContext('webgl2', {premultipliedAlpha: true, antialias: true, alpha: true});
-    if (!gl) throw new Error('no webgl2');
+    if (!gl) { cv.remove(); throw new Error('no webgl2'); }
     this.qp = compile(gl, QUAD_VS, QUAD_FS);
     this.lp = compile(gl, LINE_VS, LINE_FS);
     this.dp = compile(gl, DUST_VS, DUST_FS);
@@ -144,12 +144,13 @@ class Teardown {
     const qa = gl.getAttribLocation(this.qp.p, 'aP');
     gl.enableVertexAttribArray(qa); gl.vertexAttribPointer(qa, 2, gl.FLOAT, false, 0, 0);
     // Atlas and label textures.
-    this.tex = o.atlas ? this.texture(o.atlas) : null;
+    this.image = o.atlas;
+    this.tex = null;
     this.lab = document.createElement('canvas');
     this.lab.width = 1024; this.lab.height = 1024;
     this.labCtx = this.lab.getContext('2d');
     this.labMap = new Map(); this.labDirty = false;
-    this.labTex = this.texture(this.lab);
+    this.labTex = null;
     // Lines: floor (static) and dynamic overlays.
     this.lvao = gl.createVertexArray(); this.lbuf = gl.createBuffer();
     gl.bindVertexArray(this.lvao);
@@ -180,7 +181,28 @@ class Teardown {
     this.visible = false; this.raf = 0; this.t0 = performance.now(); this.lastPick = 0;
     this.onHover = null; this.onUser = null;
     new ResizeObserver(() => this.resize()).observe(box);
-    new IntersectionObserver(es => { this.visible = es[0].isIntersecting; this.kick(); }).observe(box);
+    // Retain the user's camera and selection, not large GPU surfaces for
+    // every section of the scrolled document or every cached history entry.
+    let inside = false, away = false;
+    const sync = () => {
+      this.visible = inside && !away && !document.hidden;
+      clearTimeout(this.retire);
+      if (this.visible) {
+        this.resize();
+      } else {
+        cancelAnimationFrame(this.raf); this.raf = 0;
+        this.mouse = null; this.setHover(null);
+        if (away || document.hidden) this.releaseSurfaces();
+        else this.retire = setTimeout(() => this.releaseSurfaces(), 500);
+      }
+    };
+    new IntersectionObserver(es => {
+      inside = es.at(-1).intersectionRatio > 0;
+      sync();
+    }, {threshold: [0, .001]}).observe(box);
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pagehide', () => { away = true; sync(); });
+    window.addEventListener('pageshow', () => { away = false; sync(); });
     let p = null;
     cv.addEventListener('pointerdown', ev => {
       p = {x: ev.clientX, y: ev.clientY, dx: this.drag.x, dy: this.drag.y, moved: false};
@@ -209,9 +231,11 @@ class Teardown {
   }
   setSheet(sheet, img) {
     // Keys like p:001 are local to one PSD. Never interpolate between two characters.
-    const next = this.texture(img);
-    if (this.tex) this.gl.deleteTexture(this.tex);
-    this.tex = next;
+    if (img !== this.image) {
+      if (this.tex) this.gl.deleteTexture(this.tex);
+      this.tex = null;
+      this.image = img;
+    }
     Object.assign(this.o, {items: sheet.atlas.items, size: sheet.atlas.size, canvas: sheet.canvas, bg: sheet.bg});
     this.items.clear();
     this.mouse = this.forced = null;
@@ -264,12 +288,29 @@ class Teardown {
     }
     return new Float32Array(out);
   }
+  releasePick() {
+    if (!this.pickFbo) return;
+    this.gl.deleteFramebuffer(this.pickFbo);
+    this.gl.deleteTexture(this.pickTexture);
+    this.pickFbo = this.pickTexture = null;
+  }
+  releaseSurfaces() {
+    this.releasePick();
+    if (this.tex) this.gl.deleteTexture(this.tex);
+    if (this.labTex) this.gl.deleteTexture(this.labTex);
+    this.tex = this.labTex = null;
+    if (this.cv.width !== 1 || this.cv.height !== 1) this.cv.width = this.cv.height = 1;
+  }
   resize() {
     const r = this.box.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.75);
-    if (!r.width) return;
-    this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
+    if (!r.width || !r.height) return;
     this.cv.style.width = r.width + 'px'; this.cv.style.height = r.height + 'px';
-    this.dpr = dpr; this.pickFbo = null;
+    this.dpr = dpr;
+    if (!this.visible) return;
+    const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+    if (this.cv.width !== w || this.cv.height !== h) {
+      this.cv.width = w; this.cv.height = h;
+    }
     this.kick();
   }
   // World position of a canvas point (origin at the canvas centre, y up).
@@ -356,6 +397,9 @@ class Teardown {
   }
   frame() {
     this.raf = 0;
+    if (!this.visible || this.lost) return;
+    if (!this.tex && this.image) this.tex = this.texture(this.image);
+    if (!this.labTex) { this.labTex = this.texture(this.lab); this.labDirty = false; }
     const gl = this.gl, t = this.now(), {VP, V, c} = this.matrices(t);
     if (this.labDirty) {
       gl.bindTexture(gl.TEXTURE_2D, this.labTex);
@@ -492,14 +536,16 @@ class Teardown {
     if (!this.pickFbo) {
       const fb = gl.createFramebuffer(), tx = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, tx);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
-      this.pickFbo = fb;
+      this.pickFbo = fb; this.pickTexture = tx;
     }
     const x = Math.round(this.mouse[0] * this.dpr), y = H - 1 - Math.round(this.mouse[1] * this.dpr);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.pickFbo);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, 1, 1);
+    // Translate the original viewport so the target pixel lands on the
+    // only texel in the ID buffer. No canvas-sized picking surface needed.
+    gl.viewport(-x, -y, W, H);
     gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.qp.p); gl.bindVertexArray(this.qvao);
     gl.uniform1f(this.qp.u.uPick, 1);
@@ -513,8 +559,8 @@ class Teardown {
       gl.uniform1f(this.qp.u.uPick, 1);
     });
     const px = new Uint8Array(4);
-    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    gl.disable(gl.SCISSOR_TEST); gl.enable(gl.BLEND);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.viewport(0, 0, W, H); gl.enable(gl.BLEND);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.uniform1f(this.qp.u.uPick, 0);
     const i = px[3] ? px[0] + px[1] * 256 - 1 : -1;
@@ -523,7 +569,7 @@ class Teardown {
   }
 }
 
-let ok = false;
-try { ok = !!document.createElement('canvas').getContext('webgl2'); } catch (e) { ok = false; }
+// The two constructors handle context creation failure themselves.
+const ok = typeof WebGL2RenderingContext !== 'undefined';
 return {Teardown, ok};
 }

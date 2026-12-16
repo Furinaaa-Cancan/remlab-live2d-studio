@@ -11,6 +11,7 @@ import re
 
 from arm_constraints import wire_arm
 from columbina_body import wire_body
+from columbina_gloves import wire_gloves
 from live_capture import hand_layer, wire_columbina
 from site_workflow import workflow_section
 
@@ -252,6 +253,19 @@ def sandrone_page(page, write):
     if 'window.Handcap=' not in classic[3]:
         raise ValueError("Missing Sandrone hand controller")
     classic[3] = hand_layer().split("<script>", 1)[1].split("</script>", 1)[0]
+    # The packed player supplies the graphics and the calibrated rest frame.
+    # Both current camera controllers must use the same worker lifecycle.
+    engine = classic[2].index("const FaceEngine=(()=>{")
+    end = classic[2].index("\n})();", engine) + len("\n})();")
+    classic[2] = (classic[2][:engine] + Path(__file__).with_name("face_engine.js").read_text(encoding="utf-8")
+                  + classic[2][end:])
+    rest = re.search(r"const REST_FRAME=(\d+);", modules[0])
+    if not rest or classic[0].count("requestAnimationFrame(tick)") != 2:
+        raise ValueError("Unexpected Sandrone stage or rest frame")
+    template = (ROOT / "01_Player/templates/Facecap.part.html").read_text(encoding="utf-8")
+    controller = template.split('<script type="module">', 1)[1].split('</script>', 1)[0]
+    modules[0] = controller.replace("__REST_FRAME__", rest[1])
+    classic[0] = classic[0].replace("requestAnimationFrame(tick)", "requestStage(tick)")
     runtime = "\n".join(classic + modules)
     for begin, end, replacement in (
         (
@@ -402,7 +416,12 @@ def player_page(player, write, workflow):
         raise ValueError("Unexpected vision assets")
     if player == COLUMBINA:
         page, runtime, scene = columbina_page(page)
-        runtime = bind_columbina_scene(wire_columbina(wire_body(runtime)))
+        runtime = wire_gloves(bind_columbina_scene(wire_columbina(wire_body(runtime))))
+        if runtime.count("raf=requestAnimationFrame(animate)") != 2:
+            raise ValueError("Unexpected Columbina animation loop")
+        runtime = runtime.replace("raf=requestAnimationFrame(animate)", "requestStage(animate)")
+        runtime = runtime.replace("let stage,rig, raf=0, t=0", "let stage,rig, t=0")
+        runtime = runtime.replace("cancelAnimationFrame(raf)", "cancelStage()")
         workflow = workflow.replace('="./', '="../')
         key = "columbina"
     else:

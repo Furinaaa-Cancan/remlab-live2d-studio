@@ -16,7 +16,11 @@ const FaceEngine=(()=>{
   // first and a module worker second.
   function workerMain(){
     let lm=null,sentNames=false,pose=false;
-    const url=(buf,type)=>URL.createObjectURL(new Blob([buf],{type}));
+    const urls=[];
+    function url(buf,type){
+      const src=URL.createObjectURL(new Blob([buf],{type}));
+      urls.push(src);return src;
+    }
     self.onmessage=async({data})=>{
       if(data.type==='init'){
         try{
@@ -40,6 +44,7 @@ const FaceEngine=(()=>{
           try{lm=await make('GPU')}catch(e){console.warn('GPU 识别不可用，改用 CPU',e);delegate='CPU';lm=await make('CPU')}
           self.postMessage({type:'ready',delegate});
         }catch(e){self.postMessage({type:'error',stage:'init',message:String(e&&e.message||e)})}
+        finally{for(const src of urls.splice(0))URL.revokeObjectURL(src)}
         return;
       }
       if(data.type==='frame'){
@@ -75,58 +80,104 @@ const FaceEngine=(()=>{
     const modelId=pose?'mp-pose':'mp-face',config=pose?POSE_OPTIONS:OPTIONS;
     let landmarker=null,worker=null,video=null,onResult=null,running=false,lastStamp=-1;
     let session=0,inflight=null,busy=false,pending=false,lastTs=0,frameId=0,names=null,callback=null;
+    let loading=null,controller=null;
     // ms: inference time (worker side in worker mode); rtt: capture → result back here.
-    const stats={frames:0,ms:0,rtt:0,fps:0,since:0,count:0,delegate:'',mode:''};
-    const blobUrl=async(id,type)=>URL.createObjectURL(new Blob([await bytes(id)],{type}));
+    const emptyStats=()=>({frames:0,ms:0,rtt:0,fps:0,since:0,count:0,delegate:'',mode:''});
+    const stats=emptyStats();
+    const assets=()=>Promise.all(['mp-bundle','mp-loader','mp-wasm',modelId].map(bytes));
 
-    async function loadMain(){
-      const vision=await import(await blobUrl('mp-bundle','text/javascript'));
-      const fileset={wasmLoaderPath:await blobUrl('mp-loader','text/javascript'),
-                     wasmBinaryPath:await blobUrl('mp-wasm','application/wasm')};
-      const model=new Uint8Array(await bytes(modelId));
-      const Task=pose?vision.PoseLandmarker:vision.FaceLandmarker;
-      const options=delegate=>({...config,baseOptions:{modelAssetBuffer:model,delegate}});
-      try{landmarker=await Task.createFromOptions(fileset,options('GPU'));stats.delegate='GPU'}
-      catch(e){console.warn('GPU 识别不可用，改用 CPU',e);
-        landmarker=await Task.createFromOptions(fileset,options('CPU'));stats.delegate='CPU'}
-      stats.mode='main';
+    async function loadMain(signal){
+      const [bundle,loader,wasm,model]=await assets();
+      signal.throwIfAborted();
+      const urls=[];
+      function url(buf,type){
+        const src=URL.createObjectURL(new Blob([buf],{type}));
+        urls.push(src);return src;
+      }
+      try{
+        const vision=await import(url(bundle,'text/javascript'));
+        signal.throwIfAborted();
+        const fileset={wasmLoaderPath:url(loader,'text/javascript'),wasmBinaryPath:url(wasm,'application/wasm')};
+        const Task=pose?vision.PoseLandmarker:vision.FaceLandmarker;
+        const make=delegate=>Task.createFromOptions(fileset,{...config,baseOptions:{modelAssetBuffer:new Uint8Array(model),delegate}});
+        let lm,delegate='GPU';
+        try{lm=await make(delegate)}
+        catch(e){
+          signal.throwIfAborted();
+          console.warn('GPU 识别不可用，改用 CPU',e);
+          delegate='CPU';lm=await make(delegate);
+        }
+        // A main-thread createFromOptions cannot be interrupted mid-initialization.
+        if(signal.aborted){lm.close();return}
+        landmarker=lm;stats.delegate=delegate;stats.mode='main';
+      }finally{for(const src of urls)URL.revokeObjectURL(src)}
     }
-    function loadWorker(type){
-      return new Promise(async(resolve,reject)=>{
+    function loadWorker(type,signal,[bundle,loader,wasm,model]){
+      return new Promise((resolve,reject)=>{
         let w,timer;
-        const fail=e=>{clearTimeout(timer);w?.terminate();reject(e instanceof Error?e:new Error(e?.message||String(e)))};
+        const abort=()=>fail(signal.reason);
+        function done(){
+          signal.removeEventListener('abort',abort);
+          clearTimeout(timer);
+        }
+        function fail(e){
+          done();
+          if(w){w.onmessage=w.onerror=null;w.terminate()}
+          reject(e);
+        }
+        const src=URL.createObjectURL(new Blob([`(${workerMain.toString()})();`],{type:'text/javascript'}));
         try{
-          const src=`(${workerMain.toString()})();`;
-          w=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})),{type});
+          w=new Worker(src,{type});
+          signal.addEventListener('abort',abort);
           w.onerror=e=>{e.preventDefault?.();fail(new Error(e.message||'worker 载入失败'))};
           w.onmessage=({data})=>{
-            if(data.type==='ready'){clearTimeout(timer);w.onerror=onWorkerError;w.onmessage=onWorkerMessage;
+            if(data.type==='ready'){done();w.onerror=onWorkerError;w.onmessage=onWorkerMessage;
               worker=w;stats.delegate=data.delegate;stats.mode='worker';resolve()}
             else if(data.type==='error')fail(new Error(data.message));
           };
-          const [bundle,loader,wasm,model]=await Promise.all(['mp-bundle','mp-loader','mp-wasm',modelId].map(bytes));
           // A slow transfer should not restart the detector or the download.
           timer=setTimeout(()=>fail(new Error('worker 初始化超时')),45000);
           w.postMessage({type:'init',bundle,loader,wasm,model,pose,options:config,fail:force==='failworker'},[bundle,loader,wasm,model]);
-        }catch(e){fail(e)}
+        }catch(e){fail(e)}finally{URL.revokeObjectURL(src)}
       });
     }
-    async function load(){
+    async function initialize(signal){
       if(force!=='main'){
         for(const type of force==='module'?['module']:['classic','module']){
-          try{await loadWorker(type);return}
-          catch(e){console.warn(`后台线程（${type}）识别不可用`,e)}
+          // A failed download cannot be fixed by creating a different kind of worker.
+          const buffers=await assets();
+          signal.throwIfAborted();
+          try{await loadWorker(type,signal,buffers);return}
+          catch(e){signal.throwIfAborted();console.warn(`后台线程（${type}）识别不可用`,e)}
         }
         console.warn('改在主线程识别');
       }
-      await loadMain();
+      await loadMain(signal);
+    }
+    function begin(init){
+      controller=new AbortController();
+      const {signal}=controller;
+      // Downloads may be shared with another tracker. Cancel only this consumer.
+      const aborted=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+      return loading=Promise.race([aborted,init(signal)]).catch(e=>{
+        if(!signal.aborted)loading=null;
+        throw e;
+      });
+    }
+    function load(){return loading||begin(initialize)}
+    function releaseWorker(){
+      if(worker){worker.onmessage=worker.onerror=null;worker.terminate();worker=null}
+      inflight=null;busy=pending=false;
     }
     // A worker that breaks after starting: drop it and carry on in the main thread.
-    async function demote(e){
+    function demote(e){
       if(!worker)return;
       console.warn('后台线程识别出错，改在主线程识别',e);
-      worker.terminate();worker=null;inflight=null;busy=false;pending=false;
-      try{await loadMain()}catch(err){console.error(err);running=false;onError?.(err)}
+      releaseWorker();
+      begin(loadMain).catch(err=>{
+        if(err.name==='AbortError')return;
+        console.error(err);stop();onError?.(err);
+      });
     }
     function onWorkerError(e){e.preventDefault?.();demote(e.message||e)}
 
@@ -142,9 +193,7 @@ const FaceEngine=(()=>{
     const stamp=()=>{const t=Math.max(performance.now(),lastTs+1);lastTs=t;return t};
 
     function step(){
-      if(!running)return;
-      schedule();
-      if(video.readyState<2||video.currentTime===lastStamp)return;
+      if(globalThis.LiveAssets?.stageVisible===false||video.readyState<2||video.currentTime===lastStamp)return;
       if(pose&&performance.now()-lastTs<(!worker||stats.delegate==='CPU'?75:28))return;
       if(worker){
         // One frame in flight at most; remember that a newer one came and grab it when free.
@@ -166,25 +215,26 @@ const FaceEngine=(()=>{
       let bitmap;
       try{
         bitmap=await createImageBitmap(video,vw>1280?{resizeWidth:1280,resizeHeight:Math.round(vh*1280/vw),resizeQuality:'medium'}:undefined);
-      }catch(e){busy=false;return}
-      if(sid!==session||w!==worker||!running){bitmap.close();busy=false;return}
+      }catch(e){if(w===worker)busy=false;return}
+      if(sid!==session||w!==worker||!running){bitmap.close();if(w===worker)busy=false;return}
       inflight={id:++frameId,t,sid};
       inflight.frame=frame;
-      w.postMessage({type:'frame',bitmap,ts:t,id:frameId},[bitmap]);
+      try{w.postMessage({type:'frame',bitmap,ts:t,id:frameId},[bitmap])}
+      catch(e){bitmap.close();demote(e)}
     }
     function onWorkerMessage({data}){
       const f=inflight;
       if(!f||data.id!==f.id)return;
       inflight=null;busy=false;
       if(data.type==='error'){demote(data.message);return}
-      if(f.sid!==session||!running)return;
+      // Names are sent once per worker, possibly with the last frame of a closed session.
       if(data.names)names=data.names;
+      if(f.sid!==session||!running)return;
       const rtt=performance.now()-f.t;
       stats.rtt+=.1*(rtt-stats.rtt);
       consume(pose?data:rebuild(data),f.t,data.ms,f.frame);
       // A newer frame arrived while busy: take the current one right away.
-      if(pending&&running&&worker&&video.readyState>=2&&video.currentTime!==lastStamp){lastStamp=video.currentTime;send()}
-      else pending=false;
+      if(pending&&running&&worker){pending=false;step()}
     }
     // Same shape as FaceLandmarker's own result, which is what Tracking reads.
     function rebuild(d){
@@ -195,23 +245,37 @@ const FaceEngine=(()=>{
       return{faceLandmarks:[pts],faceBlendshapes:categories.length?[{categories,headIndex:0,headName:''}]:[],
              facialTransformationMatrixes:d.mat?[{rows:4,columns:4,data:Array.from(d.mat)}]:[]};
     }
-    function schedule(){
-      callback=video.requestVideoFrameCallback?video.requestVideoFrameCallback(step):requestAnimationFrame(step);
-    }
     function start(v,cb){
       if(running)stop();
-      video=v;onResult=cb;lastStamp=-1;session++;pending=false;
+      video=v;onResult=cb;lastStamp=-1;pending=false;
+      // A callback already queued for delivery can survive cancellation. It
+      // must not schedule another loop after a stop/start or recalibration.
+      const sid=++session;
+      function schedule(){
+        callback=video.requestVideoFrameCallback?video.requestVideoFrameCallback(tick):requestAnimationFrame(tick);
+      }
+      function tick(){
+        if(!running||sid!==session)return;
+        schedule();step();
+      }
       stats.since=performance.now();stats.count=0;running=true;schedule();
     }
     function stop(){
       running=false;session++;pending=false;
-      // A pending video callback may survive a stopped stream until the next start.
-      if(callback===null)return;
-      if(video.requestVideoFrameCallback)video.cancelVideoFrameCallback(callback);
-      else cancelAnimationFrame(callback);
-      callback=null;
+      if(callback!==null){
+        if(video.requestVideoFrameCallback)video.cancelVideoFrameCallback(callback);
+        else cancelAnimationFrame(callback);
+      }
+      callback=onResult=video=null;
     }
-    return {load,start,stop,stats,get running(){return running},get mode(){return stats.mode}};
+    // stop() keeps the warm model for recalibration. Page suspension releases it.
+    function close(){
+      stop();controller?.abort();controller=loading=null;
+      releaseWorker();
+      landmarker?.close();landmarker=null;names=null;lastTs=0;
+      Object.assign(stats,emptyStats());
+    }
+    return {load,start,stop,close,stats,get running(){return running},get mode(){return stats.mode}};
   }
 
   // Requests the front camera at up to 1280×720 / 30 fps.

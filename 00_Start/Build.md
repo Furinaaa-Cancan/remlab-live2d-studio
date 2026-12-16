@@ -140,7 +140,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 
 打开 [localhost:8080](http://localhost:8080/)。点击头像切换角色。切换会关闭当前摄像头，新页面在点击开启后才请求权限。网页从同一站点载入六个带内容哈希的识别资源，桑多涅保留三句台词。发布包不包含舞曲、舞蹈时间轴、原始测试录像或个人校准档案。
 
-两页先加载站姿预览和当前角色。桑多涅在角色就绪后加载面部与身体识别，开启手捕时加载双手模型。哥伦比娅在启用摄像头后才加载识别资源。识别线程先共用面部识别所需的文件，再加载姿态与双手模型。WASM、姿态和手部文件按最多 3 MiB 分块，失败只重试对应的块。向下滚动或直达海报锚点时，页面才启动海报并加载相应图表。三段台词仅在点击时请求。
+两页先加载站姿预览和当前角色。只有在用户启用摄像头后，网页才会载入识别模型和启动识别线程。识别线程先共用面部识别所需的文件，再加载姿态与双手模型。WASM、姿态和手部文件按最多 3 MiB 分块，失败只重试对应的块。向下滚动或直达海报锚点时，页面才启动海报并加载相应图表。三段台词仅在点击时请求。
 
 网页导出保留哥伦比娅纹理的原始分辨率与透明通道，颜色采用 WebP 有损压缩。复用相同的纹理，去掉始终被可动袖子替代的四个静态袖片。九向网格每个坐标最多偏移 1/512 原图像素，风动场与 635 帧手部记录无损还原。原始立绘和离线验收文件不受影响。
 
@@ -148,16 +148,19 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 
 The web build shares face, shoulder and hand tracking. When one hand disappears briefly, the worker can search the current image near its last confirmed position. Each character keeps its own rig and clothing. The standalone input files stay unchanged.
 
-下面四项测试使用 Node.js 内置模块，检查手部判定、两页实际加载的识别代码、识别分块与角色数据还原、遮肩和屈肘回位。先构建网页，再在同一终端运行。
+角色完全滚出视口后，页面暂停角色绘制和视频帧推理。返回时恢复当前姿势。浏览器切换页面时，原页面停止相机并释放识别线程，后退后需手动重新开启。海报中的三维图离屏 0.5 秒后释放图集纹理和屏幕尺寸的绘图缓冲区，保留图层选择和视角。哥伦比娅的手形在局部坐标下完全相同时复用着色结果，最终的位置和遮挡仍按当前帧计算。
+
+下面的测试使用 Node.js 内置模块，检查捕捉启停、手部判定、手形复用、两页实际加载的识别代码、识别分块与角色数据还原、遮肩和屈肘回位。先构建网页，再在同一终端运行。
 
 ```sh
-node --test 02_Source/tracking_tests/test_hand_input.cjs
+node --test 02_Source/tracking_tests/test_hand_input.cjs 02_Source/tracking_tests/test_capture_lifecycle.cjs
+node 02_Source/tracking_tests/check_columbina_gloves.cjs "$out/dist"
 node 02_Source/tracking_tests/check_columbina_body.cjs "$out/dist"
 node 02_Source/tracking_tests/check_player_pack.cjs "$out/dist"
 node 02_Source/tracking_tests/check_arm_constraints.cjs "$out/dist"
 ```
 
-在同一终端运行 `python3 02_Source/tracking_tests/check_live_web.py "$out/dist"` 可以测试预览、正面姿势、弱网重试、分阶段启动、资源复用及关闭摄像头。测试使用上文的本地模拟摄像头素材。
+在同一终端运行 `python3 02_Source/tracking_tests/check_live_web.py "$out/dist"` 可以测试预览、正面姿势、弱网重试、按需启动、资源复用、离屏暂停、返回恢复及关闭摄像头。测试使用上文的本地模拟摄像头素材。
 
 海报和两份 README 共用[网页海报源文件](../02_Source/site_workflow.py)。在上面的网页构建完成后，用同一终端的 `$out` 重建 HTML、制作记录的横幅和 2400 像素宽的海报切片。导出切片需要 Playwright、Chromium 和 Pillow。
 

@@ -51,6 +51,23 @@ def check_poster_links(page, url):
     assert study.locator(".wf-cast img[alt$='441']:visible").count() == 2
 
 
+def check_scroll_pause(page, camera):
+    # Camera and canvas resume in place. Do not infer stage visibility
+    # from the document's visibility alone when reading the poster.
+    read = ("Columbina.capture().faceFrames" if camera == "columbina"
+            else "Facecap.stats.frames")
+    page.evaluate("document.querySelector('#wf-hero').scrollIntoView({block:'center',behavior:'instant'})")
+    page.wait_for_function("!LiveAssets.stageVisible")
+    page.wait_for_function("document.querySelector('#wf-hero .wf-gl')?.width>1")
+    page.wait_for_timeout(450)  # Let one already submitted frame finish.
+    before = page.evaluate("[window.draws, " + read + "]")
+    page.wait_for_timeout(350)
+    assert page.evaluate("[window.draws, " + read + "]") == before
+    page.evaluate("scrollTo({top:0,behavior:'instant'})")
+    page.wait_for_function("LiveAssets.stageVisible && [...document.querySelectorAll('#workflow .wf-gl')].every(c=>c.width===1 && c.height===1)")
+    page.wait_for_function("a=>window.draws>a[0]&&" + read + ">a[1]", arg=before)
+
+
 def check(dist):
     requests, parts = Counter(), Counter()
     # Fail one middle block after its neighbours have started downloading.
@@ -91,6 +108,12 @@ def check(dist):
         try:
             with sync_playwright() as pw, launch(pw) as browser:
                 page = browser.new_page(viewport={"width": 1440, "height": 930})
+                page.add_init_script("""window.draws=0;
+                    const p=WebGL2RenderingContext.prototype,draw=p.drawElements;
+                    p.drawElements=function(...args){
+                      if (this.canvas.closest('#stage')) window.draws++;
+                      return draw.apply(this,args)
+                    }""")
                 errors = []
                 page.on("pageerror", lambda e: errors.append(str(e)))
                 page.on(
@@ -122,7 +145,7 @@ def check(dist):
                     r[1]===0 && r[3]===0 && h[0]===1 && h[1]===0 && h[2]===0 && h[3]===0 &&
                     u('turn')===0 && u('factor').every(n=>n===0) && gl.getError()===0;
                 }""")
-                assert requests["hand"] == 0
+                assert not any(requests[key] for key in ("bundle", "loader", "wasm", "face", "hand", "pose"))
                 page.click("#cam-toggle")
                 page.wait_for_function(
                     "Facecap.last()?.present && Facecap.stats.frames>=4"
@@ -132,6 +155,7 @@ def check(dist):
                 page.wait_for_function(
                     "Handcap.ready && Facecap.bodyStats.frames>5 && Sand.bodyPose()?.confidence>.3"
                 )
+                check_scroll_pause(page, "sandrone")
                 page.click("#cam-toggle")
                 page.wait_for_function(
                     "!Facecap.running&&!Handcap.ready&&!document.querySelector('#cam-video').srcObject"
@@ -149,6 +173,7 @@ def check(dist):
                 page.click("#cap-start")
                 page.wait_for_function("Columbina.capture().face && Columbina.capture().poseFrames>5")
                 page.wait_for_function("document.querySelector('#live-meter').hidden")
+                check_scroll_pause(page, "columbina")
                 page.click("#cap-start")
                 page.wait_for_function("!Columbina.capture().running&&!document.querySelector('#cap-video').srcObject")
                 check_poster_links(page, url)
@@ -156,7 +181,7 @@ def check(dist):
                 page.wait_for_url(url)
                 page.wait_for_function("!!window.Sand")
                 assert not errors, errors
-                print("Capture, retry, shared assets, camera release, both players and hand figures passed.")
+                print("Capture, retry, shared assets, offscreen pause and resume, both players and hand figures passed.")
         finally:
             portrait.set()
             body.set()

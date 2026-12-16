@@ -21,7 +21,11 @@ const HandEngine=(()=>{
       const a=performance.now();
       try{return f()}finally{cost[k]+=.25*(Math.min(performance.now()-a,2*cost[k])-cost[k])}
     };
-    const url=(b,type)=>URL.createObjectURL(new Blob([b],{type}));
+    const urls=[];
+    function url(buf,type){
+      const src=URL.createObjectURL(new Blob([buf],{type}));
+      urls.push(src);return src;
+    }
     async function init(data){
       const vision=await import(url(data.bundle,'text/javascript'));
       importScripts(url(data.loader,'text/javascript'));
@@ -255,9 +259,13 @@ const HandEngine=(()=>{
     }
     self.onmessage=async({data})=>{
       try{
-        if(data.type==='init'){const delegate=await init(data);self.postMessage({ready:true,delegate});return}
+        if(data.type==='init'){
+          try{const delegate=await init(data);self.postMessage({ready:true,delegate})}
+          finally{for(const src of urls.splice(0))URL.revokeObjectURL(src)}
+          return;
+        }
         const t0=performance.now();
-        end=t0+(data.budget??Infinity);period=data.period||period;
+        end=data.deadline-performance.timeOrigin;period=data.period||period;
         const result=detect(data.bitmap,data.t,data.image,data.assist,data.body,data.pair);
         self.postMessage({...result,ms:performance.now()-t0});
       }catch(err){self.postMessage({error:String(err.message||err)})}
@@ -271,7 +279,7 @@ const HandEngine=(()=>{
       if(waiting)throw Error('上一帧尚未返回');
       return new Promise((resolve,reject)=>{
         waiting={resolve,reject};
-        try{worker.postMessage(data,transfer)}catch(e){waiting=null;reject(e)}
+        try{worker.postMessage(data,transfer)}catch(e){data.bitmap?.close();waiting=null;reject(e)}
       });
     }
     function close(){
@@ -288,24 +296,28 @@ const HandEngine=(()=>{
       }));
       if(closed)throw Error('已停止');
       const src=URL.createObjectURL(new Blob(['('+workerMain.toString()+')()'],{type:'text/javascript'}));
-      worker=new Worker(src);
-      URL.revokeObjectURL(src);
+      try{worker=new Worker(src)}finally{URL.revokeObjectURL(src)}
       worker.onmessage=({data})=>{
         const cb=waiting;waiting=null;
+        if(!cb)return;
         if(data.error)cb.reject(Error(data.error));else cb.resolve(data);
       };
       worker.onerror=e=>{waiting?.reject(Error(e.message||'无法启动识别线程'));close()};
       const [bundle,loader,wasm,model,pose]=bytes;
-      return request({type:'init',mode,delegate,bundle,loader,wasm,model,pose},bytes);
+      try{return await request({type:'init',mode,delegate,bundle,loader,wasm,model,pose},bytes)}
+      catch(e){close();throw e}
     }
     // budget: ms from now until the frame should be done; period: the camera
     // frame interval, at least 1/30 s. body: the latest
     // body-worker pose {t,pts} with landmarks 0,7,8,11-16, or pts null.
     // pair: last verified two-hand search regions, never synthetic landmarks.
     async function detect(source,t,{assist=true,budget,period,body,pair}={}){
+      // Capture and delivery spend the same frame budget as inference. The
+      // window and its worker have different performance.now() origins.
+      const deadline=budget==null?Infinity:performance.timeOrigin+performance.now()+budget;
       const bitmap=await createImageBitmap(source);
       if(!worker||waiting){bitmap.close();throw Error('识别线程未就绪')}
-      return request({bitmap,t,image:mode==='IMAGE',assist,budget,period,body,pair},[bitmap]);
+      return request({bitmap,t,image:mode==='IMAGE',assist,deadline,period,body,pair},[bitmap]);
     }
     return {load,detect,close};
   }

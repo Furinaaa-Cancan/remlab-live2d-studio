@@ -958,9 +958,6 @@ let updateExplorer, drawExplorer;
         h('span', 't', b); h('span', 'no', b, pad3(p.num));
         tiles.push(b);
         b.title = `#${pad3(p.num)} · ${p.name}`;
-        b.addEventListener('mouseenter', () => pick(p.key));
-        b.addEventListener('focus', () => pick(p.key));
-        b.addEventListener('click', () => { stopSplit(); pick(p.key); });
       });
     });
     ['All', ...sheet.groups].forEach((g, i) => {
@@ -1079,6 +1076,15 @@ let updateExplorer, drawExplorer;
       stip.style.transform = `translate(${Math.min(ev.clientX - r.left + 14, r.width - 260)}px, ${ev.clientY - r.top + 16}px)`;
     });
   } else sbox.classList.add('wf-nogl');
+  // Keep handlers on the stable parent when all 103 parts are replaced.
+  for (const type of ['mouseover', 'focusin', 'click']) {
+    ptable.addEventListener(type, ev => {
+      const b = ev.target.closest('.wf-tile');
+      if (!b || (type === 'mouseover' && b.contains(ev.relatedTarget))) return;
+      if (type === 'click') stopSplit();
+      pick(b.dataset.key);
+    });
+  }
   ptable.addEventListener('mouseleave', () => {
     if (!ptable.contains(document.activeElement)) { sel = null; tiles.forEach(t => t.classList.remove('sel')); if (gl) gl.highlight(null); }
   });

@@ -49,6 +49,23 @@ def wire_columbina(runtime):
     block("  if(s.frame!=null){", "  engines?.face.stop();", "  s.stopHands?.();\n")
     replace("s.handsTrack=HandTracking.create();", "if(s.input)s.input.reset();else s.input=HandInput.create();")
     replace("s.valid=new Set();", "s.feed=null;s.handAt=-Infinity;")
+    # Keep successful and in-flight loads independent. Retrying a failed
+    # face download must not strand a loaded body worker (or vice versa).
+    replace("engines,loading,latest=null", "engines,latest=null")
+    block(" function loadContinuous(){", " // 近景中麦克风", """ function loadContinuous(){
+  if(!engines){
+   const face=FaceEngine.create({bytes:FaceEngine.inlined,onError:()=>stop('面部识别中断，请重新开启摄像头。')});
+   const body=FaceEngine.create({bytes:FaceEngine.inlined,pose:true,onError:()=>{if(current)current.bodyError=true}});
+   engines={face,body};
+  }
+  const {face,body}=engines;
+  const bodyInit=body.load().then(()=>true,()=>false);
+  return face.load().then(()=>({face,body,bodyInit}))
+ }
+""")
+    replace("window.addEventListener('pagehide',()=>stop());", """window.addEventListener('pagehide',()=>{
+  stop();engines?.face.close();engines?.body.close();engines=null;
+ });""")
     block(" // 近景中麦克风", " async function startCamera()", """ function handsLoop(s,engine){
   s.stopHands=s.input.run(video,engine,(hands,now,aspect,r)=>{
    if(current!==s||now<s.began)return;

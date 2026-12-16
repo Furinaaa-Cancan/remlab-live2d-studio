@@ -223,15 +223,30 @@ function report(out){
   say(`${state}${body}<br>识别 ${stats.ms.toFixed(1)} ms · ${stats.fps} 帧/秒 · ${stats.delegate}${stats.mode==='main'?' · 主线程':''}`);
 }
 
+let starting=false,session=0;
 async function start(){
-  toggle.disabled=true;say('请求摄像头…');
-  try{stream=await FaceEngine.camera()}
-  catch(e){
-    toggle.disabled=false;
-    say(e.name==='NotAllowedError'?'<b>没有摄像头权限</b>，请在浏览器地址栏允许后重试':'<b>打不开摄像头</b>：'+e.name);
+  if(starting||running)return;
+  const id=++session;
+  starting=true;toggle.textContent='取消开启';toggle.setAttribute('aria-pressed','true');
+  say('请求摄像头…');
+  try{
+    const source=await FaceEngine.camera();
+    if(id!==session){source.getTracks().forEach(t=>t.stop());return}
+    stream=source;
+    say('正在载入识别模型…');
+    window.LiveAssets?.beginCapture();
+    video.srcObject=stream;
+    await Promise.all([video.play(),prepare(id)]);
+    if(id!==session)return;
+  }catch(e){
+    if(id!==session)return;
+    const permission=e.name==='NotAllowedError',model=!!stream;
+    stop();
+    say(permission?'<b>没有摄像头权限</b>，请在浏览器地址栏允许后重试':
+      model?'<b>识别载入失败</b>，请重新开启摄像头':'<b>打不开摄像头</b>：'+e.name);
     return;
   }
-  video.srcObject=stream;await video.play();
+  starting=false;
   tracker=Tracking.create({aspect:(video.videoWidth||4)/(video.videoHeight||3)});tracker.tune(tune);
   fitting.connect(tracker);
   s.pose(REST_FRAME);s.track(neutral);
@@ -243,15 +258,17 @@ async function start(){
   window.Handcap?.start(video);
 }
 function stop(){
+  session++;starting=false;
   fitting.disconnect();
   window.Handcap?.stop();
+  window.LiveAssets?.endCapture();
   running=false;engine.stop();bodyEngine.stop();outline=null;settings.drawCurves();s.track(null);last=null;
   stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
   view.hidden=true;tools.hidden=true;overlay(null);
   toggle.textContent='开启摄像头';toggle.setAttribute('aria-pressed','false');
   say('摄像头已关闭。');
 }
-toggle.onclick=()=>running?stop():start();
+toggle.onclick=()=>running||starting?stop():start();
 const settings=FaceSettings.mount($('#face-settings'),()=>running?tracker:null,true);
 const {tune,mic}=settings;
 function calibrate(){
@@ -263,8 +280,12 @@ showBtn.onclick=()=>{
   const on=showBtn.getAttribute('aria-pressed')!=='true';
   showBtn.setAttribute('aria-pressed',String(on));view.hidden=!on||!running;
 };
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
-window.addEventListener('pagehide',()=>{if(running)stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(running||starting))stop()});
+window.addEventListener('pagehide',()=>{
+  if(running||starting)stop();
+  engine.close();bodyEngine.close();
+  bodyReady=false;lastFace=null;tracker=null;
+});
 window.Facecap={start,stop,calibrate,last:()=>last,bodyStats:bodyEngine.stats,
   raw:()=>raw?Object.fromEntries(raw.map(c=>[c.categoryName,+c.score.toFixed(3)])):null,
   tune,stats,mic,debug:()=>tracker?.debug(),
@@ -273,20 +294,22 @@ window.Facecap={start,stop,calibrate,last:()=>last,bodyStats:bodyEngine.stats,
 
 await s.ready;
 const fitting=FaceFitUI.mount(s,video,toggle);
-if(!navigator.mediaDevices?.getUserMedia){say('这个浏览器不支持摄像头（需要 https 或本机打开）。');}
-else{
-  try{
+async function prepare(id){
+  if(!bodyReady){
     bodyBtn.disabled=true;bodyBtn.textContent='加载中';
-    const bodyLoad=bodyEngine.load().then(()=>{
-      bodyReady=true;bodyBtn.disabled=false;bodyBtn.textContent='身体开';
+    bodyEngine.load().then(()=>{
+      if(id!==session)return;
+      bodyReady=true;bodyBtn.disabled=false;bodyBtn.textContent=bodyOn?'身体开':'身体关';
       if(running)restartBody();
       window.LiveAssets?.ready('body');
-    }).catch(bodyError);
-    await engine.load();
-    if(!window.LiveAssets)await bodyLoad;
-    toggle.disabled=false;fitting.ready();say('点<b>开启摄像头</b>，正对镜头，双肩自然放松。');
-    window.LiveAssets?.ready('face');
-  }
-  catch(e){console.error(e);window.LiveAssets?.failed('face');say('<b>识别模型载入失败</b>：'+(e.message||e))}
+    }).catch(e=>{if(id===session)bodyError(e)});
+  }else window.LiveAssets?.ready('body');
+  await engine.load();
+  if(id===session)window.LiveAssets?.ready('face');
+}
+if(!navigator.mediaDevices?.getUserMedia)say('这个浏览器不支持摄像头（需要 https 或本机打开）。');
+else{
+  toggle.disabled=false;fitting.ready();
+  say('点<b>开启摄像头</b>，正对镜头，双肩自然放松。');
 }
 </script>
