@@ -1,0 +1,40 @@
+/* Shared 手部与动作 layout. Columbina's original launcher, capture bar and
+   demo bar give way to the same camera card and hand bar as Sandrone's. */
+.unify-block{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
+.unify-title{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600;margin:0 0 9px}
+#b-pose-group .inside>.hand-opt+.unify-block{margin-top:12px}
+#head-block #b-poses{display:grid}
+main:is(.tracking,.capturing) :is(#head-block,#gesture-block,#arm-demo){display:none}
+#b-pose-group .inside>p.hint{margin-top:10px}
+#own-block{display:flex;flex-direction:column;gap:6px}
+#own-block #wing-demo{margin:0;padding:0;border:0}
+#own-block .own-row{display:flex;gap:6px}
+#demo-row{display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--muted)}
+#demo-row .demo-name{flex:none;color:#344353;font-size:13px}
+#demo-row #b-play{height:30px;flex:none}
+#demo-row #b-play .ico{width:13px;height:13px}
+#demo-row .seekline{flex:1;gap:6px;font-size:11px}
+#demo-row #b-speed,#demo-row #b-loop{min-width:28px;height:30px;font-size:12px}
+main[data-player="columbina"] .preview .player,
+main[data-player="columbina"] #cap-launch,main[data-player="columbina"] #cap-box,
+main[data-player="columbina"] #cap-bar,main[data-player="columbina"] #cap-exit,
+main[data-player="columbina"] #cap-profile{display:none!important}
+/* Her canvas fills the camera card the same way as Sandrone's preview. */
+#cam-view #cap-dots{position:absolute;inset:0;width:100%;height:100%;display:block}
+/* She has no voice lines: the microphone part of 灵敏度 is Sandrone's. */
+main[data-player="columbina"]~#cam #mic{display:none}
+/* Columbina's pose controls, now shared: the same rules on Sandrone's page. */
+#arm-demo .arm-title{display:flex;justify-content:space-between;align-items:center;font-weight:600;margin:5px 0 10px}
+#arm-select{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:4px}
+#hand-options{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0}
+#hand-options button{font-size:12px}
+#finger-controls{border-block:1px solid var(--line);padding:2px 0}
+#finger-toggle{display:flex;align-items:center;width:100%;justify-content:space-between;min-height:30px;color:#455564;font-size:12.5px}
+#finger-toggle:after{content:'＋';font-size:15px}
+#finger-toggle[aria-expanded=true]:after{content:'−'}
+#finger-side{grid-template-columns:1fr 1fr;gap:6px;padding:5px 0}
+#finger-rows output{font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+#finger-rows label{cursor:default}
+#finger-rows input[type=range]{min-width:0}
+#finger-rows input{--default:0%}
+#finger-rows #finger-5{--default:50%}

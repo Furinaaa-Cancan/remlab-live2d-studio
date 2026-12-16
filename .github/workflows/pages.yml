@@ -33,12 +33,20 @@ jobs:
             /02_Source/columbina_gloves.py
             /02_Source/face_calibration.js
             /02_Source/face_engine.js
+            /02_Source/face_fit.css
+            /02_Source/face_fit_ui.js
             /02_Source/face_profile.js
+            /02_Source/face_ui.css
+            /02_Source/face_ui.js
             /02_Source/hand_capture.js
             /02_Source/hand_engine.js
             /02_Source/hand_input.js
             /02_Source/hand_tracking.js
             /02_Source/live_capture.py
+            /02_Source/panel_columbina.js
+            /02_Source/panel_unify.css
+            /02_Source/panel_unify.js
+            /02_Source/panel_unify.py
             /02_Source/torso_tracking.js
             /02_Source/tracking_tests/check_arm_constraints.cjs
             /02_Source/tracking_tests/check_columbina_body.cjs

@@ -51,6 +51,36 @@ def check_poster_links(page, url):
     assert study.locator(".wf-cast img[alt$='441']:visible").count() == 2
 
 
+# Both characters: the same camera card, hand bar and 手部与动作 rows, in
+# the same order. Only the 哥伦比娅专属 block and a few expressions differ.
+PANEL = """()=>{
+  const text=sel=>[...document.querySelectorAll(sel)].map(e=>e.textContent.trim());
+  const ids=sel=>[...document.querySelectorAll(sel)].map(e=>e.id||e.className);
+  return {
+    card:text('#cam > .row button, #cam-tools button, #cam-tune > summary'),
+    bar:ids('.preview #hand-bar > *'),
+    utility:text('.utility #fit-open, .utility #b-zoom b'),
+    rows:ids('#b-pose-group .inside > *').filter(id=>id!=='own-block'),
+    head:text('#b-poses button'),arms:text('#arm-select button'),
+    gestures:text('#hand-options button'),fingers:text('#finger-side button, #finger-rows label'),
+    faces:text('#b-faces button').filter(f=>!['嘟嘴','果冻眼','闭眼','说话'].includes(f)),
+    defaultFace:text('#b-faces [aria-pressed=true]'),
+    hidden:[...document.querySelectorAll('#cap-launch, .preview .player')].every(e=>!e.getClientRects().length)};
+}"""
+
+
+def check_panel(page, seen):
+    panel = page.evaluate(PANEL)
+    assert panel["hidden"], "Columbina's own launcher or demo bar is visible"
+    assert panel["rows"] == ["hand-opt", "head-block", "arm-demo", "cap-motion", "gesture-block", "hint"] or \
+        panel["rows"] == ["hand-opt", "head-block", "arm-demo", "gesture-block", "hint"], panel["rows"]
+    panel["rows"] = [r for r in panel["rows"] if r != "cap-motion"]
+    assert panel["defaultFace"] == ["自动"], panel["defaultFace"]
+    if seen:
+        assert panel == seen[0], (panel, seen[0])
+    seen.append(panel)
+
+
 def check_scroll_pause(page, camera):
     # Camera and canvas resume in place. Do not infer stage visibility
     # from the document's visibility alone when reading the poster.
@@ -70,6 +100,7 @@ def check_scroll_pause(page, camera):
 
 def check(dist):
     requests, parts = Counter(), Counter()
+    panels = []
     # Fail one middle block after its neighbours have started downloading.
     broken = sorted(dist.glob("wasm-*.bin"))[1].name
     expected = {f.name: 2 if f.name == broken or f.name.startswith("face-") else 1
@@ -140,7 +171,7 @@ def check(dist):
                   const u=k=>gl.getUniform(gl.getParameter(gl.CURRENT_PROGRAM),
                     gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM),k));
                   const r=u('root'), h=u('head');
-                  return !document.getElementById('live-poster') && Sand.state().face==='neutral' &&
+                  return !document.getElementById('live-poster') && Sand.state().face==='auto' &&
                     !Facecap.running && !Facecap.mic.running && !document.querySelector('#cam-video').srcObject &&
                     r[1]===0 && r[3]===0 && h[0]===1 && h[1]===0 && h[2]===0 && h[3]===0 &&
                     u('turn')===0 && u('factor').every(n=>n===0) && gl.getError()===0;
@@ -163,6 +194,7 @@ def check(dist):
                 assert dict(parts) == expected, parts
                 assert not errors, errors
                 check_poster_links(page, url)
+                check_panel(page, panels)
                 page.locator("#roster a").click()
                 page.wait_for_url(url + "columbina/")
                 page.wait_for_function("window.Columbina && document.querySelector('#stage').dataset.ready==='1'")
@@ -170,13 +202,14 @@ def check(dist):
                 assert not page.evaluate("Columbina.capture().running")
                 assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
                     r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-)/.test(r.name))""")
-                page.click("#cap-start")
+                page.click("#cam-toggle")
                 page.wait_for_function("Columbina.capture().face && Columbina.capture().poseFrames>5")
                 page.wait_for_function("document.querySelector('#live-meter').hidden")
                 check_scroll_pause(page, "columbina")
-                page.click("#cap-start")
+                page.click("#cam-toggle")
                 page.wait_for_function("!Columbina.capture().running&&!document.querySelector('#cap-video').srcObject")
                 check_poster_links(page, url)
+                check_panel(page, panels)
                 page.locator("#roster a").click()
                 page.wait_for_url(url)
                 page.wait_for_function("!!window.Sand")

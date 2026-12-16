@@ -256,6 +256,7 @@ function arrangePanel(){
 async function mount(scene){
   /*PLAYER*/
 }
+/*PANEL*/
 // In-page links do not emit pagehide. Release the active capture before
 // navigating away from either player's controls, including the workflow.
 for(const link of document.querySelectorAll('#roster a, .live-links a, [data-player-link], .wf-authors a[href="#wf-hands"]')){
@@ -264,7 +265,8 @@ for(const link of document.querySelectorAll('#roster a, .live-links a, [data-pla
     if(camera.getAttribute('aria-pressed')==='true')camera.click();
   });
 }
-if(!columbina)document.querySelector('.preview').append(document.getElementById('hand-bar'));
+// Both characters keep the hand bar under the stage.
+document.querySelector('.preview').append(document.getElementById('hand-bar'));
 show();
 // No camera or poster download competes with the initial portrait.
 const portrait=shared('scene');
@@ -272,7 +274,7 @@ portrait.then(decode).then(scene=>{
   const mounted=mount(scene);
   const player=columbina?window.Columbina:window.Sand;
   const ready=player.ready.then(()=>{
-    arrangePanel();
+    arrangePanel();unifyPanel(player);
     document.getElementById('live-poster').remove();
     main.removeAttribute('data-loading');
     loading.delete('scene');

@@ -13,6 +13,8 @@ from arm_constraints import wire_arm
 from columbina_body import wire_body
 from columbina_gloves import wire_gloves
 from live_capture import hand_layer, wire_columbina
+from panel_unify import (columbina_layer, panel_script, panel_style, sand_poses,
+                         wire_columbina_panel, wire_sandrone_panel)
 from site_workflow import workflow_section
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -429,6 +431,13 @@ def player_page(player, write, workflow):
         page, runtime, scene = sandrone_page(page, write)
         key = "scene"
     runtime = wire_arm(runtime, player == COLUMBINA)
+    # Same camera card, hand bar and 手部与动作 layout on both characters.
+    if player == COLUMBINA:
+        layer_style, layer_markup, layer_code = columbina_layer()
+        runtime = wire_columbina_panel(runtime) + "\n" + layer_code
+    else:
+        live_model = json.loads(LIVE.read_text(encoding="utf-8").split(MODEL)[1].split("</script>", 1)[0])
+        runtime = wire_sandrone_panel(runtime, sand_poses(COLUMBINA.read_text(encoding="utf-8"), live_model))
     assets["scene"] = [[root + write(key, scene), len(scene)]]
     # Match the studio controls before the standalone runtime builds its groups.
     # The camera / pose logic and slider event handlers still belong to each rig.
@@ -442,12 +451,6 @@ def player_page(player, write, workflow):
                 raise ValueError(f"Unexpected player panel option: {before}")
             runtime = runtime.replace(before, after)
         page = page.replace("穿衣验收", "模型参数")
-        page = page.replace('<div id="cap-launch">', """<div id="cap-launch">
-      <div class="cap-help">
-        <strong>面部、肩臂与双手</strong>
-        <span>点开启摄像头，正对镜头，双肩自然放松。</span>
-        <small>仅显示骨架，视频只在本机处理。</small>
-      </div>""")
     else:
         runtime = runtime.replace("handGroup.querySelector('summary').textContent='手部跟随';",
                                   "handGroup.querySelector('summary').textContent='手部与动作';")
@@ -456,7 +459,10 @@ def player_page(player, write, workflow):
     page = page.replace('id="b-pin" aria-pressed="false">松手定格', 'id="b-pin" aria-pressed="false">松手保留位置')
     boot = Path(__file__).with_name("capture_boot.js").read_text(encoding="utf-8")
     boot = boot.replace("__MANIFEST__", json.dumps(assets, separators=(",", ":")))
-    boot = boot.replace("/*PLAYER*/", runtime)
+    boot = boot.replace("/*PLAYER*/", runtime).replace("/*PANEL*/", panel_script())
+    if player == COLUMBINA:
+        page = page.replace("</head>", "<style>" + layer_style + "</style></head>", 1)
+        page = page.replace("</body>", layer_markup + "\n</body>", 1)
     page = page.replace(
         "</body>", '<script type="module">\n' + boot + "\n</script>\n</body>"
     )
@@ -504,7 +510,7 @@ def player_page(player, write, workflow):
         raise ValueError("Missing player end")
     page = page.replace("</main>", "</main>\n" + workflow, 1)
     style = Path(__file__).with_name("capture_boot.css").read_text(encoding="utf-8")
-    page = page.replace("</head>", "<style>" + style + "</style></head>", 1)
+    page = page.replace("</head>", "<style>" + style + panel_style() + "</style></head>", 1)
     print(player.stem, len(page.encode()), "scene", len(scene), "bytes")
     return page
 
