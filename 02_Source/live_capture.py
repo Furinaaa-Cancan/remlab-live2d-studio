@@ -41,9 +41,12 @@ def wire_columbina(runtime):
     start = runtime.index("// The worker owns the video trackers")
     replace(runtime[start:runtime.index(end, start) + len(end)], hand_modules())
 
+    # `now` is when hand detection started. The arm lets go 170 ms after the
+    # last goal, so stamp goals on arrival, as Sandrone's page does; with the
+    # start time a 70-130 ms detection used up most of that hold.
     block(" function observe(hands,now,aspect,body,stamp,r){", " // 手动试姿势",
           """ function observe(hands,now,aspect,r){
-  drag.track(mapping.update(hands,now,aspect,1,null,r),now)
+  drag.track(mapping.update(hands,now,aspect,1,null,r))
  }
 """)
     block("  if(s.frame!=null){", "  engines?.face.stop();", "  s.stopHands?.();\n")

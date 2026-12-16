@@ -32,6 +32,22 @@ PROJECTION = """  function solve(h,wx,wy){
 """
 
 
+# Columbina's pointer solver carries the elbow to within a few units of the
+# shoulder as the hand crosses near her mouth. hinge() then pushes it out along
+# whatever direction is left, so one unit of pointer travel could fling the
+# elbow 100 units round the shoulder. Within a quarter of the upper arm, blend
+# from the hinge on that circle to the elbow along the wrist line instead.
+HINGE = "    [x,y]=hinge(x,y,dx,dy,l,m);\n    return [atan2(y,side*x),"
+NEAR_SHOULDER = """    const r=hypot(x,y),near=.25*l;
+    if(r<near){
+      const ux=r>1e-9?x/r:d>0?dx/d:1,uy=r>1e-9?y/r:d>0?dy/d:0;
+      const [ox,oy]=hinge(near*ux,near*uy,dx,dy,l,m);
+      const [cx,cy]=d>0?hinge(near*dx/d,near*dy/d,dx,dy,l,m):[ox,oy];
+      x=cx+r/near*(ox-cx);y=cy+r/near*(oy-cy);
+    }else [x,y]=hinge(x,y,dx,dy,l,m);
+    return [atan2(y,side*x),"""
+
+
 def _before(text, first, last):
     i = text.index(first)
     return text[i:text.index(last, i)]
@@ -63,7 +79,7 @@ def wire_arm(runtime: str, columbina: bool) -> str:
     source = _replace(source, cap, """      if(h.live)h.lengths[0]=Math.max(h.lengths[0],upper);
 """ + cap)
     if columbina:
-        return source
+        return _replace(source, HINGE, NEAR_SHOULDER)
 
     start = runtime.index(DRAG)
     end = runtime.index("\n})();", start)

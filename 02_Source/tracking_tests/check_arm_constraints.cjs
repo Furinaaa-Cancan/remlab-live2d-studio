@@ -96,3 +96,34 @@ for(const [name,player] of [['Sandrone',html],['Columbina',other]]){
     assert.ok(hypot(...pose.slice(0,4).map((v,i)=>v-rest[i]))<8,'snap on final frame');
   });
 }
+
+// Columbina's pointer solver is her own. Sweep each hand sideways past her
+// mouth one unit at a time: the elbow once jumped 100 units round the
+// shoulder there for a single unit of pointer travel.
+test('Columbina drag keeps the elbow continuous past the face',()=>{
+  const raw=zlib.gunzipSync(read(other.match(/columbina-[a-f0-9]+\.bin/)[0]));
+  const scene=JSON.parse(raw.subarray(4+raw.readUInt32LE()).toString());
+  const ref={...scene.sand,gloveRig:scene.gloveRig};
+  const solver=block(other,'const HandDrag=(()=>{','\n})();')+'\n})();';
+  const api=new Function('performance',solver+';return HandDrag')({now:()=>0});
+  for(const n of [635,496,399,0,300,421])for(const side of [0,1]){
+    const arm=api.create({canvas,model:ref,hit:s=>s===side});
+    const sample=()=>arm.frame(n,box,unit,0)[side];
+    const [ax,ay]=ref.anchors[side][0],rest=ref.arms[n][side],k=ax<480?-1:1;
+    for(const deg of [-125,-120,-117,-114,-110])for(const r of [200,240,280,320]){
+      const x=ax+k*(r*cos(deg*PI/180)-40),y=ay+r*sin(deg*PI/180);
+      arm.reset();sample();
+      assert.ok(arm.down(point(rest[2],rest[3])));
+      const steps=Math.ceil(hypot(x-rest[2],y-rest[3])/2);
+      for(let i=1;i<=steps;i++)arm.move(point(rest[2]+(x-rest[2])*i/steps,rest[3]+(y-rest[3])*i/steps));
+      let pose=sample();
+      for(let i=1;i<=80;i++){
+        const prev=pose;
+        arm.move(point(x+k*i,y));
+        pose=sample();
+        assert.ok(hypot(pose[0]-prev[0],pose[1]-prev[1])<24,`elbow jump near the face (frame ${n}, arm ${side})`);
+      }
+      arm.up(point(x+k*80,y));
+    }
+  }
+});
