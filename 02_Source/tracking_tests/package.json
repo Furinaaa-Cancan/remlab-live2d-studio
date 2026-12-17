@@ -1,0 +1,10 @@
+{
+  "name": "remlab-tracking-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test --test-concurrency=2 \"test_!(enhanced|face_calibration).cjs\""
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100"
+  }
+}

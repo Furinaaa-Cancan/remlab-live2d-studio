@@ -11,7 +11,11 @@ AUDIO = HERE / "video" / "face_test.wav"
 TOGGLE = {"FaceTest": "#toggle", "Facecap": "#cam-toggle"}
 
 
-def launch(pw, clip=VIDEO):
+def launch(pw, clip=VIDEO, *, synthetic=False):
+    args = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+    if synthetic:
+        # Chromium's own test pattern and tone need no recordings or devices.
+        return pw.chromium.launch(args=args)
     clip = Path(clip).resolve()
     # Fail before launching if either simulated input is absent or malformed.
     for path, header in ((clip, b"YUV4MPEG2 "), (AUDIO, b"RIFF")):
@@ -20,8 +24,7 @@ def launch(pw, clip=VIDEO):
                 raise ValueError(f"Invalid fake device input: {path}")
     return pw.chromium.launch(args=[
         *(["--use-angle=metal", "--enable-gpu"] if sys.platform == "darwin" else []),
-        "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream",
+        *args,
         f"--use-file-for-fake-video-capture={clip}",
         f"--use-file-for-fake-audio-capture={AUDIO}",
     ])

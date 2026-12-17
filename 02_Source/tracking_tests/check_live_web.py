@@ -1,13 +1,13 @@
 """Exercise a Pages build locally, including delayed, shared and retried assets."""
 
+import argparse
 from collections import Counter
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import sys
 from threading import Event, Thread
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright
 from face_browser import launch
 
 
@@ -83,6 +83,22 @@ def check_panel(page, seen):
     seen.append(panel)
 
 
+def wait_for_frames(page, condition):
+    # The tracking worker alone has a 45 s startup budget. Software WebGL
+    # and the first video inferences also share CPU time on hosted runners.
+    try:
+        page.wait_for_function(condition, timeout=90_000, polling=250)
+    except PlaywrightTimeoutError as exc:
+        state = page.evaluate("""() => {
+          const c = window.Columbina?.capture();
+          return {status: document.querySelector('#cam-status')?.textContent,
+                  visible: LiveAssets.stageVisible, draws: window.draws,
+                  face: c?.faceFrames ?? window.Facecap?.stats.frames,
+                  pose: c?.poseFrames ?? window.Facecap?.bodyStats.frames};
+        }""")
+        raise AssertionError(f"Capture timed out waiting for {condition}: {state}") from exc
+
+
 def check_scroll_pause(page, camera):
     # Camera and canvas resume in place. Do not infer stage visibility
     # from the document's visibility alone when reading the poster.
@@ -100,7 +116,7 @@ def check_scroll_pause(page, camera):
     page.wait_for_function("a=>window.draws>a[0]&&" + read + ">a[1]", arg=before)
 
 
-def check(dist):
+def check(dist, *, synthetic=False):
     requests, parts = Counter(), Counter()
     panels = []
     # Fail one middle block after its neighbours have started downloading.
@@ -124,10 +140,11 @@ def check(dist):
                 self.send_error(503)
                 return
             requests[key] += 1
+            # The assertions below release these requests, even on failure.
             if key == "scene":
-                portrait.wait(15)
+                portrait.wait()
             if key == "pose":
-                body.wait(30)
+                body.wait()
             if key == "face" and requests[key] == 1:
                 self.send_error(503)
                 return
@@ -139,7 +156,7 @@ def check(dist):
         Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
         try:
-            with sync_playwright() as pw, launch(pw) as browser:
+            with sync_playwright() as pw, launch(pw, synthetic=synthetic) as browser:
                 page = browser.new_page(viewport={"width": 1440, "height": 930})
                 page.add_init_script("""window.draws=0;
                     const p=WebGL2RenderingContext.prototype,draw=p.drawElements;
@@ -180,14 +197,16 @@ def check(dist):
                 }""")
                 assert not any(requests[key] for key in ("bundle", "loader", "wasm", "face", "hand", "pose"))
                 page.click("#cam-toggle")
-                page.wait_for_function(
-                    "Facecap.last()?.present && Facecap.stats.frames>=4"
-                )
+                # The synthetic feed has no person. Both modes must process
+                # real frames, but only the local recording can yield a pose.
+                wait_for_frames(page, "Facecap.stats.frames>=4")
+                if not synthetic:
+                    page.wait_for_function("Facecap.last()?.present")
                 assert not page.evaluate("!!Facecap.bodyStats.frames")
                 body.set()
-                page.wait_for_function(
-                    "Handcap.ready && Facecap.bodyStats.frames>5 && Sand.bodyPose()?.confidence>.3"
-                )
+                wait_for_frames(page, "Handcap.ready && Facecap.bodyStats.frames>5")
+                if not synthetic:
+                    page.wait_for_function("Sand.bodyPose()?.confidence>.3")
                 check_scroll_pause(page, "sandrone")
                 page.click("#cam-toggle")
                 page.wait_for_function(
@@ -213,7 +232,9 @@ def check(dist):
                 assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
                     r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-)/.test(r.name))""")
                 page.click("#cam-toggle")
-                page.wait_for_function("Columbina.capture().face && Columbina.capture().poseFrames>5")
+                wait_for_frames(page, "Columbina.capture().faceFrames>=4 && Columbina.capture().poseFrames>5")
+                if not synthetic:
+                    page.wait_for_function("Columbina.capture().face")
                 page.wait_for_function("document.querySelector('#live-meter').hidden")
                 check_scroll_pause(page, "columbina")
                 page.click("#cam-toggle")
@@ -232,4 +253,8 @@ def check(dist):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]).resolve(strict=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dist", type=Path)
+    parser.add_argument("--synthetic", action="store_true", help="Use Chromium's test pattern without local recordings")
+    args = parser.parse_args()
+    check(args.dist.resolve(strict=True), synthetic=args.synthetic)
