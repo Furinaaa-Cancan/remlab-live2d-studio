@@ -1,6 +1,6 @@
 # 重建与检查 · Build and checks
 
-[中文首页](../README.md)　·　[English home](../README.en.md)　·　[操作指南 / Controls](Controls.md)
+[中文首页](../README.md)　·　[English home](../README.en.md)　·　[操作指南 / Controls](Controls.md)　·　[提交 PR 与本地检查 / Contributing](../CONTRIBUTING.md)
 
 下列命令从仓库根目录执行。交互页面可以单独离线打开。修改代码或模板后才需要重新打包。以 Python 3.13 为例，分析角色语音和录制视频都需要系统能运行 FFmpeg。
 
@@ -39,7 +39,7 @@ After changes to player code such as `dance.js` or `expressions.js`, run `python
 | `02_Source/face_kit.py` | 从同一套代码生成[独立面捕模块](FaceTrackingKit.zip)，接入方式见[使用说明](FaceTrackingKit.md) |
 | `02_Source/tracking_tests/` | 映射测试、假设备浏览器检查和录像对比 · Mapping tests, simulated inputs and recording comparisons |
 
-在仓库根目录运行 `python3 02_Source/portal.py --hands` 可用当前面捕、手捕及渲染源码单独重建[面捕与手捕联动版](../01_Player/Live.html)。`python3 02_Source/hand_test.py` 重建独立手部检测页（本地生成 `HandTest.html`）。[操作和复测说明](HandTracking.md)
+在仓库根目录运行 `python3 02_Source/portal.py --hands` 可用当前面捕、手捕及渲染源码重建测试用的 `01_Player/Handcap.html`。更新[公开版](../01_Player/Live.html)还需执行下方的网页导出步骤。`python3 02_Source/hand_test.py` 重建独立手部检测页（本地生成 `HandTest.html`）。[操作和复测说明](HandTracking.md)
 
 单独重建[个人校准版](Tracking.md)时，在仓库根目录执行以下命令。两个播放器均从当前渲染源码与已有模型组装，不会改写舞蹈版或普通网页。RTMW3D 实验版需在重建联动版后按 [HandTracking.md](HandTracking.md) 重新打包。
 
@@ -47,7 +47,8 @@ After changes to player code such as `dance.js` or `expressions.js`, run `python
 python3 02_Source/portal.py --face
 python3 02_Source/portal.py --hands
 python3 02_Source/face_kit.py
-node --test 02_Source/tracking_tests/test_face*.cjs
+npm ci --prefix 02_Source/tracking_tests --ignore-scripts --no-audit --no-fund
+npm test --prefix 02_Source/tracking_tests
 python3 02_Source/tracking_tests/check_face_fit.py
 python3 02_Source/tracking_tests/benchmark_arm_live.py --guide --both-hands 01_Player/Handcap.html
 ```
@@ -97,6 +98,7 @@ Start at the repository root. The base tests use synthetic inputs. The enhanced 
 cd 02_Source/tracking_tests
 node test_tracking.cjs ../tracking.js
 node test_enhanced.cjs ../tracking.js
+node --test test_face_calibration.cjs
 for clip in raw1.json raw2.json
 do
   node ab_eval.cjs "$clip" baselines/tracking.v3.js ../tracking.js
@@ -150,17 +152,20 @@ The web build shares face, shoulder and hand tracking. When one hand disappears 
 
 角色完全滚出视口后，页面暂停角色绘制和视频帧推理。返回时恢复当前姿势。浏览器切换页面时，原页面停止相机并释放识别线程，后退后需手动重新开启。海报中的三维图离屏 0.5 秒后释放图集纹理和屏幕尺寸的绘图缓冲区，保留图层选择和视角。哥伦比娅的手形在局部坐标下完全相同时复用着色结果，最终的位置和遮挡仍按当前帧计算。
 
-下面的测试使用 Node.js 内置模块，检查捕捉启停、手部判定、手形复用、两页实际加载的识别代码、识别分块与角色数据还原、遮肩和屈肘回位。先构建网页，再在同一终端运行。
+下面的测试使用 Node.js 内置模块，检查捕捉启停、手部判定、手形复用、两页实际加载的识别代码、识别分块与角色数据还原、遮肩和屈肘回位，以及公开文件清单和内容哈希。先构建网页，再在同一终端运行。
 
 ```sh
 node --test 02_Source/tracking_tests/test_hand_input.cjs 02_Source/tracking_tests/test_capture_lifecycle.cjs
-node 02_Source/tracking_tests/check_columbina_gloves.cjs "$out/dist"
-node 02_Source/tracking_tests/check_columbina_body.cjs "$out/dist"
-node 02_Source/tracking_tests/check_player_pack.cjs "$out/dist"
-node 02_Source/tracking_tests/check_arm_constraints.cjs "$out/dist"
+(
+  set -e
+  for check in 02_Source/tracking_tests/check_*.cjs; do
+    node "$check" "$out/dist"
+  done
+  python3 02_Source/tracking_tests/check_live_web.py --synthetic "$out/dist"
+)
 ```
 
-在同一终端运行 `python3 02_Source/tracking_tests/check_live_web.py "$out/dist"` 可以测试预览、正面姿势、弱网重试、按需启动、资源复用、离屏暂停、返回恢复及关闭摄像头。测试使用上文的本地模拟摄像头素材。
+最后一条需要 Playwright 和 Chromium，使用浏览器的合成画面测试预览、弱网重试、按需启动、资源复用、离屏暂停、返回恢复及关闭摄像头。去掉 `--synthetic` 会使用上文的本地录制素材，额外验证人脸和身体姿态识别。
 
 海报和两份 README 共用[网页海报源文件](../02_Source/site_workflow.py)。在上面的网页构建完成后，用同一终端的 `$out` 重建 HTML、制作记录的横幅和 2400 像素宽的海报切片。导出切片需要 Playwright、Chromium 和 Pillow。
 
@@ -173,7 +178,7 @@ python3 02_Source/poster_bands.py --dist "$out/dist" --out 00_Start/Poster
 
 Open [localhost:8080](http://localhost:8080/) and switch players with the portraits. Switching stops capture. The new player waits for a click before starting the camera. To rebuild the offline poster and both README image sets, run the two poster commands above after building the site. The HTML embeds both sets of layers. The portraits switch Figures 1–5, 12 and 13 in place. Select a numbered cut in the tree to replay that round. Open launches the selected player. The image export uses Playwright, Chromium and Pillow.
 
-两位角色、手部素材和网页构建文件的清单见 [Pages 工作流](../.github/workflows/pages.yml)。发布时在 `main` 上手动运行 **Publish the interactive demo**。
+两位角色、手部素材和网页构建文件的清单见 [CI 工作流](../.github/workflows/ci.yml)。发布时在 `main` 上手动运行 [Publish the interactive demo](../.github/workflows/pages.yml)，通过同一组检查后才会部署。
 
 ## 导出 · Record
 

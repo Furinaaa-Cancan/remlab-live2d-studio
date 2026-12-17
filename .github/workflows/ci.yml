@@ -1,0 +1,143 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+  workflow_call:
+    inputs:
+      upload_pages:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  source:
+    name: Source checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /01_Player/player.cjs
+            /02_Source/
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check Python and JavaScript syntax and exclude local recordings
+        run: bash 02_Source/tracking_tests/check_source.sh
+
+  tracking:
+    name: Tracking tests
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /01_Player/Motion.html
+            /01_Player/templates/
+            /02_Source/
+            /03_Assets/Motion/
+            /03_Assets/Vendor/mediapipe/
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install tracking test dependencies
+        run: |
+          python -m pip install --only-binary=:all: -r 02_Source/requirements.txt
+          npm ci --prefix 02_Source/tracking_tests --ignore-scripts --no-audit --no-fund
+      - name: Rebuild the offline test player from source
+        run: python3 02_Source/portal.py --hands
+      - name: Run all tracking tests that do not need personal recordings
+        run: npm test --prefix 02_Source/tracking_tests
+
+  site:
+    name: Pages build and browser tests
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /00_Start/Figures/Vision.jpg
+            /01_Player/Columbina.html
+            /01_Player/Columbina.webp
+            /01_Player/Live.html
+            /01_Player/Live.webp
+            /01_Player/templates/Handcap.part.html
+            /01_Player/templates/Facecap.part.html
+            /02_Source/
+            /03_Assets/Hands/
+            /03_Assets/Workflow/
+            /04_Media/HandJointCheck.mp4
+            /05_Artwork/Layers.html
+            /05_Artwork/Columbina.html
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install web build and browser dependencies
+        run: |
+          grep -hE '^(numpy|Pillow|playwright)==' 02_Source/requirements{,-tools}.txt > "$RUNNER_TEMP/web.txt"
+          python -m pip install --only-binary=:all: -r "$RUNNER_TEMP/web.txt"
+      - name: Build both players, posters and layer viewers
+        run: python3 02_Source/site_capture.py --dist "$RUNNER_TEMP/player/dist"
+      - name: Check public files, shared assets and shipped tracking code
+        run: |
+          for check in 02_Source/tracking_tests/check_*.cjs; do
+            node "$check" "$RUNNER_TEMP/player/dist"
+          done
+      - name: Install Chromium
+        run: python -m playwright install --with-deps --only-shell chromium
+      - name: Exercise both players with Chromium's synthetic camera
+        run: python3 02_Source/tracking_tests/check_live_web.py --synthetic "$RUNNER_TEMP/player/dist"
+      # Only the manual Pages workflow requests an artifact. PRs never upload one.
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: inputs.upload_pages && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: ${{ runner.temp }}/player/dist
+
+  required:
+    name: PR checks
+    needs: [source, tracking, site]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every stage to pass, including after an upstream failure
+        env:
+          SOURCE: ${{ needs.source.result }}
+          TRACKING: ${{ needs.tracking.result }}
+          SITE: ${{ needs.site.result }}
+        run: |
+          echo "Source $SOURCE | Tracking $TRACKING | Site $SITE"
+          [[ "$SOURCE" == success && "$TRACKING" == success && "$SITE" == success ]]
