@@ -127,3 +127,71 @@ test('Columbina drag keeps the elbow continuous past the face',()=>{
     }
   }
 });
+
+// Lifting a hand from beside her face to above her shoulder turns the elbow
+// about 95 degrees. It turned within a short span of reach, so the elbow ran
+// about five times as far as the hand and a quick lift threw it from her side
+// to overhead in a few frames. It now moves at most about 2.5 times as far.
+test('Columbina drag lifts the elbow no faster than about three times the hand',()=>{
+  const raw=zlib.gunzipSync(read(other.match(/columbina-[a-f0-9]+\.bin/)[0]));
+  const scene=JSON.parse(raw.subarray(4+raw.readUInt32LE()).toString());
+  const ref={...scene.sand,gloveRig:scene.gloveRig};
+  const solver=block(other,'const HandDrag=(()=>{','\n})();')+'\n})();';
+  const api=new Function('performance',solver+';return HandDrag')({now:()=>0});
+  for(const n of [496,635,0])for(const side of [0,1]){
+    const arm=api.create({canvas,model:ref,hit:s=>s===side});
+    const sample=()=>arm.frame(n,box,unit,0)[side];
+    const [ax,ay]=ref.anchors[side][0],rest=ref.arms[n][side],k=ax<480?-1:1;
+    for(const [sx,sy] of [[-20,-60],[-40,-20],[10,-80],[-60,40],[30,60]])
+    for(const [ex,ey] of [[60,-230],[120,-200],[160,-120],[100,-260]]){
+      arm.reset();sample();
+      assert.ok(arm.down(point(rest[2],rest[3])));
+      let px=rest[2],py=rest[3];
+      const go=(x,y,check)=>{
+        const steps=Math.ceil(hypot(x-px,y-py)/2),ox=px,oy=py,step=hypot(x-ox,y-oy)/steps;
+        let pose=sample();
+        for(let i=1;i<=steps;i++){
+          const prev=pose;
+          px=ox+(x-ox)*i/steps;py=oy+(y-oy)*i/steps;
+          arm.move(point(px,py));pose=sample();
+          if(check)assert.ok(hypot(pose[0]-prev[0],pose[1]-prev[1])<3.2*step,
+            `elbow outruns the hand (frame ${n}, arm ${side}, from ${sx},${sy} to ${ex},${ey})`);
+        }
+      };
+      go(ax+k*sx,ay+sy,false);go(ax+k*ex,ay+ey,true);
+      arm.up(point(px,py));
+    }
+  }
+});
+
+// A person lifting a hand to the head brings the elbow forward, so from the
+// front the upper arm looks shorter. Swung at full length in the picture plane
+// the elbow ran out past her side like a windmill and left the frame.
+test('Columbina drag brings a raised elbow forward',()=>{
+  const raw=zlib.gunzipSync(read(other.match(/columbina-[a-f0-9]+\.bin/)[0]));
+  const scene=JSON.parse(raw.subarray(4+raw.readUInt32LE()).toString());
+  const ref={...scene.sand,gloveRig:scene.gloveRig};
+  const solver=block(other,'const HandDrag=(()=>{','\n})();')+'\n})();';
+  const api=new Function('performance',solver+';return HandDrag')({now:()=>0});
+  let raised=0;
+  for(const n of [496,635,0])for(const side of [0,1]){
+    const arm=api.create({canvas,model:ref,hit:s=>s===side});
+    const sample=()=>arm.frame(n,box,unit,0)[side];
+    const [ax,ay]=ref.anchors[side][0],rest=ref.arms[n][side],k=ax<480?-1:1;
+    const upper=hypot(rest[0]-ax,rest[1]-ay);
+    for(const [ex,ey] of [[60,-230],[120,-200],[160,-120],[100,-260],[200,-60]]){
+      arm.reset();sample();
+      assert.ok(arm.down(point(rest[2],rest[3])));
+      const tx=ax+k*ex,ty=ay+ey,steps=60;
+      for(let i=1;i<=steps;i++)arm.move(point(rest[2]+(tx-rest[2])*i/steps,rest[3]+(ty-rest[3])*i/steps));
+      const pose=sample(),r=hypot(pose[0]-ax,pose[1]-ay);
+      if(pose[1]<ay+20){
+        raised++;
+        assert.ok(r<.86*upper,`raised elbow at full length (frame ${n}, arm ${side}, to ${ex},${ey}): ${(r/upper).toFixed(2)}`);
+        assert.ok(r>.55*upper,`raised elbow folded into the shoulder (frame ${n}, arm ${side}, to ${ex},${ey})`);
+      }
+      arm.up(point(tx,ty));
+    }
+  }
+  assert.ok(raised>=12,`only ${raised} raised poses checked`);
+});

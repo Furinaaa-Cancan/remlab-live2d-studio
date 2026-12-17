@@ -48,6 +48,88 @@ NEAR_SHOULDER = """    const r=hypot(x,y),near=.25*l;
     return [atan2(y,side*x),"""
 
 
+# Columbina's elbow turns from its caught direction towards the wrist's as the
+# hand leaves the shoulder. That turn used a fixed span of reach, 0.44 to 0.90 of
+# the upper arm: lifting a hand from her cheek over her head swung the elbow
+# about 95 degrees there, 5 units for each unit the hand travelled, so a quick
+# lift threw the elbow from her side to above the shoulder in a few frames.
+# Widen the span with the angle to cover, so the elbow moves at most about 2.5
+# times as far as the hand. Small turns keep the old span.
+BLEND = "    const blend=ramp(0,90,move)*ramp(.44*l,.90*l,d);\n"
+TURN = "    const turn=aim+(2.35-aim)*(1-ramp(-PI,-1.67,bearing));\n"
+SPREAD = TURN + """    const half=Math.min(.55*l,Math.max(.23*l,.3*l*Math.abs(turn-pole)));
+    const blend=ramp(0,90,move)*ramp(.67*l-half,.67*l+half,d);
+"""
+
+# Raising a hand to her head swung the elbow round the shoulder at the full
+# length of the upper arm, like a windmill in the picture plane: out past her
+# side and up. A person lifting a hand brings the elbow forward as well, in
+# the plane of the shoulder blade and more so with the hand at the head, so
+# seen from the front the upper arm shortens. Shorten it as the arm rises from
+# hanging to level, by up to FORWARD, and keep that while it is raised. The
+# depth this gives the elbow is what spatial() already reads from the
+# projected length. Crossing the chest keeps its own, larger shortening.
+FORWARD = 0.3
+RADIUS = "    const limit=Math.max(d-bound,l*(1-.49*inward*blend)-(l-startRadius)*(1-ramp(0,100,move)));\n"
+RAISED_RADIUS = """    const lifted=ramp(0,90,move)*ramp(.35,1.45,PI/2-theta);
+    const limit=Math.max(d-bound,l*(1-Math.max(.49*inward*blend,%s*lifted))-(l-startRadius)*(1-ramp(0,100,move)));
+""" % FORWARD
+
+# With the elbow raised, the armpit read heavier than the rest of her skin:
+# a pink shadow with a fold line down its middle, the underarm sampled from the
+# hanging-arm drawing with its own creases, and the arm's ink outline along the
+# top of the web, which then lies across her chest. Keep each, lighter: the
+# shadow and fold at ARMPIT_SHADE, the underarm texture at ARMPIT_TEXTURE, and
+# the top edge of the outline at ARMPIT_CREST less. The web's lower edge
+# against the dress keeps its full outline.
+ARMPIT_SHADE, ARMPIT_TEXTURE, ARMPIT_CREST = 0.45, 0.5, 0.6
+ARMPIT = [
+    ("  float web=0.,pit=0.;\n", "  float web=0.,pit=0.,crest=0.;\n"),
+    ("    float sideDist=min(root.x-edge,root.y+48.);\n",
+     "    float sideDist=min(root.x-edge,root.y+48.);\n    crest=smoothstep(-6.,6.,root.x-edge-root.y-48.);\n"),
+    ("    skin=mix(skin,underarm,web*(1.-blend));\n    skin-=vec3(.036,.116,.108)*pit*(1.-blend);\n",
+     "    skin=mix(skin,underarm,%s*web*(1.-blend));\n    skin-=vec3(.036,.116,.108)*%s*pit*(1.-blend);\n"
+     % (ARMPIT_TEXTURE, ARMPIT_SHADE)),
+    ("  float ink=1.-smoothstep(.84,2.23,dist);\n",
+     "  float ink=(1.-smoothstep(.84,2.23,dist))*(1.-%s*crest*spread);\n" % ARMPIT_CREST),
+]
+
+# The cuff and shoulder trim jumped from behind her hair and sleeve to the front
+# layer in the frame the elbow rose 16 units above the shoulder. Draw them in
+# both places as the elbow rises, the front copy fading in, eased over about
+# 50 ms so a fast lift still crosses over several frames. Where nothing lies
+# between the two copies the pair must look like one cuff: the copy behind is
+# scaled per pixel by (1-r)/(1-r*a), which makes front over back exactly the
+# cuff for any coverage a, including the sheer ruffle. Where hair covers the
+# copy behind, the cuff fades in over it. At rest and fully raised it is drawn
+# once, as before. The raised upper arm grows in front from the elbow in the
+# shader and reaches the cuff, a third of the way down, once the elbow is about
+# 60 units up: by then the front copy is opaque, or the arm would show through
+# a half-faded cuff.
+CUFF = "    if(clothes)(above?front:lift).push(clothes.cuff,clothes.trim)\n"
+CUFF_FADE = """    if(clothes){
+     const rise=above?A[1]-ey:0,k=1-Math.exp(-dt/.05);
+     const goal=range(rise,16,56),floor=range(rise,40,60);
+     a.raise=Math.max(floor,a.raise==null?goal:a.raise+(goal-a.raise)*(k>0?k:0));
+     const r=a.raise,both=r>.002&&r<.998,parts=[clothes.cuff,clothes.trim];
+     if(r<.998)lift.push(...parts.map(part=>both?{part,under:r}:part));
+     if(r>.002)front.push(...parts.map(part=>both?{part,alpha:r}:part))
+    }
+"""
+HIDDEN_CUFF = "    if(clothes)behind.push(clothes.cuff,clothes.trim)\n"
+OPACITY = "   const f=frame[name],opacity=f?.opacity??L.opacity;\n"
+ITEM_OPACITY = "   const f=frame[name],opacity=(f?.opacity??L.opacity)*(item.alpha??1);\n"
+UNDER = [
+    ("uniform int armPart; uniform sampler2D wrapAtlas; uniform bool worn;",
+     "uniform int armPart; uniform sampler2D wrapAtlas; uniform bool worn; uniform float under;"),
+    ("    frag=texture(tex,st)*opacity;\n",
+     "    frag=texture(tex,st)*opacity;\n    if(under>0.)frag*=(1.-under)/max(.001,1.-under*frag.a);\n"),
+    ("['view','blend','bone','opacity',", "['view','blend','bone','opacity','under',"),
+    ("   gl.uniform1i(loc.armPart,item.raised?4:item.armFront?3:(f?.partId??0));\n",
+     "   gl.uniform1i(loc.armPart,item.raised?4:item.armFront?3:(f?.partId??0));gl.uniform1f(loc.under,item.under||0);\n"),
+]
+
+
 def _before(text, first, last):
     i = text.index(first)
     return text[i:text.index(last, i)]
@@ -79,7 +161,17 @@ def wire_arm(runtime: str, columbina: bool) -> str:
     source = _replace(source, cap, """      if(h.live)h.lengths[0]=Math.max(h.lengths[0],upper);
 """ + cap)
     if columbina:
-        return _replace(source, HINGE, NEAR_SHOULDER)
+        source = _replace(source, HINGE, NEAR_SHOULDER)
+        source = _replace(source, BLEND, "")
+        source = _replace(source, TURN, SPREAD)
+        source = _replace(source, RADIUS, RAISED_RADIUS)
+        source = _replace(source, CUFF, CUFF_FADE)
+        source = _replace(source, HIDDEN_CUFF, HIDDEN_CUFF.replace("    if(clothes)", "    a.raise=0;if(clothes)"))
+        for old, new in ARMPIT:
+            source = _replace(source, old, new)
+        for old, new in UNDER:
+            source = _replace(source, old, new)
+        return _replace(source, OPACITY, ITEM_OPACITY)
 
     start = runtime.index(DRAG)
     end = runtime.index("\n})();", start)
