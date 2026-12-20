@@ -313,7 +313,7 @@ The [dialogue manifest](../03_Assets/Voice/lines.json) lists three Mandarin char
 
 ## Reproduction and verification
 
-**Offline use**　[Download the HTML file](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html) (about 17 MB) and open it in a browser with WebGL 2. It includes the model and audio. [Release notes and checksums](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [Private npm package](../01_Player/README.md)
+**Offline use**　[Download the HTML file](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.1.0/Sandrone-Live2D-v1.1.0.html) (about 38 MB) and open it in a browser with WebGL 2. It includes the model and audio. [Release notes and checksums](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [Private npm package](../01_Player/README.md)
 
 **Build from source**　Use Python 3.13 and FFmpeg. Run these commands from the repository root on macOS or Linux.
 

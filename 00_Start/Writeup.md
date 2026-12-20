@@ -313,7 +313,7 @@ P = C + a\,(H - C) + b\,(V - C) + ab\,(D - H - V + C)
 
 ## 复现与验证
 
-**离线使用**　[下载单文件 HTML](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.0.0/Sandrone-Live2D-v1.0.0.html)（约 17 MB），用支持 WebGL 2 的浏览器打开。模型和声音已内嵌。[v1.0.0 发布说明与校验文件](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [私有 npm 包说明](../01_Player/README.md)
+**离线使用**　[下载单文件 HTML](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/download/v1.1.0/Sandrone-Live2D-v1.1.0.html)（约 38 MB），用支持 WebGL 2 的浏览器打开。模型和声音已内嵌。[v1.0.0 发布说明与校验文件](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases/tag/v1.0.0) · [私有 npm 包说明](../01_Player/README.md)
 
 **从源码构建**　在仓库根目录使用 Python 3.13 和 FFmpeg。以下命令适用于 macOS 和 Linux。
 
