@@ -1,0 +1,70 @@
+name: Desktop app (macOS)
+
+# Builds 桑多涅.app and the DMG installer on Apple silicon from the public
+# source and self-checks the packaged app. A tag desktop-v<version> makes a
+# draft release with the DMG and SHA256SUMS.txt for the owner to look over
+# and publish; run by hand it only builds and checks.
+on:
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio'
+    runs-on: macos-15
+    timeout-minutes: 40
+    permissions:
+      contents: write   # the draft release on tag pushes
+    defaults:
+      run:
+        working-directory: 06_Desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /06_Desktop/
+            /01_Player/index.html
+            /01_Player/Live.html
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check the tag matches the version
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./package.json").version')"
+      - name: Install the Electron runtime
+        run: |
+          npm ci --ignore-scripts
+          npx install-electron
+      - name: Build the app and the installer
+        run: |
+          sh tools/package-mac.sh "$RUNNER_TEMP/app"
+          sh tools/make-dmg.sh "$RUNNER_TEMP/app/桑多涅.app" "$RUNNER_TEMP/dist"
+      - name: Self-check the packaged app
+        run: |
+          REMLAB_DESKTOP_CHECK_DIR="$RUNNER_TEMP/check" "$RUNNER_TEMP/app/桑多涅.app/Contents/MacOS/Electron" --self-check
+      - name: Draft a release with the installer
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Links in the notes point at this tag rather than main.
+          notes="$RUNNER_TEMP/notes.md"
+          sed "s|/blob/main/|/blob/$GITHUB_REF_NAME/|g; s|/tree/main/|/tree/$GITHUB_REF_NAME/|g" dmg/发布说明.md > "$notes"
+          cd "$RUNNER_TEMP/dist"
+          shasum -a 256 ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "桑多涅 · Mac 桌面版 ${GITHUB_REF_NAME#desktop-v}" --notes-file "$notes" \
+            ./*.dmg SHA256SUMS.txt

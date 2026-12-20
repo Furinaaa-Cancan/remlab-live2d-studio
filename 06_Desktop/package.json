@@ -1,0 +1,23 @@
+{
+  "name": "@furinaaa-cancan/sandrone-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "桑多涅桌面挂件：Mac 菜单栏应用，摄像头识别面部、身体和双手",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "electron . --self-check",
+    "package": "sh tools/package-mac.sh",
+    "dmg": "sh tools/make-dmg.sh"
+  },
+  "devDependencies": {
+    "electron": "44.4.5"
+  },
+  "productName": "桑多涅",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Furinaaa-Cancan/remlab-live2d-studio.git",
+    "directory": "06_Desktop"
+  }
+}

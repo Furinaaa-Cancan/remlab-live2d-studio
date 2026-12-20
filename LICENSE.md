@@ -8,6 +8,7 @@
 
 - [02_Source](02_Source/) 中的程序和构建脚本
 - [播放器界面模板](01_Player/templates/) 与[本地预览程序](01_Player/player.cjs)
+- [Mac 桌面应用](06_Desktop/) 的程序和打包脚本
 - [GitHub Actions 工作流](.github/workflows/)
 
 在许可允许的范围内，可以学习、运行、修改和分享上述代码。分享代码或改编版本时，请附上许可全文或[许可原文链接](https://polyformproject.org/licenses/noncommercial/1.0.0)，并保留下方的署名声明。制作自己的模型时，请使用有权使用的素材。
@@ -18,7 +19,7 @@
 
 ## English
 
-The original code in `02_Source/`, `01_Player/templates/`, `01_Player/player.cjs` and `.github/workflows/` is available under the [PolyForm Noncommercial License 1.0.0](LICENSES/PolyForm-Noncommercial-1.0.0.txt). Commercial use requires separate permission. When sharing covered code or modifications, include the license or its [URL](https://polyformproject.org/licenses/noncommercial/1.0.0) and retain the required notice below.
+The original code in `02_Source/`, `01_Player/templates/`, `01_Player/player.cjs`, `06_Desktop/` and `.github/workflows/` is available under the [PolyForm Noncommercial License 1.0.0](LICENSES/PolyForm-Noncommercial-1.0.0.txt). Commercial use requires separate permission. When sharing covered code or modifications, include the license or its [URL](https://polyformproject.org/licenses/noncommercial/1.0.0) and retain the required notice below.
 
 The code license excludes character designs, illustrations, PSDs, layers, model and motion data, recordings, music, screenshots, videos and written content. It does not license the bundled HTML players, releases, packages or hosted demo as a whole. Their respective rights holders retain their rights. Public access grants no permission to redistribute, resell or commercially use these assets or bundles. Third-party dependencies retain their own licenses.
 

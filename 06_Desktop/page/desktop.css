@@ -1,0 +1,26 @@
+/* Desktop shell: show only the character on a transparent window. */
+html.desktop, html.desktop body, html.desktop main, html.desktop .preview, html.desktop .portrait {
+  background: transparent !important;
+}
+html.desktop main {display: block !important; height: 100vh !important; grid-template: none !important}
+html.desktop header.top, html.desktop aside, html.desktop .player {display: none !important}
+html.desktop .preview, html.desktop .portrait {position: fixed !important; inset: 0 !important; display: block !important; overflow: visible !important}
+html.desktop #stage {
+  position: fixed !important; inset: 0 !important; left: 0 !important;
+  width: 100% !important; height: 100% !important; transform: none !important;
+}
+html.desktop #b-loading {
+  align-self: end; justify-self: center; margin-bottom: 12px;
+  background: #151b25cc; color: #fff; border-radius: 8px; padding: 3px 10px; font-size: 12px;
+}
+
+/* Cursors: the player keeps its own for the gloves (.target, .holding). */
+html.desktop #stage canvas {cursor: default}
+html.desktop.desk-head #stage canvas:not(.target) {cursor: grab}
+html.desktop.desk-body #stage canvas:not(.target) {cursor: move}
+html.desktop.desk-moving, html.desktop.desk-moving * {cursor: move !important}
+html.desktop #stage canvas.holding {cursor: grabbing}
+
+/* Live page: the camera card, face-fit panel and hand bar are driven from the
+   toolbar and not shown. */
+html.desktop #cam, html.desktop #fit-panel, html.desktop #hand-bar {display: none !important}

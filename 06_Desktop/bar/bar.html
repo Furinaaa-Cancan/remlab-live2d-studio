@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src remlab://app; style-src remlab://app">
+<title>桑多涅工具条</title>
+<link rel="stylesheet" href="remlab://app/bar/bar.css">
+</head>
+<body>
+<div class="cap" id="cap">
+  <button id="camera" class="big" data-action="camera">
+    <svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg>
+  </button>
+  <div id="status" class="st">摄像头</div>
+  <div class="live-only">
+    <button id="calibrate" data-action="calibrate" data-tip="重新校准" data-note="正对屏幕，双肩放松">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>
+    </button>
+    <button id="wide" data-action="wide" data-tip="双臂全景" data-note="缩小人物，给张开和举高的手留空间">
+      <svg viewBox="0 0 24 24"><path d="M3 12h18M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5"/></svg>
+    </button>
+  </div>
+  <i class="sep"></i>
+  <button id="lock" data-action="lock" data-tip="锁定" data-note="人物点击穿透，再点一次解锁">
+    <svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path class="open" d="M8 10.5V7.5a4 4 0 0 1 7.6-1.8"/><path class="shut" d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+  </button>
+  <button id="more" data-tip="设置" data-note="大小、帧率、置顶、开机启动" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+  </button>
+  <i class="sep"></i>
+  <button id="quit" data-action="quit" data-tip="退出桑多涅" data-note="再打开：桑多涅桌面版文件夹里的桑多涅">
+    <svg viewBox="0 0 24 24"><path d="M12 3.5v8"/><path d="M7.2 6.6a7 7 0 1 0 9.6 0"/></svg>
+  </button>
+</div>
+
+<section id="panel" class="panel" aria-hidden="true">
+  <header>
+    <b>设置</b>
+    <button id="close" class="x" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </header>
+  <div class="row col">
+    <div class="lab"><span>大小</span><output id="size-v"></output></div>
+    <input id="size" type="range" min="240" max="1200" step="1" value="480">
+    <div class="ticks" id="ticks"></div>
+  </div>
+  <div class="row col">
+    <div class="lab"><span>帧率</span></div>
+    <div class="seg" id="rate"></div>
+    <small id="rate-note" class="note"></small>
+  </div>
+  <label class="row sw"><span>风吹动头发和衣摆</span><input id="wind" type="checkbox"><i></i></label>
+  <label class="row sw"><span>始终置顶</span><input id="top" type="checkbox"><i></i></label>
+  <label class="row sw" id="login-row"><span>登录时自动打开</span><input id="login" type="checkbox"><i></i></label>
+  <div class="row"><button id="home" class="plain">回到屏幕右下角</button></div>
+</section>
+
+<div id="tip" class="tip"><b></b><span></span></div>
+<script src="remlab://app/bar/bar.js"></script>
+</body>
+</html>
