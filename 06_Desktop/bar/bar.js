@@ -76,6 +76,7 @@ for (const [id, label] of [['auto', '自动'], ['60', '60 帧'], ['30', '30 帧'
   rate.append(b);
 }
 
+$('wind').addEventListener('change', e => bar.set('wind', e.target.checked));
 $('top').addEventListener('change', e => bar.set('top', e.target.checked));
 $('login').addEventListener('change', e => bar.set('login', e.target.checked));
 $('home').addEventListener('click', () => bar.set('home'));
@@ -96,6 +97,7 @@ function showPrefs(p) {
   if (!sliding) { size.value = p.height; showSize(p.height); }
   for (const b of rate.children) b.setAttribute('aria-pressed', String(b.dataset.rate === p.rate));
   rateNote.textContent = RATE_NOTES[p.rate] || '';
+  $('wind').checked = !!p.wind;
   $('top').checked = p.top;
   $('login-row').hidden = p.login === null;
   $('login').checked = !!p.login;

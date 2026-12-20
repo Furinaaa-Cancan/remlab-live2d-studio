@@ -63,6 +63,31 @@ ready.then(async () => {
   const REST = roots.length - 1;
   s.play(false);
   s.pose(REST);
+
+  // Wind (the player's default) keeps her hair, ribbons and skirt moving all
+  // the time. Here it is off unless switched on in the settings: calm() holds
+  // the cloth on its windless springs whatever the wind value is. Switching
+  // eases the wind strength over about a second instead of cutting.
+  const FULL_WIND = s.state().wind || 100;
+  let windOn = false, windFade = null;
+  s.calm(true);
+  function setWind(on, now = false) {
+    on = !!on;
+    if (on === windOn && !windFade) return;
+    windOn = on;
+    cancelAnimationFrame(windFade); windFade = null;
+    if (now) { s.wind(FULL_WIND); s.calm(!on); return; }
+    const from = on ? 0 : FULL_WIND, to = on ? FULL_WIND : 0, start = performance.now();
+    if (on) { s.wind(0); s.calm(false); }
+    const step = t => {
+      const f = Math.min(1, (t - start) / 1000), k = f * f * (3 - 2 * f);
+      s.wind(from + (to - from) * k);
+      if (f < 1) { windFade = nativeFrame(step); return; }
+      windFade = null;
+      if (!on) { s.calm(true); s.wind(FULL_WIND); }
+    };
+    windFade = nativeFrame(step);
+  }
   if (typeof s.faceGuide === 'function') {
     const set = s.faceGuide;
     let theirs = null;
@@ -265,6 +290,7 @@ ready.then(async () => {
   desk.onCommand(c => {
     switch (c && c.type) {
       case 'rate': rate = ['auto', '60', '30'].includes(c.value) ? c.value : 'auto'; pace(); break;
+      case 'wind': setWind(c.on, !!c.now); break;
       case 'pause': paused = !!c.on; break;
       case 'camera':
         if (c.on) startCamera();
@@ -296,7 +322,7 @@ ready.then(async () => {
       return {x: r.left + (cx - x0) * kx, y: r.top + (cy - y0) * ky, rx: HEAD.rx * kx, ry: HEAD.ry * ky};
     },
     canvas: () => ({w: canvas.width, h: canvas.height, ...canvas.getBoundingClientRect().toJSON()}),
-    state: () => ({...s.state(), interactive, holding, moving: !!moving, gap, paused, camera: camera()}),
+    state: () => ({...s.state(), windOn, interactive, holding, moving: !!moving, gap, paused, camera: camera()}),
     fps(ms = 2000) {
       const start = frames;
       return new Promise(done => setTimeout(() => done((frames - start) * 1000 / ms), ms));

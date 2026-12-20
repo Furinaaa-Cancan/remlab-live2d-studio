@@ -88,7 +88,10 @@ if (FAKE_CAMERA) {
 if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
-let settings = {height: 480, rate: 'auto', top: true, locked: false, x: null, y: null, wide: false};
+// wind: the player's wind blowing her hair, ribbons and skirt. Off by
+// default: she starts standing still (blinking, breathing) and only moves
+// when the pointer or the camera moves her.
+let settings = {height: 480, rate: 'auto', top: true, wind: false, locked: false, x: null, y: null, wide: false};
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
 let over = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
@@ -109,6 +112,7 @@ function loadSettings() {
   settings.height = clampHeight(settings.height);
   if (!RATES.some(([id]) => id === settings.rate)) settings.rate = 'auto';
   settings.wide = !!settings.wide;
+  settings.wind = settings.wind === true;
 }
 function saveSettings() {
   if (SELF_CHECK) return;
@@ -336,7 +340,7 @@ let loginOn = null;
 function prefs() {
   if (loginOn === null && PACKAGED && !SELF_CHECK) loginOn = app.getLoginItemSettings().openAtLogin;
   return {height: settings.height, min: MIN_HEIGHT, max: clampHeight(1e9), sizes: SIZES.map(([, label, h]) => [label, h]),
-          rate: settings.rate, top: settings.top, login: PACKAGED ? !!loginOn : null};
+          rate: settings.rate, top: settings.top, wind: settings.wind, login: PACKAGED ? !!loginOn : null};
 }
 function barState() {
   if (!bar || bar.isDestroyed()) return;
@@ -386,6 +390,7 @@ function moreMenu() {
       label, type: 'radio', checked: settings.rate === id, click: () => { setRate(id); barState(); }
     }))},
     {label: '始终置顶', type: 'checkbox', checked: settings.top, click: () => { setTop(!settings.top); barState(); }},
+    {label: '风吹动头发和衣摆', type: 'checkbox', checked: settings.wind, click: () => { setWind(!settings.wind); barState(); }},
     {label: '锁定：整个人物点击穿透', type: 'checkbox', checked: settings.locked, click: toggleLock},
     {label: '回到屏幕右下角', click: () => { win.setBounds(homeBounds()); remember(); }},
     // Only the packaged app can register itself as a login item.
@@ -427,6 +432,7 @@ function resize(h, save = true) {
 }
 function setRate(id) { settings.rate = id; saveSettings(); send({type: 'rate', value: id}); }
 function setTop(on) { settings.top = on; saveSettings(); win.setAlwaysOnTop(on, 'floating'); }
+function setWind(on) { settings.wind = on; saveSettings(); send({type: 'wind', on}); }
 // Wheel or pinch: scale about the pointer, so the spot under it stays put.
 let zoomSave = null;
 function zoom(factor, sx, sy) {
@@ -514,6 +520,7 @@ ipcMain.on('ready', e => {
   if (!from(e, win)) return;
   switching = false;
   send({type: 'rate', value: settings.rate});
+  send({type: 'wind', on: settings.wind, now: true});
   if (mode === 'live') {
     send({type: 'wide', on: settings.wide});
     if (pendingCamera) { pendingCamera = false; send({type: 'camera', on: true}); }
@@ -556,6 +563,7 @@ ipcMain.on('bar-set', (e, name, value) => {
     case 'size-done': if (num(value)) resize(value, true); break;  // released: saved
     case 'rate': if (RATES.some(([id]) => id === value)) setRate(value); break;
     case 'top': setTop(!!value); break;
+    case 'wind': setWind(!!value); break;
     case 'login':
       if (PACKAGED && !SELF_CHECK) { app.setLoginItemSettings({openAtLogin: !!value}); loginOn = app.getLoginItemSettings().openAtLogin; }
       break;

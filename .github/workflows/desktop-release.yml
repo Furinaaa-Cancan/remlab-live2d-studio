@@ -59,7 +59,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="$PWD/dmg/发布说明.md"
+          # Links in the notes point at this tag rather than main.
+          notes="$RUNNER_TEMP/notes.md"
+          sed "s|/blob/main/|/blob/$GITHUB_REF_NAME/|g; s|/tree/main/|/tree/$GITHUB_REF_NAME/|g" dmg/发布说明.md > "$notes"
           cd "$RUNNER_TEMP/dist"
           shasum -a 256 ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt
           cat SHA256SUMS.txt
