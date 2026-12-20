@@ -6,18 +6,37 @@
 
 ## 安装和打开
 
-已经打包好的在移动硬盘上：`01_Live2D/桑多涅桌面版/桑多涅.app`，双击打开。它的设置和缓存放在旁边的 `桑多涅数据/` 文件夹，不写到 Mac 自己的硬盘（`~/Library`）。
+### 下载安装包
 
-从访达打开时 macOS 会先问「桑多涅」能不能访问可移除宗卷上的文件，点「好」；没回答之前应用停在启动中，什么都不显示。选了「不允许」会提示去「系统设置 → 隐私与安全性 → 文件与文件夹」打开，这一次在系统临时文件夹里运行、不保存设置。第一次点摄像头按钮时还会问能不能用摄像头。应用是本机临时签名，每次重新打包后这两个都会重新问一次。
+到仓库的 [Releases](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases) 下载 `桑多涅-<版本>-mac-arm64.dmg`（约 140 MB；需要 Apple 芯片的 Mac，macOS 12 或更新）。双击打开，把「桑多涅」拖到旁边的「Applications」。
 
-自己打包（需要先装好运行时，见下一节）：
+应用没有 Apple 开发者签名（要付费的开发者账号），第一次打开会被 macOS 拦下：打开一次看到提示后，到「系统设置 → 隐私与安全性」点「桑多涅」旁边的「仍要打开」。也可以在终端运行 `xattr -dr com.apple.quarantine /Applications/桑多涅.app`。安装包里的 `安装说明.txt` 写了同样的步骤。
+
+装在「应用程序」里时，设置和缓存存在 `~/Library/Application Support/桑多涅`。
+
+### 放在移动硬盘上（不写 Mac 自己的硬盘）
+
+把 `桑多涅.app` 放到任意文件夹，再在它旁边新建一个 `桑多涅数据` 文件夹：有这个文件夹时，设置和缓存都存在里面。这台 Mac 上就是这样用的：`01_Live2D/桑多涅桌面版/桑多涅.app`，双击打开。
+
+从访达打开时 macOS 会先问「桑多涅」能不能访问可移除宗卷上的文件，点「好」；没回答之前应用停在启动中，什么都不显示。选了「不允许」会提示去「系统设置 → 隐私与安全性 → 文件与文件夹」打开，这一次在系统临时文件夹里运行、不保存设置，也不会改写到 `~/Library`。第一次点摄像头按钮时还会问能不能用摄像头。应用是本机临时签名，每次重新打包后这两个都会重新问一次。
+
+### 自己打包
+
+需要先装好运行时（见下一节）：
 
 ```sh
 cd 06_Desktop
-npm run package
+npm run package   # 组装 out/桑多涅.app（约 450 MB），另留一份 zip
+npm run dmg       # 用 out/桑多涅.app 做安装包 out/桑多涅-<版本>-mac-arm64.dmg
 ```
 
-默认在 `out/桑多涅.app` 组装应用（约 450 MB），并留一份 zip（约 170 MB）。可以写别的目标文件夹，比如 `sh tools/package-mac.sh ../../01_Live2D/桑多涅桌面版`。exFAT 移动硬盘上也能打包：exFAT 把文件的扩展属性存成 `._` 小文件，签名前后各删一遍（签名只在里面留了 `com.apple.provenance`），删掉后签名照样校验通过。应用是本机临时签名（ad-hoc），给别的 Mac 用要另外签名公证。
+两个都可以写别的位置：`sh tools/package-mac.sh <目标文件夹>`、`sh tools/make-dmg.sh <桑多涅.app> <输出文件夹>`。安装包里是应用、一个指向「应用程序」的替身和 `dmg/安装说明.txt`，用 LZMA 压缩（ULMO，macOS 10.15 起能打开）；做完会挂载检查一遍内容和签名，再打印 SHA-256。做安装包的临时文件放在输出文件夹里，不放系统临时文件夹。
+
+exFAT 移动硬盘上也能打包：exFAT 把文件的扩展属性存成 `._` 小文件，签名前后各删一遍（签名只在里面留了 `com.apple.provenance`），删掉后签名照样校验通过。应用是本机临时签名（ad-hoc），没有 Apple 开发者签名和公证。
+
+### 发布到 GitHub
+
+[`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)：推送标签 `desktop-v<版本>`（和 `package.json` 的 `version` 一致，比如 `desktop-v0.1.0`）后，GitHub Actions 在 Apple 芯片的 macOS 机器上用公开源码打包应用和安装包、对打包好的应用跑一遍自检（没有摄像头视频，摄像头那几项跳过），然后建一个**草稿** Release，附上 DMG 和 `SHA256SUMS.txt`，说明文字取自 `dmg/发布说明.md`。草稿只有仓库主人看得见，检查后在 GitHub 上点发布才公开。手动运行这个工作流只打包和自检，不建 Release。
 
 ## 从代码运行
 
@@ -77,7 +96,7 @@ npm start
 
 拖到屏幕边上时按她本人算边界，不按窗口（窗口两边是空的）：往上头顶能贴到菜单栏下沿；往左、右、下最多拖出去约三分之二，至少留三分之一在屏幕上；有第二块屏幕时可以直接拖过去。边界在拖的过程中就生效，松手不会跳。
 
-鼠标在窗口外移动时眼睛也会跟着看，停下约 2.5 秒后回正。位置、大小、帧率、置顶、锁定和双臂全景会记住，存在 `桑多涅数据/desktop.json`（打包好的应用在它旁边；从代码运行时在 `06_Desktop/.data/`；自检用 `check/data/`；`REMLAB_DESKTOP_DATA` 可改）。浏览器内核的缓存也在同一个文件夹，Mac 自己的硬盘上只剩 macOS 自动写的一个 4 KB 偏好设置文件（`~/Library/Preferences/com.remlab.sandrone-desktop.plist`）。
+鼠标在窗口外移动时眼睛也会跟着看，停下约 2.5 秒后回正。位置、大小、帧率、置顶、锁定和双臂全景会记住，存在数据文件夹的 `desktop.json`：应用旁边有 `桑多涅数据` 文件夹就用它，不然是 `~/Library/Application Support/桑多涅`；从代码运行时在 `06_Desktop/.data/`；自检用 `check/data/`；`REMLAB_DESKTOP_DATA` 可改。浏览器内核的缓存也在同一个文件夹。用 `桑多涅数据` 时，Mac 自己的硬盘上只剩 macOS 自动写的一个 4 KB 偏好设置文件（`~/Library/Preferences/com.remlab.sandrone-desktop.plist`）。
 
 ## 在 macOS 上的做法
 
@@ -101,7 +120,7 @@ npm start
 - `bar/`：悬浮工具条（`bar.html`、`bar.css`、`bar.js`、`preload.js`）。
 - `design/工具条方案.html`、`.png`：选工具条样式时的三个方向（A 侧边竖条，选中；B 底部胶囊；C 角色风格），画在真实人物截图 `design/character.png` 上。
 - `preload.js`、`bar/preload.js`：页面和主进程之间仅有的通道，所有消息在主进程里核对来源。
-- `tools/package-mac.sh`：打包；`tools/make_app_icon.py`：从自检截图做应用图标；`tools/make_tray_icon.py`：菜单栏图标。
+- `tools/package-mac.sh`：打包应用；`tools/make-dmg.sh`：做安装包（`dmg/` 里是安装说明和 Release 说明）；`tools/make_app_icon.py`：从自检截图做应用图标；`tools/make_tray_icon.py`：菜单栏图标。
 
 窗口比例是 1.25（宽比高）。按每隔 10 帧量整段舞蹈，人物横向占模型坐标 −260 到 1169，播放器以 481 为中心取景，所以 1.25（左右各 775）才放得下；原画本身到腰下就结束，底边不是截断。
 
@@ -124,6 +143,6 @@ REMLAB_DESKTOP_FAKE_CAMERA=/路径/片段.y4m npm run check
 ## 还没做
 
 - 哥伦比娅。
-- 给别的 Mac 用的正式签名和公证；Windows 版。
+- Apple 开发者签名和公证（现在下载后第一次打开要手动放行）；Windows 版；自动更新。
 
 使用范围同播放器：仅限非商业体验，见 [LICENSE.md](../LICENSE.md)。

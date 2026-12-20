@@ -25,31 +25,40 @@ const BUNDLED = path.join(process.resourcesPath, 'player');
 const PACKAGED = fs.existsSync(path.join(BUNDLED, 'index.html'));
 const PLAYER_DIR = PACKAGED ? BUNDLED : path.join(__dirname, '..', '01_Player');
 const PAGES = {studio: {file: 'index.html', path: '/'}, live: {file: 'Live.html', path: '/live'}};
-// Everything the app writes (settings, Chromium's caches) stays beside it,
-// not in ~/Library: on this Mac the app lives on the external drive and
-// nothing goes on the internal disk. Packaged: a 「桑多涅数据」 folder next to
-// 桑多涅.app; from the repository: 06_Desktop/.data; the self-check: its own
-// folder under check/. REMLAB_DESKTOP_DATA overrides.
-//
-// Opened from Finder, macOS first asks whether 桑多涅 may use files on a
-// removable volume (again after every rebuild: the ad-hoc signature changes);
-// the line below waits for that answer. If the folder still cannot be
-// written, she runs once from a throwaway folder in the system's temporary
-// space and says how to allow access, instead of writing to ~/Library.
-const DATA_DIR = process.env.REMLAB_DESKTOP_DATA || (SELF_CHECK ? path.join(CHECK_DIR, 'data') :
-  PACKAGED ? path.join(path.dirname(path.resolve(process.execPath, '../../..')), '桑多涅数据') : path.join(__dirname, '.data'));
-let dataError = null, dataDir = DATA_DIR;
-try {
-  fs.mkdirSync(DATA_DIR, {recursive: true});
-  fs.accessSync(DATA_DIR, fs.constants.W_OK);
-} catch (err) {
-  dataError = err;
-  dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sandrone-'));
+// Where the app keeps settings and Chromium's caches:
+// - a 「桑多涅数据」 folder next to 桑多涅.app, if there is one: a portable
+//   copy, e.g. on an external drive, writes nothing to the Mac's own disk;
+// - otherwise (installed from the DMG into Applications) the usual
+//   ~/Library/Application Support/桑多涅;
+// - from the repository: 06_Desktop/.data; the self-check: check/data;
+//   REMLAB_DESKTOP_DATA overrides all of these.
+// On a removable volume macOS first asks whether 桑多涅 may use its files
+// (again after every ad-hoc rebuild); the first access waits for the answer.
+// A portable folder that cannot be used (access refused) never falls back to
+// ~/Library: she runs once from a throwaway folder in the system's
+// temporary space and says how to allow access.
+const BESIDE = path.join(path.dirname(path.resolve(process.execPath, '../../..')), '桑多涅数据');
+let dataError = null;
+function portableFolder() {
+  try { return fs.statSync(BESIDE).isDirectory() ? BESIDE : null; }
+  catch (err) { if (err.code !== 'ENOENT') dataError = err; return err.code === 'ENOENT' ? null : BESIDE; }
 }
-app.setPath('userData', dataDir);
-app.setPath('sessionData', dataDir);
-app.setPath('crashDumps', path.join(dataDir, 'Crashpad'));
-app.setAppLogsPath(path.join(dataDir, 'logs'));
+const DATA_DIR = process.env.REMLAB_DESKTOP_DATA || (SELF_CHECK ? path.join(CHECK_DIR, 'data') :
+  PACKAGED ? portableFolder() : path.join(__dirname, '.data'));
+let dataDir = DATA_DIR;
+if (DATA_DIR && !dataError) {
+  try {
+    fs.mkdirSync(DATA_DIR, {recursive: true});
+    fs.accessSync(DATA_DIR, fs.constants.W_OK);
+  } catch (err) { dataError = err; }
+}
+if (dataError) dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sandrone-'));
+if (dataDir) {
+  app.setPath('userData', dataDir);
+  app.setPath('sessionData', dataDir);
+  app.setPath('crashDumps', path.join(dataDir, 'Crashpad'));
+  app.setAppLogsPath(path.join(dataDir, 'logs'));
+}
 if (dataError) app.on('quit', () => fs.rmSync(dataDir, {recursive: true, force: true}));
 const ORIGIN = 'remlab://app';
 
