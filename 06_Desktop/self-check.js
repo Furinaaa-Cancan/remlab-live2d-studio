@@ -341,7 +341,11 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   fs.writeFileSync(path.join(dir, 'gaze_left.png'), left.toPNG());
   fs.writeFileSync(path.join(dir, 'gaze_right.png'), right.toPNG());
   const moved = difference(left, right);
-  check('眼睛跟着窗口外的鼠标', moved > 0.5, +moved.toFixed(2));
+  // With the system's Reduce Motion on, the player holds the eyes still (no
+  // gaze, no blink) on purpose; build machines often have it on.
+  const reduced = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+  check(reduced ? '眼睛跟着窗口外的鼠标（系统开了「减弱动态效果」，按设置不动）' : '眼睛跟着窗口外的鼠标',
+        reduced || moved > 0.5, {moved: +moved.toFixed(2), reducedMotion: reduced});
 
   // Frame rate: idle 30, forced 60 (60 is capped by the display refresh).
   await wait(2600);
@@ -355,17 +359,21 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
 
   // Wheel over the body scales the window about the pointer.
   if (body) {
-    const before = bounds();
-    await mouse('mouseMove', body[0], body[1]); await wait(150);
-    for (let i = 0; i < 4; i++) { wc.sendInputEvent({type: 'mouseWheel', x: Math.round(body[0]), y: Math.round(body[1]), deltaX: 0, deltaY: 60}); await wait(60); }
+    // Leave room to grow on a short screen (zooming stops at the screen's
+    // height, and coming back from there would not return to the start).
+    const original = bounds(), room = screen.getDisplayMatching(original).workArea.height;
+    if (original.height * 1.6 > room) { win.setBounds({...original, ...sizeOf(Math.round(room / 1.8))}); await wait(600); }
+    const before = bounds(), k = before.height / original.height, bx = Math.round(body[0] * k), by = Math.round(body[1] * k);
+    await mouse('mouseMove', bx, by); await wait(150);
+    for (let i = 0; i < 4; i++) { wc.sendInputEvent({type: 'mouseWheel', x: bx, y: by, deltaX: 0, deltaY: 60}); await wait(60); }
     await wait(300);
     const grown = bounds();
-    for (let i = 0; i < 4; i++) { wc.sendInputEvent({type: 'mouseWheel', x: Math.round(body[0]), y: Math.round(body[1]), deltaX: 0, deltaY: -60}); await wait(60); }
+    for (let i = 0; i < 4; i++) { wc.sendInputEvent({type: 'mouseWheel', x: bx, y: by, deltaX: 0, deltaY: -60}); await wait(60); }
     await wait(300);
     const back = bounds();
     check('滚轮放大', grown.height > before.height && Math.abs(grown.width / grown.height - aspect) < 0.01, [before.height, grown.height]);
     check('滚轮缩小回去', Math.abs(back.height - before.height) <= 3, [grown.height, back.height]);
-    win.setBounds(before); await wait(500);
+    win.setBounds(original); await wait(500);
   }
 
   // Every size renders the whole character.
