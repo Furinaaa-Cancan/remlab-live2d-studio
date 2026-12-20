@@ -2,6 +2,7 @@
 html.desktop, html.desktop body, html.desktop main, html.desktop .preview, html.desktop .portrait {
   background: transparent !important;
 }
+html.desktop, html.desktop body {overflow: hidden !important}
 html.desktop main {display: block !important; height: 100vh !important; grid-template: none !important}
 html.desktop header.top, html.desktop aside, html.desktop .player {display: none !important}
 html.desktop .preview, html.desktop .portrait {position: fixed !important; inset: 0 !important; display: block !important; overflow: visible !important}
@@ -14,13 +15,21 @@ html.desktop #b-loading {
   background: #151b25cc; color: #fff; border-radius: 8px; padding: 3px 10px; font-size: 12px;
 }
 
-/* Cursors: the player keeps its own for the gloves (.target, .holding). */
+/* Cursors: 桑多涅's page keeps its own for the gloves (.target, .holding).
+   哥伦比娅's page sets one on the canvas itself; the shell's win here. */
 html.desktop #stage canvas {cursor: default}
 html.desktop.desk-head #stage canvas:not(.target) {cursor: grab}
 html.desktop.desk-body #stage canvas:not(.target) {cursor: move}
 html.desktop.desk-moving, html.desktop.desk-moving * {cursor: move !important}
 html.desktop #stage canvas.holding {cursor: grabbing}
+html.desk-columbina #stage canvas {cursor: default !important}
+html.desk-columbina.desk-head #stage canvas, html.desk-columbina.desk-hand #stage canvas {cursor: grab !important}
+html.desk-columbina.desk-body #stage canvas {cursor: move !important}
+html.desk-columbina.desk-grabbing #stage canvas {cursor: grabbing !important}
 
-/* Live page: the camera card, face-fit panel and hand bar are driven from the
-   toolbar and not shown. */
-html.desktop #cam, html.desktop #fit-panel, html.desktop #hand-bar {display: none !important}
+/* The camera card, face-fit panel and hand bar are driven from the toolbar
+   and not shown; nor is the poster under 哥伦比娅's page. */
+html.desktop #cam, html.desktop #fit-panel, html.desktop #hand-bar,
+html.desktop #workflow, html.desktop #gaze-stage, html.desktop #rig-arm {display: none !important}
+/* 哥伦比娅's loading meter: shown while her model loads, gone afterwards. */
+html.desktop main:not([data-loading]) #live-meter {display: none !important}

@@ -32,10 +32,27 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
+          # 桑多涅's two pages, and what the website's build needs for
+          # 哥伦比娅's page (the same files as ci.yml's site job).
           sparse-checkout: |
             /06_Desktop/
+            /00_Start/Figures/Vision.jpg
             /01_Player/index.html
             /01_Player/Live.html
+            /01_Player/Columbina.html
+            /01_Player/Columbina.webp
+            /01_Player/Live.webp
+            /01_Player/templates/Handcap.part.html
+            /01_Player/templates/Facecap.part.html
+            /02_Source/
+            /03_Assets/Hands/
+            /03_Assets/Workflow/
+            /04_Media/HandJointCheck.mp4
+            /05_Artwork/Layers.html
+            /05_Artwork/Columbina.html
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
@@ -43,6 +60,10 @@ jobs:
       - name: Check the tag matches the version
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./package.json").version')"
+      - name: Install the website build's dependencies
+        run: |
+          grep -hE '^(numpy|Pillow)==' ../02_Source/requirements{,-tools}.txt > "$RUNNER_TEMP/web.txt"
+          python -m pip install --only-binary=:all: -r "$RUNNER_TEMP/web.txt"
       - name: Install the Electron runtime
         run: |
           npm ci --ignore-scripts

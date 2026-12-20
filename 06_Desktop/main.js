@@ -1,12 +1,15 @@
 'use strict';
-// 桑多涅 desktop app: a menu-bar app with the character floating on the
-// desktop and a small native toolbar that appears on hover.
-//
-// The character window loads a player page unchanged and injects
-// page/desktop.js and page/desktop.css. Two pages, two modes:
-//   studio  01_Player/index.html  standing with both hands down
-//   live    01_Player/Live.html   camera: face, body and both hands
-// Turning the camera on switches to live; turning it off switches back. This process owns the windows: transparency, moving,
+// 桑多涅 desktop app: a menu-bar app with a character floating on the
+// desktop and a small native toolbar that appears on hover. Two characters,
+// one on the desktop at a time, switched from the toolbar's avatar button:
+//   桑多涅    studio 01_Player/index.html     standing with both hands down
+//             live   01_Player/Live.html      camera: face, body and both hands
+//   哥伦比娅  build/site/columbina/index.html  both: the website's page
+//             (tools/prepare-columbina.py), with the camera built in
+// The character window loads a player page (unchanged but for PAGE_CHANGES)
+// and injects page/desktop.js and page/desktop.css. For 桑多涅 turning the
+// camera on switches to her live page and off switches back; 哥伦比娅's page
+// turns its own camera on and off. This process owns the windows: transparency, moving,
 // click-through on transparent pixels, the toolbar, menus, camera permission
 // and saved settings.
 const {app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, protocol, screen, powerMonitor, shell, systemPreferences} = require('electron');
@@ -24,7 +27,28 @@ const FAKE_CAMERA = process.env.REMLAB_DESKTOP_FAKE_CAMERA || '';
 const BUNDLED = path.join(process.resourcesPath, 'player');
 const PACKAGED = fs.existsSync(path.join(BUNDLED, 'index.html'));
 const PLAYER_DIR = PACKAGED ? BUNDLED : path.join(__dirname, '..', '01_Player');
-const PAGES = {studio: {file: 'index.html', path: '/'}, live: {file: 'Live.html', path: '/live'}};
+// 哥伦比娅 is the website's build of her page (tools/prepare-columbina.py):
+// columbina/index.html and the model and recognition files it loads from
+// the folder above it.
+const SITE_DIR = PACKAGED ? path.join(BUNDLED, 'site') : path.join(__dirname, 'build', 'site');
+// Characters: their pages (studio without camera, live with) as [folder,
+// file, address], the window's width for its height, and where she is in
+// the window before the page measures it [left, top, right, bottom]
+// (fractions). 桑多涅's window is wide: her dance and camera-driven arms reach
+// far out. 哥伦比娅's page frames her for any window shape; a little wider
+// than her portrait leaves room for her hands.
+const CHARACTERS = {
+  sandrone: {name: '桑多涅', note: '摄像头跟随面部、身体、双手',
+             pages: {studio: [PLAYER_DIR, 'index.html', '/'], live: [PLAYER_DIR, 'Live.html', '/live']},
+             aspect: +process.env.REMLAB_DESKTOP_ASPECT || 1.25, box: [0.245, 0.077, 0.762, 1]},
+  columbina: {name: '哥伦比娅', note: '摄像头跟随面部、身体、双手 · 点头顶扇翅膀',
+              pages: {studio: [SITE_DIR, 'columbina/index.html', '/columbina/'], live: [SITE_DIR, 'columbina/index.html', '/columbina/']},
+              aspect: 0.9, box: [0.1, 0.06, 0.94, 1]}
+};
+const ROUTES = Object.entries(CHARACTERS).flatMap(([id, c]) => Object.entries(c.pages).map(([m, [dir, file, route]]) => ({id, m, dir, file, route})));
+// A character whose page has not been built (哥伦比娅 from the repository
+// before tools/prepare-columbina.py) is listed but cannot be picked.
+const available = id => Object.values(CHARACTERS[id].pages).every(([dir, file]) => fs.existsSync(path.join(dir, file)));
 // Where the app keeps settings and Chromium's caches:
 // - a 「桑多涅数据」 folder next to 桑多涅.app, if there is one: a portable
 //   copy, e.g. on an external drive, writes nothing to the Mac's own disk;
@@ -66,7 +90,6 @@ const ORIGIN = 'remlab://app';
 // over every 10th dance frame the character spans x −260 to 1169 (the stills
 // alone −111 to 1030), so 1.25 (±775) keeps the dance inside the window. The
 // empty sides cost nothing: clicks pass through transparent pixels.
-const ASPECT = +process.env.REMLAB_DESKTOP_ASPECT || 1.25;
 const SIZES = [['small', '小', 360], ['medium', '中', 480], ['large', '大', 640]];
 const MIN_HEIGHT = 240, MAX_HEIGHT = 1200;
 // Dance frames the self-check fits in the window (camera-driven arms reach as far).
@@ -88,9 +111,9 @@ if (FAKE_CAMERA) {
 if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
-// wind: the player's wind in her hair, ribbons and skirt (on, as in the
-// player; the settings can turn it off).
-let settings = {height: 480, rate: 'auto', top: true, wind: true, locked: false, x: null, y: null, wide: false};
+// wind: the players' wind in her hair, ribbons and skirt (on, as in the
+// players; the settings can turn it off). character: who is on the desktop.
+let settings = {character: 'sandrone', height: 480, rate: 'auto', top: true, wind: true, locked: false, x: null, y: null, wide: false};
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
 let over = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
@@ -103,6 +126,9 @@ let mode = 'studio', switching = false, pendingCamera = false, checking = false;
 // ---------------------------------------------------------------- settings
 function loadSettings() {
   store = path.join(app.getPath('userData'), 'desktop.json');
+  // Tests can start with a given character.
+  const start = process.env.REMLAB_DESKTOP_CHARACTER;
+  if (start && CHARACTERS[start] && available(start)) { settings.character = start; herBox = [...cur().box]; }
   if (SELF_CHECK) return;
   try { Object.assign(settings, JSON.parse(fs.readFileSync(store, 'utf8'))); } catch {}
   const preset = SIZES.find(([id]) => id === settings.size);   // older files stored a preset name
@@ -112,7 +138,11 @@ function loadSettings() {
   if (!RATES.some(([id]) => id === settings.rate)) settings.rate = 'auto';
   settings.wide = !!settings.wide;
   settings.wind = settings.wind !== false;
+  if (start && CHARACTERS[start] && available(start)) settings.character = start;
+  if (!CHARACTERS[settings.character] || !available(settings.character)) settings.character = 'sandrone';
+  herBox = [...cur().box];
 }
+const cur = () => CHARACTERS[settings.character];
 function saveSettings() {
   if (SELF_CHECK) return;
   try { fs.writeFileSync(store, JSON.stringify(settings, null, 1)); } catch {}
@@ -123,13 +153,13 @@ function clampHeight(h) {
   const room = screen.getPrimaryDisplay().workArea.height;
   return Math.round(Math.min(Math.max(+h || 480, MIN_HEIGHT), MAX_HEIGHT, room));
 }
-function sizeOf(height) {
-  return {width: Math.round(height * ASPECT), height};
+function sizeOf(height, c = cur()) {
+  return {width: Math.round(height * c.aspect), height};
 }
 // Where she is inside the window, as fractions of its size [left, top, right,
 // bottom]: the window's sides are empty. This is the standing pose; the page
 // measures the frame actually drawn whenever a drag starts.
-let herBox = [0.245, 0.077, 0.762, 1];
+let herBox = [...CHARACTERS.sandrone.box];
 // Screen edges are worked out from her, not from the window: her head can
 // reach just under the menu bar, and at least about a third of her stays on
 // the display her middle is over (also when a monitor has been unplugged).
@@ -171,14 +201,30 @@ function bodyRoots(source) {
   if (!Array.isArray(roots) || roots.some(r => r.length !== 9)) throw new Error('model.root 格式不对');
   return roots;
 }
-// Read on every load: the pages are 40–60 MB and only one is open at a time.
-function playerHtml(m) {
-  const file = PAGES[m].file, source = fs.readFileSync(path.join(PLAYER_DIR, file), 'utf8');
+// Changes to a page's own code for the desktop, each of which must match
+// exactly once (a rebuilt page that no longer matches fails to load, and the
+// self-check with it). 哥伦比娅 left alone slowly sways her head on the
+// website; on the desktop she stands still like 桑多涅 unless you or the
+// camera move her (her eyes still follow the pointer and she blinks).
+const PAGE_CHANGES = {
+  columbina: [['const idle=reduced||manual?0:smooth((t-lastControl-2.1)/1.25);', 'const idle=0;']]
+};
+// Read on every load: the pages are 1–60 MB and only one is open at a time.
+function playerHtml({id, dir, file}) {
+  let source = fs.readFileSync(path.join(dir, file), 'utf8');
+  for (const [from, to] of PAGE_CHANGES[id] || []) {
+    const at = source.indexOf(from);
+    if (at < 0 || source.indexOf(from, at + 1) >= 0) throw new Error(`${file} 的代码和桌面版预期的不一致：${from}`);
+    source = source.slice(0, at) + to + source.slice(at + from.length);
+  }
   const open = source.indexOf('<head>') + '<head>'.length, close = source.indexOf('</head>');
   if (open < 6 || close < open) throw new Error(file + ' 里找不到 <head>');
+  // What the page needs before its first frame: who she is, whether the
+  // wind blows, and (桑多涅) the body placement of every dance frame.
+  const desk = {character: id, wind: settings.wind, ...(id === 'sandrone' ? {roots: bodyRoots(source)} : {}),
+                ...(process.env.REMLAB_DESKTOP_TRACE ? {trace: true} : {})};
   return source.slice(0, open) +
-    // The wind setting is known before the first frame, so she never starts with the other one.
-    `\n<script>window.__deskRoots=${JSON.stringify(bodyRoots(source))};window.__deskWind=${settings.wind}${process.env.REMLAB_DESKTOP_TRACE ? ';window.__deskTrace=1' : ''}</script>` +
+    `\n<script>window.__desk0=${JSON.stringify(desk)}</script>` +
     `\n<script src="${ORIGIN}/page/desktop.js"></script>` +
     source.slice(open, close) +
     `<link rel="stylesheet" href="${ORIGIN}/page/desktop.css">\n` +
@@ -189,13 +235,25 @@ const FILES = {
   '/page/desktop.css': ['page/desktop.css', 'text/css; charset=utf-8'],
   '/bar/bar.html': ['bar/bar.html', 'text/html; charset=utf-8'],
   '/bar/bar.js': ['bar/bar.js', 'text/javascript; charset=utf-8'],
-  '/bar/bar.css': ['bar/bar.css', 'text/css; charset=utf-8']
+  '/bar/bar.css': ['bar/bar.css', 'text/css; charset=utf-8'],
+  ...Object.fromEntries(Object.keys(CHARACTERS).map(id => [`/assets/avatar-${id}.png`, [`assets/avatar-${id}.png`, 'image/png']]))
 };
 function serve(request) {
   const url = new URL(request.url);
   if (url.host !== 'app') return new Response('', {status: 404});
-  const m = Object.keys(PAGES).find(k => PAGES[k].path === url.pathname);
-  if (m) return new Response(playerHtml(m), {headers: {'content-type': 'text/html; charset=utf-8'}});
+  const route = ROUTES.find(r => r.id === settings.character && r.route === url.pathname);
+  if (route) {
+    try { return new Response(playerHtml(route), {headers: {'content-type': 'text/html; charset=utf-8'}}); }
+    catch (err) {
+      console.error(err);
+      return new Response(`<meta charset="utf-8"><p style="font:14px system-ui;color:#c00;background:#fff">${String(err.message).replace(/</g, '&lt;')}</p>`,
+                          {status: 500, headers: {'content-type': 'text/html; charset=utf-8'}});
+    }
+  }
+  // 哥伦比娅's model and recognition files (name-hash.bin beside her page).
+  const asset = /^\/([a-z]+-[0-9a-f]{16}\.bin)$/.exec(url.pathname);
+  if (asset && fs.existsSync(path.join(SITE_DIR, asset[1])))
+    return new Response(fs.readFileSync(path.join(SITE_DIR, asset[1])), {headers: {'content-type': 'application/octet-stream'}});
   const file = FILES[url.pathname];
   if (!file) return new Response('', {status: 404});
   return new Response(fs.readFileSync(path.join(__dirname, file[0])), {headers: {'content-type': file[1]}});
@@ -232,7 +290,7 @@ function createWindow() {
     // Without this macOS keeps the window's top edge under the menu bar, and
     // her head (which starts lower down in the window) could not go up there.
     enableLargerThanScreen: true,
-    skipTaskbar: true, alwaysOnTop: settings.top, title: '桑多涅',
+    skipTaskbar: true, alwaysOnTop: settings.top, title: cur().name,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -264,11 +322,34 @@ function createWindow() {
   win.on('closed', () => { win = null; });
   load('studio');
 }
+// Load the character's page for a mode. 哥伦比娅 has one page for both:
+// changing mode there does not reload, the page turns its camera on or off.
+let loaded = '';
 function load(m) {
-  mode = m; switching = true;
+  const url = ORIGIN + cur().pages[m][2], same = url === loaded;
+  mode = m;
+  if (same) { barState(); return false; }
+  loaded = url; switching = true;
   setInteractive(false);
   barState();
-  win.loadURL(ORIGIN + PAGES[m].path);
+  win.loadURL(url);
+  return true;
+}
+// Switch character. Her feet stay where they were: same height and bottom,
+// same middle; the width follows the new character. The camera goes off.
+function setCharacter(id) {
+  if (!CHARACTERS[id] || id === settings.character || !win || switching || !available(id)) return;
+  pendingCamera = false;
+  if (mode === 'live') send({type: 'camera', on: false});
+  const b = win.getBounds(), middle = b.x + b.width * (herBox[0] + herBox[2]) / 2;
+  settings.character = id;
+  herBox = [...cur().box];
+  const {width, height} = sizeOf(b.height);
+  win.setBounds(fit({x: Math.round(middle - width * (herBox[0] + herBox[2]) / 2), y: b.y + b.height - height, width, height}));
+  win.setTitle(cur().name);
+  if (tray) tray.setToolTip(cur().name);
+  remember();
+  load('studio');
 }
 
 function createBar() {
@@ -346,16 +427,21 @@ function barState() {
   if (!bar || bar.isDestroyed()) return;
   // While the page reloads, its last report is stale.
   const camera = switching ? {...page.camera, available: false, running: false, starting: mode === 'live', error: '', text: ''} : page.camera;
-  bar.webContents.send('state', {...page, camera, mode, switching, locked: settings.locked, prefs: prefs()});
+  bar.webContents.send('state', {...page, camera, mode, switching, locked: settings.locked, prefs: prefs(),
+    character: settings.character, characters: Object.entries(CHARACTERS).map(([id, c]) => ({id, name: c.name, note: available(id) ? c.note : '还没生成：运行 python3 tools/prepare-columbina.py', available: available(id)}))});
 }
 
 // ---------------------------------------------------------------- camera
 // On: ask macOS for the camera if needed, switch to the live page and start.
-// Off: stop and switch back to the dance page.
+// Off: stop and switch back to the dance page (哥伦比娅: stop).
 async function setCamera(on) {
   if (!on) {
     pendingCamera = false;
-    if (mode === 'live') { send({type: 'camera', on: false}); load('studio'); }
+    if (mode === 'live') {
+      send({type: 'camera', on: false});
+      // 哥伦比娅 stays on her page: back to the standard framing.
+      if (!load('studio')) send({type: 'wide', on: false});
+    }
     return;
   }
   if (process.platform === 'darwin' && !FAKE_CAMERA) {
@@ -364,15 +450,17 @@ async function setCamera(on) {
     if (status !== 'granted') {
       const {response} = await dialog.showMessageBox({
         type: 'info', buttons: ['打开系统设置', '取消'], defaultId: 0, cancelId: 1,
-        message: '桑多涅还没有摄像头权限',
+        message: '桑多涅（这个应用）还没有摄像头权限',
         detail: '到「系统设置 › 隐私与安全性 › 摄像头」里打开后，再点一次摄像头按钮。画面只在本机识别，不会上传。'
       });
       if (response === 0) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera');
       return;
     }
   }
-  if (mode === 'live' && !switching) send({type: 'camera', on: true});
-  else { pendingCamera = true; if (mode !== 'live') load('live'); }
+  // 桑多涅's camera page loads first; 哥伦比娅's page is already there.
+  const reloads = mode !== 'live' && load('live');
+  if (!reloads && !switching) { send({type: 'wide', on: settings.wide}); send({type: 'camera', on: true}); }
+  else pendingCamera = true;   // started when the page is ready
 }
 
 // ---------------------------------------------------------------- menus
@@ -403,7 +491,10 @@ function moreMenu() {
 function fullMenu() {
   const cam = page.camera;
   return [
-    {label: '桑多涅', enabled: false},
+    {label: cur().name, enabled: false},
+    {label: '换角色', submenu: Object.entries(CHARACTERS).map(([id, c]) => ({
+      label: c.name, type: 'radio', checked: id === settings.character, enabled: !switching && available(id), click: () => setCharacter(id)
+    }))},
     {type: 'separator'},
     {label: mode === 'live' ? '关闭摄像头' : '开启摄像头（面部、身体、双手）', enabled: !switching, click: () => setCamera(mode !== 'live')},
     {label: '重新校准', enabled: cam.running, click: () => send({type: 'calibrate'})},
@@ -453,7 +544,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
   icon.setTemplateImage(true);
   tray = new Tray(icon);
-  tray.setToolTip('桑多涅');
+  tray.setToolTip(cur().name);
   refreshTray();
 }
 
@@ -530,7 +621,7 @@ ipcMain.on('ready', e => {
   if (SELF_CHECK && !checking) {
     checking = true;
     require(process.env.REMLAB_DESKTOP_PROBE || './self-check.js').run({
-      win, bar: () => bar, dir: CHECK_DIR, pointerAt: p => { testPointer = p; }, herBox: () => herBox, quitAsked: () => quitAsked, sizes: SIZES, sizeOf, stills: STILLS, aspect: ASPECT,
+      win, bar: () => bar, dir: CHECK_DIR, pointerAt: p => { testPointer = p; }, herBox: () => herBox, quitAsked: () => quitAsked, sizes: SIZES, sizeOf, stills: STILLS, aspect: () => cur().aspect, character: () => settings.character, setCharacter, characters: Object.keys(CHARACTERS),
       isInteractive: () => interactive, camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
     }).catch(err => { console.error(err); app.exit(1); });
   }
@@ -564,6 +655,7 @@ ipcMain.on('bar-set', (e, name, value) => {
     case 'rate': if (RATES.some(([id]) => id === value)) setRate(value); break;
     case 'top': setTop(!!value); break;
     case 'wind': setWind(!!value); break;
+    case 'character': setCharacter(value); break;
     case 'login':
       if (PACKAGED && !SELF_CHECK) { app.setLoginItemSettings({openAtLogin: !!value}); loginOn = app.getLoginItemSettings().openAtLogin; }
       break;
