@@ -4,7 +4,7 @@ const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('desk', {
   setInteractive: on => ipcRenderer.send('interactive', !!on),
-  dragStart: (x, y, box) => ipcRenderer.send('drag-start', +x, +y, Array.isArray(box) ? box.map(Number) : null),
+  dragStart: (x, y, box, grabX, grabY) => ipcRenderer.send('drag-start', +x, +y, Array.isArray(box) ? box.map(Number) : null, +grabX, +grabY),
   dragMove: (x, y) => ipcRenderer.send('drag-move', +x, +y),
   dragEnd: (x, y) => ipcRenderer.send('drag-end', +x, +y),
   zoom: (factor, x, y) => ipcRenderer.send('zoom', +factor, +x, +y),

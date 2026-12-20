@@ -325,7 +325,9 @@ ready.then(async () => {
     moving = {id: e.pointerId};
     root.setPointerCapture(e.pointerId);
     root.classList.add('desk-moving');
-    desk.dragStart(e.screenX, e.screenY, herBox());
+    // Where in the window she was grabbed, as pressed: the shell keeps that
+    // point under the pointer, however late this message reaches it.
+    desk.dragStart(e.screenX, e.screenY, herBox(), e.clientX, e.clientY);
   }, true);
   function lift(e) {
     if (!e.isPrimary) return;

@@ -49,8 +49,11 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     wc.sendInputEvent({type, x: Math.round(x), y: Math.round(y), globalX: Math.round(b.x + x), globalY: Math.round(b.y + y), ...extra});
     await wait(type === 'mouseMove' ? 30 : 60);
   };
-  const drag = async (x, y, dx, dy, steps = 10) => {
+  // busy: keep the page busy this many milliseconds from just before the
+  // press, so the press reaches the shell only after the pointer moved on.
+  const drag = async (x, y, dx, dy, steps = 10, busy = 0) => {
     await mouse('mouseMove', x, y); await wait(150);
+    if (busy) { js(`{const t = performance.now(); while (performance.now() - t < ${busy});}`).catch(() => {}); await wait(10); }
     const o = win.getContentBounds(), gx = o.x + x, gy = o.y + y;
     const at = async (type, px, py, extra) => {
       const b = win.getContentBounds();
@@ -322,6 +325,14 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const after = bounds();
     check('拖身体移动窗口', after.x - before.x === 80 && after.y - before.y === 50,
           {dx: after.x - before.x, dy: after.y - before.y});
+    win.setBounds(before); await wait(200);
+    // The same drag with the page busy when she is pressed: the point grabbed
+    // still ends under the pointer (it used to slip, and she followed only
+    // the part of the drag after the page caught up).
+    await drag(body[0], body[1], 80, 50, 10, 400);
+    const late = bounds();
+    check('页面卡住时拖身体：抓的点不滑', late.x - before.x === 80 && late.y - before.y === 50,
+          {dx: late.x - before.x, dy: late.y - before.y});
     win.setBounds(before); await wait(200);
 
     // Dragged past each screen edge she stops at the edge and stays there on
