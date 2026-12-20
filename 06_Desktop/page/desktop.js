@@ -58,15 +58,11 @@ ready.then(async () => {
   let drawn = null;
 
   // Standing with both hands down: the last frame of the dance page and the
-  // only frame of the camera page. She stands in it whenever she is not
-  // dancing; the dance starts only from the menu.
+  // only frame of the camera page. The desktop app has no dance, poses,
+  // expressions or voice lines: she stands like this unless the camera moves her.
   const REST = roots.length - 1;
   s.play(false);
   s.pose(REST);
-  const speak = on => {
-    if (on && s.state().playing) s.pose(REST);   // a voice line stops the dance
-    s.voice(on);
-  };
   if (typeof s.faceGuide === 'function') {
     const set = s.faceGuide;
     let theirs = null;
@@ -110,6 +106,28 @@ ready.then(async () => {
     return false;
   }
 
+  // Her opaque box in window points, from the frame drawn now. The shell
+  // keeps her on screen by it, not by the window, whose sides are empty.
+  function herBox() {
+    const w = canvas.width, h = canvas.height, buf = new Uint8Array(w * h * 4);
+    const read = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, read);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+    let x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (let y = 0; y < h; y += 2) for (let x = 0, row = y * w * 4; x < w; x += 2) {
+      if (buf[row + x * 4 + 3] < ALPHA) continue;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return null;
+    const r = canvas.getBoundingClientRect();
+    // readPixels rows start at the bottom.
+    return [r.left + x0 / w * r.width, r.top + (h - 2 - y1) / h * r.height,
+            r.left + (x1 + 2) / w * r.width, r.top + (h - y0) / h * r.height];
+  }
+
   const trace = window.__deskTrace ? (...a) => console.log('[desk]', ...a) : () => {};
   for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'lostpointercapture'])
     addEventListener(type, e => trace(type, e.pointerId, e.isPrimary, e.button, Math.round(e.clientX), Math.round(e.clientY), e.screenX, e.screenY, 'holding', holding, 'moving', !!moving), true);
@@ -147,8 +165,6 @@ ready.then(async () => {
     if (!holding) setInteractive(false);
   });
 
-  // Double click on the body plays a voice line.
-  let clicks = [];
   addEventListener('pointerdown', e => {
     track(e);
     if (e.button === 2) { e.preventDefault(); e.stopImmediatePropagation(); desk.menu(); return; }
@@ -159,23 +175,19 @@ ready.then(async () => {
     if (!e.altKey && (hand || inHead(e.clientX, e.clientY))) return;   // the player handles it
     e.preventDefault();
     e.stopImmediatePropagation();
-    moving = {id: e.pointerId, x: e.screenX, y: e.screenY, at: performance.now(), far: false};
+    moving = {id: e.pointerId};
     document.documentElement.setPointerCapture(e.pointerId);
     document.documentElement.classList.add('desk-moving');
-    desk.dragStart(e.screenX, e.screenY);
+    desk.dragStart(e.screenX, e.screenY, herBox());
   }, true);
   function lift(e) {
     if (!e.isPrimary) return;
     holding = false;
     if (moving && e.pointerId === moving.id) {
       e.stopImmediatePropagation();
-      const still = Math.hypot(e.screenX - moving.x, e.screenY - moving.y) < 4;
       moving = null;
       document.documentElement.classList.remove('desk-moving');
-      desk.dragEnd();
-      const now = performance.now();
-      clicks = still ? clicks.filter(t => now - t < 350).concat(now) : [];
-      if (clicks.length >= 2) { clicks = []; speak(!s.state().voice); }
+      desk.dragEnd(e.screenX, e.screenY);
     }
     if (last) nativeFrame(look);
   }
@@ -244,7 +256,7 @@ ready.then(async () => {
   let rate = 'auto';
   function pace() {
     const v = s.state();
-    const busy = holding || v.playing || v.voice || v.held || v.tracking || performance.now() - touchedAt < 2000;
+    const busy = holding || v.held || v.tracking || performance.now() - touchedAt < 2000;
     const fps = rate === 'auto' ? (busy ? 60 : 30) : +rate;
     gap = 1000 / fps;
   }
@@ -252,12 +264,6 @@ ready.then(async () => {
 
   desk.onCommand(c => {
     switch (c && c.type) {
-      case 'voice': speak(!!c.on); break;
-      case 'play': if (c.on) s.play(true); else s.pose(REST); break;   // pose() also stops the dance
-      case 'sound': s.sound(!!c.on); break;
-      case 'pose': s.pose(+c.n); break;
-      case 'face': s.face(String(c.id)); break;
-      case 'reset': s.reset(); break;
       case 'rate': rate = ['auto', '60', '30'].includes(c.value) ? c.value : 'auto'; pace(); break;
       case 'pause': paused = !!c.on; break;
       case 'camera':
@@ -269,14 +275,10 @@ ready.then(async () => {
     }
   });
 
-  // Tell the shell what the toolbar and menus should show. Frame changes
-  // matter only when the dance is stopped (they select a pose).
+  // Tell the shell what the toolbar and menus should show.
   let shown = '';
   function report() {
-    const v = s.state();
-    const next = {face: v.face, frame: v.playing ? -1 : v.frame, playing: v.playing, sound: v.sound, voice: v.voice,
-                  tracking: v.tracking, dance: roots.length > 1, voiceLines: !!$('#b-voice'),
-                  camera: camera(), wide: pressed('#hand-wide')};
+    const next = {tracking: s.state().tracking, camera: camera(), wide: pressed('#hand-wide')};
     const key = JSON.stringify(next);
     if (key === shown) return;
     shown = key;

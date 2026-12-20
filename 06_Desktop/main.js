@@ -4,7 +4,7 @@
 //
 // The character window loads a player page unchanged and injects
 // page/desktop.js and page/desktop.css. Two pages, two modes:
-//   studio  01_Player/index.html  dance, poses, music, voice lines
+//   studio  01_Player/index.html  standing with both hands down
 //   live    01_Player/Live.html   camera: face, body and both hands
 // Turning the camera on switches to live; turning it off switches back. This process owns the windows: transparency, moving,
 // click-through on transparent pixels, the toolbar, menus, camera permission
@@ -25,6 +25,32 @@ const BUNDLED = path.join(process.resourcesPath, 'player');
 const PACKAGED = fs.existsSync(path.join(BUNDLED, 'index.html'));
 const PLAYER_DIR = PACKAGED ? BUNDLED : path.join(__dirname, '..', '01_Player');
 const PAGES = {studio: {file: 'index.html', path: '/'}, live: {file: 'Live.html', path: '/live'}};
+// Everything the app writes (settings, Chromium's caches) stays beside it,
+// not in ~/Library: on this Mac the app lives on the external drive and
+// nothing goes on the internal disk. Packaged: a 「桑多涅数据」 folder next to
+// 桑多涅.app; from the repository: 06_Desktop/.data; the self-check: its own
+// folder under check/. REMLAB_DESKTOP_DATA overrides.
+//
+// Opened from Finder, macOS first asks whether 桑多涅 may use files on a
+// removable volume (again after every rebuild: the ad-hoc signature changes);
+// the line below waits for that answer. If the folder still cannot be
+// written, she runs once from a throwaway folder in the system's temporary
+// space and says how to allow access, instead of writing to ~/Library.
+const DATA_DIR = process.env.REMLAB_DESKTOP_DATA || (SELF_CHECK ? path.join(CHECK_DIR, 'data') :
+  PACKAGED ? path.join(path.dirname(path.resolve(process.execPath, '../../..')), '桑多涅数据') : path.join(__dirname, '.data'));
+let dataError = null, dataDir = DATA_DIR;
+try {
+  fs.mkdirSync(DATA_DIR, {recursive: true});
+  fs.accessSync(DATA_DIR, fs.constants.W_OK);
+} catch (err) {
+  dataError = err;
+  dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sandrone-'));
+}
+app.setPath('userData', dataDir);
+app.setPath('sessionData', dataDir);
+app.setPath('crashDumps', path.join(dataDir, 'Crashpad'));
+app.setAppLogsPath(path.join(dataDir, 'logs'));
+if (dataError) app.on('quit', () => fs.rmSync(dataDir, {recursive: true, force: true}));
 const ORIGIN = 'remlab://app';
 
 // The player frames 1240 model units vertically, centred on x = 481. Measured
@@ -34,13 +60,14 @@ const ORIGIN = 'remlab://app';
 const ASPECT = +process.env.REMLAB_DESKTOP_ASPECT || 1.25;
 const SIZES = [['small', '小', 360], ['medium', '中', 480], ['large', '大', 640]];
 const MIN_HEIGHT = 240, MAX_HEIGHT = 1200;
+// Dance frames the self-check fits in the window (camera-driven arms reach as far).
 const STILLS = [[634, '双手垂下（平时）'], [61, '横扫'], [90, '抬臂'], [132, '比 V'], [153, '屈肘'], [239, '点指'], [317, '贴脸'], [419, '双拳'], [495, '张手'], [598, '收拳']];
-const FACES = [['auto', '自动'], ['neutral', '自然'], ['smile', '甜笑'], ['laugh', '眯眼笑'], ['pout', '嘟嘴'], ['wow', '惊讶'], ['wink', '眨单眼'], ['jelly', '果冻眼']];
 const RATES = [['auto', '自动（闲置 30，互动 60）'], ['60', '60 帧'], ['30', '30 帧']];
-// Toolbar window: a 56 px capsule 14 px from its right and top edges, with
-// room on its left for the button names. The capsule stands at 80 % of the
-// character window's width, in the empty space to her right.
-const BAR = {width: 240, height: 420, capsule: 56, inset: 14, at: 0.80, top: 0.10};
+// Toolbar window: a 56 px capsule 254 px from its left edge and 14 from its
+// top, with room on both sides for the button names and the settings panel
+// (bar/bar.css uses the same numbers). The capsule stands 22 px beside her,
+// on the side with room for the panel; names and panel open away from her.
+const BAR = {width: 564, height: 440, capLeft: 254, capsule: 56, inset: 14, panel: 236, gap: 10, space: 22, top: 0.10};
 
 protocol.registerSchemesAsPrivileged([{scheme: 'remlab', privileges: {standard: true, secure: true, supportFetchAPI: true}}]);
 // Voice lines start from the toolbar, which is not a gesture inside the page.
@@ -53,9 +80,13 @@ if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
 let settings = {height: 480, rate: 'auto', top: true, locked: false, x: null, y: null, wide: false};
-let page = {face: 'auto', frame: 634, playing: false, sound: false, voice: false, tracking: false, dance: true, voiceLines: true,
+let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
 let over = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
+// The pointer is on the capsule or the open settings panel; the panel is open
+// (the toolbar then stays where it is, so a slider being dragged does not run
+// away from the pointer when she changes size).
+let barHover = false, panelOpen = false, barSide = '';
 let mode = 'studio', switching = false, pendingCamera = false, checking = false;
 
 // ---------------------------------------------------------------- settings
@@ -83,14 +114,22 @@ function clampHeight(h) {
 function sizeOf(height) {
   return {width: Math.round(height * ASPECT), height};
 }
-// Keep at least a strip of the window on some display, so a pet saved on a
-// monitor that has since been unplugged is not lost.
-function onScreen(b) {
-  const area = screen.getDisplayMatching(b).workArea, keep = 80;
+// Where she is inside the window, as fractions of its size [left, top, right,
+// bottom]: the window's sides are empty. This is the standing pose; the page
+// measures the frame actually drawn whenever a drag starts.
+let herBox = [0.245, 0.077, 0.762, 1];
+// Screen edges are worked out from her, not from the window: her head can
+// reach just under the menu bar, and at least about a third of her stays on
+// the display her middle is over (also when a monitor has been unplugged).
+function fit(b, box = herBox) {
+  const l = b.width * box[0], t = b.height * box[1], r = b.width * box[2], bottom = b.height * box[3];
+  const bw = r - l, bh = bottom - t;
+  const area = screen.getDisplayNearestPoint({x: Math.round(b.x + (l + r) / 2), y: Math.round(b.y + (t + bottom) / 2)}).workArea;
+  const keepW = Math.min(bw, Math.max(60, bw * 0.35)), keepH = Math.min(bh, Math.max(80, bh * 0.35));
   return {
     ...b,
-    x: Math.min(Math.max(b.x, area.x - b.width + keep), area.x + area.width - keep),
-    y: Math.min(Math.max(b.y, area.y), area.y + area.height - keep)
+    x: Math.round(Math.min(Math.max(b.x, area.x + keepW - r), area.x + area.width - keepW - l)),
+    y: Math.round(Math.min(Math.max(b.y, area.y - t), area.y + area.height - keepH - t))
   };
 }
 function homeBounds() {
@@ -100,7 +139,7 @@ function homeBounds() {
 function initialBounds() {
   const {width, height} = sizeOf(settings.height);
   if (settings.x === null || settings.y === null) return homeBounds();
-  return onScreen({x: settings.x, y: settings.y, width, height});
+  return fit({x: settings.x, y: settings.y, width, height});
 }
 const inside = (p, b) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
 
@@ -177,6 +216,9 @@ function createWindow() {
     // A non-activating panel: dragging her never takes focus from the app
     // you are typing in, and she can float over full-screen apps.
     type: 'panel', acceptFirstMouse: true,
+    // Without this macOS keeps the window's top edge under the menu bar, and
+    // her head (which starts lower down in the window) could not go up there.
+    enableLargerThanScreen: true,
     skipTaskbar: true, alwaysOnTop: settings.top, title: '桑多涅',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -204,8 +246,8 @@ function createWindow() {
   });
   if (SELF_CHECK) watchdog = setTimeout(() => { console.log('[self-check] 页面 90 秒内没有就绪'); app.exit(2); }, 90000);
   win.once('ready-to-show', () => win.showInactive());
-  win.on('move', placeBar);
-  win.on('resize', placeBar);
+  win.on('move', () => { if (bar?.isVisible()) placeBar(); });
+  win.on('resize', () => { if (bar?.isVisible()) placeBar(); });
   win.on('closed', () => { win = null; });
   load('studio');
 }
@@ -240,35 +282,58 @@ function createBar() {
 function barMouse(on) {
   if (bar && !bar.isDestroyed()) bar.setIgnoreMouseEvents(SELF_CHECK || !on, {forward: !SELF_CHECK});
 }
-// The capsule stands to her right, kept on screen.
-function placeBar() {
-  if (!bar || !win) return;
-  const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea;
-  const left = BAR.width - BAR.inset - BAR.capsule;             // capsule's left edge inside the bar window
-  let x = Math.round(b.x + b.width * BAR.at) - left, y = Math.round(b.y + b.height * BAR.top) - BAR.inset;
-  x = Math.min(Math.max(x, area.x + 4 - left), area.x + area.width - 4 - BAR.width + BAR.inset);
+// The capsule stands beside her, measured from her outline (herBox), on her
+// right if the panel fits there, else on her left, else where there is more
+// room; kept on screen. The side is chosen when the toolbar appears and kept
+// while it shows, so it does not jump across her.
+function placeBar(chooseSide = false) {
+  if (!bar || !win || panelOpen) return;
+  const b = win.getBounds(), area = screen.getDisplayMatching(b).workArea, left = BAR.capLeft;
+  const herL = b.x + b.width * herBox[0], herR = b.x + b.width * herBox[2];
+  if (chooseSide || !barSide) {
+    const need = BAR.space + BAR.capsule + BAR.gap + BAR.panel + 4;
+    const roomR = area.x + area.width - herR, roomL = herL - area.x;
+    const side = roomR >= need ? 'right' : roomL >= need ? 'left' : roomR >= roomL ? 'right' : 'left';
+    if (side !== barSide) bar.webContents.send('side', barSide = side);
+  }
+  const capX = barSide === 'right' ? herR + BAR.space : herL - BAR.space - BAR.capsule;
+  let x = Math.round(capX) - left, y = Math.round(b.y + b.height * BAR.top) - BAR.inset;
+  x = Math.min(Math.max(x, area.x + 4 - left), area.x + area.width - 4 - left - BAR.capsule);
   y = Math.min(Math.max(y, area.y + 4 - BAR.inset), area.y + area.height - BAR.height + BAR.inset);
   bar.setBounds({x, y, width: BAR.width, height: BAR.height});
 }
 let barWanted = 0;
 function updateBar(now, cursor) {
   if (!bar || !win) return;
-  const onBar = bar.isVisible() && cursor && inside(cursor, bar.getBounds());
-  const want = onBar || over || drag || menuOpen || page.camera.starting;
+  const onBar = bar.isVisible() && barHover;
+  // Out of the way while she is being dragged; back once she is put down.
+  if (drag) return hideBar();
+  const want = onBar || over || menuOpen || page.camera.starting;
   if (want) {
     barWanted = now;
-    if (!bar.isVisible()) { placeBar(); bar.showInactive(); bar.webContents.send('show', true); }
-  } else if (bar.isVisible() && now - barWanted > 1200) {
-    bar.webContents.send('show', false);
-    barMouse(false);
-    bar.hide();
-  }
+    if (!bar.isVisible()) { placeBar(true); bar.showInactive(); bar.webContents.send('show', true); }
+  } else if (now - barWanted > 1200) hideBar();
+}
+function hideBar() {
+  if (!bar || bar.isDestroyed() || !bar.isVisible()) return;
+  bar.webContents.send('show', false);
+  barMouse(false);
+  barHover = panelOpen = false;
+  bar.hide();
+}
+// What the settings panel shows. The login item is read once and after
+// each change (asking the system is not free).
+let loginOn = null;
+function prefs() {
+  if (loginOn === null && PACKAGED && !SELF_CHECK) loginOn = app.getLoginItemSettings().openAtLogin;
+  return {height: settings.height, min: MIN_HEIGHT, max: clampHeight(1e9), sizes: SIZES.map(([, label, h]) => [label, h]),
+          rate: settings.rate, top: settings.top, login: PACKAGED ? !!loginOn : null};
 }
 function barState() {
   if (!bar || bar.isDestroyed()) return;
   // While the page reloads, its last report is stale.
   const camera = switching ? {...page.camera, available: false, running: false, starting: mode === 'live', error: '', text: ''} : page.camera;
-  bar.webContents.send('state', {...page, camera, mode, switching, locked: settings.locked});
+  bar.webContents.send('state', {...page, camera, mode, switching, locked: settings.locked, prefs: prefs()});
 }
 
 // ---------------------------------------------------------------- camera
@@ -298,32 +363,6 @@ async function setCamera(on) {
 }
 
 // ---------------------------------------------------------------- menus
-function faceMenu() {
-  const free = !page.tracking;
-  return [
-    ...FACES.map(([id, label]) => ({label, type: 'radio', enabled: free, checked: page.face === id, click: () => send({type: 'face', id})})),
-    ...(free ? [] : [{type: 'separator'}, {label: '摄像头开着时表情跟着你的脸', enabled: false}])
-  ];
-}
-function motionMenu() {
-  if (mode === 'live') return [
-    {label: '摄像头模式：身体和双手跟着你动', enabled: false},
-    {type: 'separator'},
-    {label: '双臂全景（给张开、举高的手留空间）', type: 'checkbox', checked: page.wide, click: () => setOption('wide', !page.wide)},
-    {label: '双手复位', click: () => send({type: 'reset'})},
-    {type: 'separator'},
-    {label: '回到舞蹈模式（关闭摄像头）', click: () => setCamera(false)}
-  ];
-  const still = !page.playing;
-  return [
-    {label: page.playing ? '暂停舞蹈' : '播放舞蹈', enabled: page.dance, click: () => send({type: 'play', on: !page.playing})},
-    {label: '舞蹈音乐', type: 'checkbox', enabled: page.dance, checked: page.sound, click: () => send({type: 'sound', on: !page.sound})},
-    {type: 'separator'},
-    ...STILLS.map(([n, label]) => ({label, type: 'radio', enabled: page.dance, checked: still && page.frame === n, click: () => send({type: 'pose', n})})),
-    {type: 'separator'},
-    {label: '双手复位', click: () => send({type: 'reset'})}
-  ];
-}
 // The wide arm framing is remembered between sessions.
 function setOption(name, on) {
   settings[name] = !!on; saveSettings();
@@ -335,16 +374,14 @@ function moreMenu() {
       label, type: 'radio', checked: settings.height === h, click: () => resize(h)
     }))},
     {label: '帧率', submenu: RATES.map(([id, label]) => ({
-      label, type: 'radio', checked: settings.rate === id, click: () => { settings.rate = id; saveSettings(); send({type: 'rate', value: id}); }
+      label, type: 'radio', checked: settings.rate === id, click: () => { setRate(id); barState(); }
     }))},
-    {label: '始终置顶', type: 'checkbox', checked: settings.top, click: () => {
-      settings.top = !settings.top; saveSettings(); win.setAlwaysOnTop(settings.top, 'floating');
-    }},
+    {label: '始终置顶', type: 'checkbox', checked: settings.top, click: () => { setTop(!settings.top); barState(); }},
     {label: '锁定：整个人物点击穿透', type: 'checkbox', checked: settings.locked, click: toggleLock},
     {label: '回到屏幕右下角', click: () => { win.setBounds(homeBounds()); remember(); }},
     // Only the packaged app can register itself as a login item.
     ...(PACKAGED ? [{label: '登录时自动打开', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
-                           click: item => app.setLoginItemSettings({openAtLogin: item.checked})}] : []),
+                           click: item => { app.setLoginItemSettings({openAtLogin: item.checked}); loginOn = item.checked; barState(); }}] : []),
     {type: 'separator'},
     {label: '退出桑多涅', role: 'quit'}
   ];
@@ -356,10 +393,7 @@ function fullMenu() {
     {type: 'separator'},
     {label: mode === 'live' ? '关闭摄像头' : '开启摄像头（面部、身体、双手）', enabled: !switching, click: () => setCamera(mode !== 'live')},
     {label: '重新校准', enabled: cam.running, click: () => send({type: 'calibrate'})},
-    {type: 'separator'},
-    {label: page.voice ? '停止语音' : '听一句语音', enabled: page.voiceLines && !switching, click: () => send({type: 'voice', on: !page.voice})},
-    {label: '表情', submenu: faceMenu()},
-    {label: '动作', submenu: motionMenu()},
+    ...(mode === 'live' ? [{label: '双臂全景（给张开、举高的手留空间）', type: 'checkbox', checked: page.wide, enabled: !switching, click: () => setOption('wide', !page.wide)}] : []),
     {type: 'separator'},
     ...moreMenu()
   ];
@@ -375,13 +409,15 @@ function toggleLock() {
   settings.locked = !settings.locked;
   saveSettings(); setInteractive(over); refreshTray(); barState();
 }
-function resize(h) {
+function resize(h, save = true) {
   const b = win.getBounds(), {width, height} = sizeOf(clampHeight(h));
   settings.height = height;
   // Keep the feet where they were.
-  win.setBounds(onScreen({x: Math.round(b.x + b.width / 2 - width / 2), y: b.y + b.height - height, width, height}));
-  remember();
+  if (height !== b.height) win.setBounds(fit({x: Math.round(b.x + b.width / 2 - width / 2), y: b.y + b.height - height, width, height}));
+  if (save) remember();
 }
+function setRate(id) { settings.rate = id; saveSettings(); send({type: 'rate', value: id}); }
+function setTop(on) { settings.top = on; saveSettings(); win.setAlwaysOnTop(on, 'floating'); }
 // Wheel or pinch: scale about the pointer, so the spot under it stays put.
 let zoomSave = null;
 function zoom(factor, sx, sy) {
@@ -391,12 +427,12 @@ function zoom(factor, sx, sy) {
   win.setBounds({x: Math.round(sx - (sx - b.x) * kx), y: Math.round(sy - (sy - b.y) * ky), width, height});
   settings.height = height;
   clearTimeout(zoomSave);
-  zoomSave = setTimeout(() => { win.setBounds(onScreen(win.getBounds())); remember(); }, 400);
+  zoomSave = setTimeout(() => { win.setBounds(fit(win.getBounds())); remember(); }, 400);
 }
 function remember() {
   const b = win.getBounds();
   settings.x = b.x; settings.y = b.y;
-  saveSettings(); refreshTray();
+  saveSettings(); refreshTray(); barState();
 }
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
@@ -417,20 +453,37 @@ ipcMain.on('interactive', (e, value) => {
   over = !!value; TRACE('interactive', over);
   if (!drag) setInteractive(over);
 });
-ipcMain.on('drag-start', (e, x, y) => {
+// Dragging her. The page's pointer events say when to move; where to comes
+// from the real pointer, because the page's screenX is worked out from where
+// the page last heard the window was and lags while it moves, which made her
+// shake. Edges apply during the drag, so nothing jumps on release. The
+// self-check moves no real pointer: it says where its pretend pointer is.
+let testPointer = null;
+const pointer = (x, y) => SELF_CHECK ? (testPointer || {x, y}) : screen.getCursorScreenPoint();
+function dragTo({x, y}) {
+  const [w, h] = win.getSize(), [cx, cy] = win.getPosition();
+  const b = fit({x: Math.round(x - drag.dx), y: Math.round(y - drag.dy), width: w, height: h}, drag.box);
+  if (b.x !== cx || b.y !== cy) win.setPosition(b.x, b.y);
+  TRACE('drag-move', x, y, [b.x, b.y]);
+}
+ipcMain.on('drag-start', (e, x, y, box) => {
   if (!from(e, win) || !num(x) || !num(y)) return;
-  const [wx, wy] = win.getPosition();
-  drag = {dx: x - wx, dy: y - wy}; TRACE('drag-start', x, y, wx, wy);
+  const p = pointer(x, y), [wx, wy] = win.getPosition(), [w, h] = win.getSize();
+  // Her box in window points, measured by the page from the frame drawn now.
+  if (Array.isArray(box) && box.length === 4 && box.every(num) && box[2] - box[0] > 20 && box[3] - box[1] > 20 &&
+      box[0] > -2 && box[1] > -2 && box[2] < w + 2 && box[3] < h + 2)
+    herBox = [box[0] / w, box[1] / h, box[2] / w, box[3] / h];
+  drag = {dx: p.x - wx, dy: p.y - wy, box: herBox}; TRACE('drag-start', p.x, p.y, wx, wy, herBox.map(v => +v.toFixed(3)));
   setInteractive(true);
+  hideBar();
 });
 ipcMain.on('drag-move', (e, x, y) => {
-  if (!from(e, win) || !drag || !num(x) || !num(y)) return;
-  win.setPosition(Math.round(x - drag.dx), Math.round(y - drag.dy)); TRACE('drag-move', x, y, win.getPosition());
+  if (from(e, win) && drag && num(x) && num(y)) dragTo(pointer(x, y));
 });
-ipcMain.on('drag-end', e => {
+ipcMain.on('drag-end', (e, x, y) => {
   if (!from(e, win) || !drag) return;
+  if (num(x) && num(y)) dragTo(pointer(x, y));
   drag = null; TRACE('drag-end', win.getBounds());
-  win.setBounds(onScreen(win.getBounds()));
   remember();
 });
 ipcMain.on('zoom', (e, factor, x, y) => {
@@ -441,10 +494,7 @@ ipcMain.on('state', (e, s) => {
   if (!from(e, win) || !s || typeof s !== 'object') return;
   const c = s.camera || {};
   page = {
-    face: FACES.some(([id]) => id === s.face) ? s.face : page.face,
-    frame: num(s.frame) ? s.frame : page.frame,
-    playing: !!s.playing, sound: !!s.sound, voice: !!s.voice, tracking: !!s.tracking,
-    dance: !!s.dance, voiceLines: !!s.voiceLines,
+    tracking: !!s.tracking,
     camera: {available: !!c.available, running: !!c.running, starting: !!c.starting, error: String(c.error || '').slice(0, 80),
              text: String(c.text || '').slice(0, 80), detail: String(c.detail || '').slice(0, 120)},
     wide: !!s.wide
@@ -464,7 +514,7 @@ ipcMain.on('ready', e => {
   if (SELF_CHECK && !checking) {
     checking = true;
     require(process.env.REMLAB_DESKTOP_PROBE || './self-check.js').run({
-      win, bar: () => bar, dir: CHECK_DIR, sizes: SIZES, sizeOf, stills: STILLS, aspect: ASPECT,
+      win, bar: () => bar, dir: CHECK_DIR, pointerAt: p => { testPointer = p; }, herBox: () => herBox, quitAsked: () => quitAsked, sizes: SIZES, sizeOf, stills: STILLS, aspect: ASPECT,
       isInteractive: () => interactive, camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
     }).catch(err => { console.error(err); app.exit(1); });
   }
@@ -472,7 +522,8 @@ ipcMain.on('ready', e => {
 
 // Toolbar buttons.
 ipcMain.on('bar-ready', e => { if (from(e, bar)) barState(); });
-ipcMain.on('bar-interactive', (e, on) => { if (from(e, bar)) barMouse(!!on); });
+ipcMain.on('bar-interactive', (e, on) => { if (from(e, bar)) { barHover = !!on; barMouse(barHover); } });
+let quitAsked = 0;
 ipcMain.on('bar-action', (e, name) => {
   if (!from(e, bar)) return;
   const cam = page.camera;
@@ -485,14 +536,28 @@ ipcMain.on('bar-action', (e, name) => {
       break;
     case 'calibrate': if (cam.running) send({type: 'calibrate'}); break;
     case 'wide': setOption('wide', !page.wide); break;
-    case 'voice': if (page.voiceLines && !switching) send({type: 'voice', on: !page.voice}); break;
     case 'lock': toggleLock(); break;
+    case 'quit': quitAsked++; if (!SELF_CHECK) app.quit(); break;
   }
 });
-ipcMain.on('bar-menu', (e, name, x, y) => {
-  if (!from(e, bar) || !num(x) || !num(y)) return;
-  const template = name === 'face' ? faceMenu() : name === 'motion' ? motionMenu() : name === 'more' ? moreMenu() : null;
-  if (template) popup(template, bar, Math.round(x), Math.round(y));
+ipcMain.on('bar-set', (e, name, value) => {
+  if (!from(e, bar)) return;
+  switch (name) {
+    case 'size': if (num(value)) resize(value, false); break;      // while the slider moves
+    case 'size-done': if (num(value)) resize(value, true); break;  // released: saved
+    case 'rate': if (RATES.some(([id]) => id === value)) setRate(value); break;
+    case 'top': setTop(!!value); break;
+    case 'login':
+      if (PACKAGED && !SELF_CHECK) { app.setLoginItemSettings({openAtLogin: !!value}); loginOn = app.getLoginItemSettings().openAtLogin; }
+      break;
+    case 'home': win.setBounds(homeBounds()); remember(); break;
+  }
+  barState();
+});
+ipcMain.on('bar-panel', (e, on) => {
+  if (!from(e, bar)) return;
+  panelOpen = !!on;
+  if (!panelOpen) placeBar();   // she may have changed size meanwhile
 });
 
 // ---------------------------------------------------------------- pointer
@@ -519,6 +584,14 @@ function tick() {
 }
 
 app.whenReady().then(() => {
+  if (dataError && !SELF_CHECK) {
+    const choice = dialog.showMessageBoxSync({
+      type: 'warning', buttons: ['打开系统设置', '这次先不保存，继续'], defaultId: 0, cancelId: 1,
+      message: '桑多涅没能在移动硬盘上存设置',
+      detail: `设置和缓存存在「${DATA_DIR}」，需要允许桑多涅访问可移除的宗卷：系统设置 → 隐私与安全性 → 文件与文件夹 → 桑多涅。允许后重新打开。\n\n（${dataError.code || dataError.message}）`
+    });
+    if (choice === 0) { shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'); app.quit(); return; }
+  }
   loadSettings();
   protocol.handle('remlab', serve);
   if (process.platform === 'darwin' && app.dock) app.dock.hide();

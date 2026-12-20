@@ -31,7 +31,7 @@ function opaqueBox(image) {
   return {x0, x1, y0, y1, width, height};
 }
 
-exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode}) => {
+exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode}) => {
   fs.mkdirSync(dir, {recursive: true});
   const wc = win.webContents, js = code => wc.executeJavaScript(code, true);
   const report = {electron: process.versions.electron, chrome: process.versions.chrome, checks: [], points: {}};
@@ -41,8 +41,11 @@ exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractiv
   };
   console.log('[self-check] 页面就绪，开始检查');
   const bounds = () => win.getBounds();
+  // The shell reads the pointer itself while she is dragged; pointerAt tells
+  // it where this pretend pointer is.
   const mouse = async (type, x, y, extra = {}) => {
     const b = win.getContentBounds();
+    pointerAt({x: Math.round(b.x + x), y: Math.round(b.y + y)});
     wc.sendInputEvent({type, x: Math.round(x), y: Math.round(y), globalX: Math.round(b.x + x), globalY: Math.round(b.y + y), ...extra});
     await wait(type === 'mouseMove' ? 30 : 60);
   };
@@ -51,13 +54,19 @@ exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractiv
     const o = win.getContentBounds(), gx = o.x + x, gy = o.y + y;
     const at = async (type, px, py, extra) => {
       const b = win.getContentBounds();
-      wc.sendInputEvent({type, x: Math.round(px - b.x), y: Math.round(py - b.y), globalX: Math.round(px), globalY: Math.round(py), ...extra});
+      pointerAt({x: Math.round(px), y: Math.round(py)});
+      // A real drag keeps its events in the window it started in, even when
+      // she stops at a screen edge and the pointer goes on.
+      const lx = Math.min(Math.max(px - b.x, 1), b.width - 2), ly = Math.min(Math.max(py - b.y, 1), b.height - 2);
+      wc.sendInputEvent({type, x: Math.round(lx), y: Math.round(ly), globalX: Math.round(px), globalY: Math.round(py), ...extra});
       await wait(type === 'mouseMove' ? 30 : 60);
     };
     await at('mouseDown', gx, gy, {button: 'left', clickCount: 1});
     for (let i = 1; i <= steps; i++) await at('mouseMove', gx + dx * i / steps, gy + dy * i / steps, {modifiers: ['leftButtonDown']});
+    const held = win.getBounds();
     await at('mouseUp', gx + dx, gy + dy, {button: 'left', clickCount: 1});
     await wait(250);
+    return held;
   };
 
   let restShot = null;
@@ -71,12 +80,6 @@ exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractiv
     const later = await js('Sand.state()');
     check('启动后双手垂下站着、不自己跳舞', first.frame === rest && !first.playing && later.frame === rest && !later.playing,
           {frame: [first.frame, later.frame], rest, playing: [first.playing, later.playing]});
-    wc.send('command', {type: 'play', on: true}); await wait(1200);
-    const dancing = await js('Sand.state()');
-    wc.send('command', {type: 'play', on: false}); await wait(500);
-    const paused = await js('Sand.state()');
-    check('暂停舞蹈后回到双手垂下', dancing.playing && dancing.frame !== rest && !paused.playing && paused.frame === rest,
-          {dancing: [dancing.playing, dancing.frame], paused: [paused.playing, paused.frame]});
   }
 
   // Every pose must fit: no opaque pixel on the left, right or top edge.
@@ -138,17 +141,75 @@ exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractiv
     check('工具条不挡人物（双手垂下时）', inside > 0 && share < 0.03,
           {capsule: [Math.round(rx), Math.round(ry), Math.round(capRect.width), Math.round(capRect.height)], covered: +share.toFixed(3)});
     // Hovering a button pops its name out to the left.
-    const vr = await bjs(`document.getElementById('voice').getBoundingClientRect().toJSON()`);
-    tb.webContents.sendInputEvent({type: 'mouseMove', x: Math.round(vr.x + vr.width / 2), y: Math.round(vr.y + vr.height / 2)});
-    await wait(700);
-    const tipNow = await bjs(`({on: document.getElementById('tip').classList.contains('on'), text: document.querySelector('#tip b').textContent})`);
-    check('悬停按钮时弹出名字', tipNow.on && tipNow.text === '听一句语音', tipNow);
+    const vr = await bjs(`document.getElementById('lock').getBoundingClientRect().toJSON()`);
+    let tipNow = null;
+    for (let i = 0; i < 12 && !tipNow?.on; i++) {
+      tb.webContents.sendInputEvent({type: 'mouseMove', x: Math.round(vr.x + vr.width / 2) + (i % 2), y: Math.round(vr.y + vr.height / 2)});
+      await wait(150);
+      tipNow = await bjs(`({on: document.getElementById('tip').classList.contains('on'), text: document.querySelector('#tip b').textContent})`);
+    }
+    check('悬停按钮时弹出名字', tipNow.on && tipNow.text === '锁定', tipNow);
     fs.writeFileSync(path.join(dir, 'bar.png'), (await tb.webContents.capturePage()).toPNG());
     tb.webContents.sendInputEvent({type: 'mouseMove', x: 4, y: 4}); await wait(200);
-    await bjs(`document.getElementById('voice').click()`); await wait(400);
-    const spoke = (await js('__desk.state()')).voice;
-    check('工具条按钮能用（语音）', spoke, spoke);
-    await bjs(`document.getElementById('voice').click()`); await wait(300);
+    // The lock button: the state goes round through the shell and back.
+    const locked = () => bjs(`document.getElementById('lock').getAttribute('aria-pressed')`);
+    await bjs(`document.getElementById('lock').click()`); await wait(400);
+    const on = await locked();
+    await bjs(`document.getElementById('lock').click()`); await wait(400);
+    const off = await locked();
+    check('工具条按钮能用（锁定再解锁）', on === 'true' && off === 'false', {on, off});
+    const left = await bjs(`[...document.querySelectorAll('#cap button')].map(b => b.id)`);
+    check('工具条按钮：摄像头、校准、全景、锁定、更多、退出', JSON.stringify(left) === JSON.stringify(['camera', 'calibrate', 'wide', 'lock', 'more', 'quit']), left);
+    // The quit button reaches the shell (which does not quit during the check).
+    await bjs(`document.getElementById('quit').click()`); await wait(300);
+    check('退出按钮能点到', quitAsked() > 0, quitAsked());
+
+    // The settings panel opens beside the capsule, wholly on screen, and its
+    // controls change the settings. The toolbar holds still while it is open.
+    const panelNow = () => bjs(`(() => { const p = document.getElementById('panel'), c = document.getElementById('cap');
+      return {open: p.classList.contains('open'), r: p.getBoundingClientRect().toJSON(), c: c.getBoundingClientRect().toJSON(),
+              left: document.body.classList.contains('left')}; })()`);
+    await bjs(`document.getElementById('more').click()`); await wait(450);
+    const pn = await panelNow(), at = tb.getBounds(), wa = screen.getDisplayMatching(at).workArea;
+    const g0 = {x: at.x + pn.r.x, y: at.y + pn.r.y}, g1 = {x: g0.x + pn.r.width, y: g0.y + pn.r.height};
+    const whole = g0.x >= wa.x && g1.x <= wa.x + wa.width && g0.y >= wa.y && g1.y <= wa.y + wa.height;
+    const beside = pn.r.x >= pn.c.x + pn.c.width || pn.r.x + pn.r.width <= pn.c.x;
+    check('设置面板在胶囊旁边打开、整个在屏幕内', pn.open && whole && beside,
+          {open: pn.open, side: pn.left ? 'left' : 'right', panel: [g0.x, g0.y, g1.x, g1.y].map(Math.round), screen: [wa.x, wa.y, wa.x + wa.width, wa.y + wa.height]});
+    {
+      // Opened beside her, away from her: (almost) none of it over her.
+      const pb = win.getContentBounds(), k2 = screen.getDisplayMatching(pb).scaleFactor;
+      const {width: iw2, height: ih2} = restShot.getSize(), px2 = restShot.toBitmap();
+      let n = 0, over2 = 0;
+      for (let y = Math.max(0, Math.round((g0.y - pb.y) * k2)); y < Math.min(ih2, Math.round((g1.y - pb.y) * k2)); y += 2)
+        for (let x = Math.max(0, Math.round((g0.x - pb.x) * k2)); x < Math.min(iw2, Math.round((g1.x - pb.x) * k2)); x += 2) {
+          n++; if (px2[(y * iw2 + x) * 4 + 3] > 24) over2++;
+        }
+      check('设置面板不挡人物（双手垂下时）', over2 / Math.max(1, n) < 0.03, {covered: +(over2 / Math.max(1, n)).toFixed(3)});
+    }
+    fs.writeFileSync(path.join(dir, 'panel.png'), (await tb.webContents.capturePage()).toPNG());
+    const setSize = h => bjs(`(() => { const s = document.getElementById('size'); s.value = ${h};
+      s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); })()`);
+    const h0 = bounds().height, barAt = tb.getBounds();
+    await setSize(600); await wait(500);
+    const h1 = bounds().height, barStill = JSON.stringify(tb.getBounds()) === JSON.stringify(barAt);
+    const shown = await bjs(`document.getElementById('size-v').textContent`);
+    check('面板拖大小：人物跟着变，工具条不跑', h1 === 600 && barStill, {from: h0, to: h1, label: shown, toolbarStill: barStill});
+    await setSize(h0); await wait(500);
+    const pressedRate = () => bjs(`[...document.querySelectorAll('#rate button')].find(b => b.getAttribute('aria-pressed') === 'true')?.dataset.rate`);
+    const rate0 = await pressedRate();
+    await bjs(`document.querySelector('#rate [data-rate="30"]').click()`); await wait(300);
+    const rate1 = await pressedRate();
+    await bjs(`document.querySelector('#rate [data-rate="${rate0}"]').click()`); await wait(300);
+    check('面板改帧率', rate1 === '30' && (await pressedRate()) === rate0, {from: rate0, to: rate1});
+    const top0 = win.isAlwaysOnTop();
+    await bjs(`document.getElementById('top').click()`); await wait(300);
+    const top1 = win.isAlwaysOnTop();
+    await bjs(`document.getElementById('top').click()`); await wait(300);
+    check('面板切换始终置顶', top1 === !top0 && win.isAlwaysOnTop() === top0, {from: top0, to: top1});
+    await bjs(`document.getElementById('close').click()`); await wait(300);
+    check('关闭设置面板', !(await panelNow()).open && bounds().height === h0, {height: bounds().height});
+    await wait(1200);   // let hair and ribbons settle after the size changes
   }
 
   // Body: first opaque point below the head ellipse that is neither head nor glove.
@@ -172,16 +233,36 @@ exports.run = async ({win, bar, dir, sizes, sizeOf, stills, aspect, isInteractiv
           {dx: after.x - before.x, dy: after.y - before.y});
     win.setBounds(before); await wait(200);
 
-    // A still double click on the body starts a voice line.
-    await mouse('mouseMove', body[0], body[1]); await wait(150);
-    for (let i = 0; i < 2; i++) {
-      await mouse('mouseDown', body[0], body[1], {button: 'left', clickCount: i + 1});
-      await mouse('mouseUp', body[0], body[1], {button: 'left', clickCount: i + 1});
+    // Dragged past each screen edge she stops at the edge and stays there on
+    // release: her head just under the menu bar; at least about a third of her
+    // on screen left, right and at the bottom. Edges count from her, not from
+    // the window.
+    const shot = await wc.capturePage(), k = shot.getSize().width / before.width, o = opaqueBox(shot);
+    const her = {l: o.x0 / k, t: o.y0 / k, r: (o.x1 + 1) / k, b: (o.y1 + 1) / k};
+    const used = herBox().map((v, i) => v * (i % 2 ? before.height : before.width));
+    const off = Math.max(...[her.l, her.t, her.r, her.b].map((v, i) => Math.abs(v - used[i])));
+    check('拖动时量到的人物范围和截图一致', off <= 4, {shot: [her.l, her.t, her.r, her.b].map(Math.round), used: used.map(Math.round)});
+    const bw = her.r - her.l, bh = her.b - her.t;
+    const keepW = Math.min(bw, Math.max(60, bw * 0.35)), keepH = Math.min(bh, Math.max(80, bh * 0.35));
+    // Past the outer edge of all displays together: with a second display
+    // beside this one she crosses onto it and stops at its far edge.
+    const all = screen.getAllDisplays().map(d => d.bounds), far = 400;
+    const outer = {l: Math.min(...all.map(d => d.x)), t: Math.min(...all.map(d => d.y)),
+                   r: Math.max(...all.map(d => d.x + d.width)), b: Math.max(...all.map(d => d.y + d.height))};
+    const g = {x: before.x + body[0], y: before.y + body[1]};
+    const edges = [
+      ['上', 0, outer.t - far - g.y, (w, a) => w.y + her.t - a.y],
+      ['左', outer.l - far - g.x, 0, (w, a) => w.x + her.r - (a.x + keepW)],
+      ['右', outer.r + far - g.x, 0, (w, a) => (a.x + a.width - keepW) - (w.x + her.l)],
+      ['下', 0, outer.b + far - g.y, (w, a) => (a.y + a.height - keepH) - (w.y + her.t)]
+    ];
+    for (const [name, dx, dy, gap] of edges) {
+      const held = await drag(body[0], body[1], dx, dy, 24), put = bounds();
+      const on = screen.getDisplayNearestPoint({x: Math.round(put.x + (her.l + her.r) / 2), y: Math.round(put.y + (her.t + her.b) / 2)});
+      check(`拖过屏幕${name}边：停在边上，松手不跳`, Math.abs(gap(put, on.workArea)) <= 1.5 && held.x === put.x && held.y === put.y,
+            {gap: +gap(put, on.workArea).toFixed(1), display: on.id, held: [held.x, held.y], put: [put.x, put.y]});
+      win.setBounds(before); await wait(200);
     }
-    await wait(300);
-    const voice = (await js('__desk.state()')).voice;
-    check('双击身体播放语音', voice, voice);
-    await js('Sand.voice(false)'); await wait(200);
   }
 
   {

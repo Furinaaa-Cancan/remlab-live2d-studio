@@ -1,27 +1,23 @@
 'use strict';
-// Floating toolbar: buttons send an action or open a native menu beside the
-// capsule; the shell sends back the character's state.
+// Floating toolbar: the capsule's buttons send actions, the settings panel
+// changes settings; the shell sends back the character's state and settings.
 const $ = id => document.getElementById(id);
-const cap = $('cap'), tip = $('tip');
+const cap = $('cap'), tip = $('tip'), panel = $('panel'), more = $('more');
 
 for (const b of document.querySelectorAll('[data-action]')) b.addEventListener('click', () => bar.action(b.dataset.action));
-for (const b of document.querySelectorAll('[data-menu]')) b.addEventListener('click', () => {
-  const r = cap.getBoundingClientRect(), t = b.getBoundingClientRect();
-  hideTip();
-  bar.menu(b.dataset.menu, r.right + 6, t.top);
-});
 
-// Only the capsule takes the mouse; the rest of the window lets clicks through.
+// Only the capsule and the open panel take the mouse; the rest of the
+// window lets clicks through to her and the desktop.
 let inside = false;
 const setInside = on => { if (on !== inside) bar.interactive(inside = on); };
-addEventListener('mousemove', e => setInside(!!e.target.closest?.('.cap')));
+addEventListener('mousemove', e => setInside(!!e.target.closest?.('.cap, .panel.open')));
 document.documentElement.addEventListener('mouseleave', () => { setInside(false); hideTip(); });
 
-// Names pop out to the left after a short hover.
+// Names pop out to the left after a short hover (not while the panel is open).
 let tipFor = null, tipTimer = 0;
 function showTip(b) {
   const name = b.dataset.tip, note = b.dataset.note || '';
-  if (!name) return hideTip();
+  if (!name || open) return hideTip();
   tip.querySelector('b').textContent = name;
   tip.querySelector('span').textContent = note;
   const r = b.getBoundingClientRect();
@@ -38,6 +34,74 @@ cap.addEventListener('mouseover', e => {
 });
 cap.addEventListener('mouseleave', hideTip);
 
+// ---------------------------------------------------------------- panel
+let open = false, prefs = null;
+function setOpen(on) {
+  if (on === open) return;
+  open = on;
+  hideTip();
+  panel.classList.toggle('open', on);
+  panel.setAttribute('aria-hidden', String(!on));
+  more.setAttribute('aria-expanded', String(on));
+  bar.panel(on);   // the shell holds the toolbar still while it is open
+}
+more.addEventListener('click', () => setOpen(!open));
+$('close').addEventListener('click', () => setOpen(false));
+
+// Size: the window follows the slider while it moves; the new size is saved
+// on release.
+const size = $('size'), sizeLabel = $('size-v'), ticks = $('ticks');
+let sliding = false, sizeFrame = 0;
+function showSize(h) {
+  const lo = +size.min, hi = +size.max;
+  size.style.setProperty('--fill', `${(h - lo) / (hi - lo) * 100}%`);
+  const preset = prefs?.sizes.find(([, v]) => Math.abs(v - h) <= 4);
+  sizeLabel.textContent = preset ? `${preset[0]} · 高 ${h}` : `高 ${h}`;
+  for (const t of ticks.children) t.classList.toggle('on', Math.abs(+t.dataset.h - h) <= 4);
+}
+size.addEventListener('input', () => {
+  sliding = true;
+  showSize(+size.value);
+  if (!sizeFrame) sizeFrame = requestAnimationFrame(() => { sizeFrame = 0; bar.set('size', +size.value); });
+});
+size.addEventListener('change', () => { sliding = false; bar.set('size-done', +size.value); });
+
+// Frame rate.
+const RATE_NOTES = {auto: '闲置时 30 帧，拖动、跟随时 60 帧', 60: '一直 60 帧，最顺，更耗电', 30: '一直 30 帧，最省电'};
+const rate = $('rate'), rateNote = $('rate-note');
+for (const [id, label] of [['auto', '自动'], ['60', '60 帧'], ['30', '30 帧']]) {
+  const b = document.createElement('button');
+  b.textContent = label; b.dataset.rate = id;
+  b.addEventListener('click', () => bar.set('rate', id));
+  rate.append(b);
+}
+
+$('top').addEventListener('change', e => bar.set('top', e.target.checked));
+$('login').addEventListener('change', e => bar.set('login', e.target.checked));
+$('home').addEventListener('click', () => bar.set('home'));
+
+function showPrefs(p) {
+  prefs = p;
+  if (!ticks.children.length || ticks.dataset.range !== `${p.min}-${p.max}`) {
+    ticks.dataset.range = `${p.min}-${p.max}`;
+    ticks.replaceChildren(...p.sizes.filter(([, h]) => h >= p.min && h <= p.max).map(([label, h]) => {
+      const t = document.createElement('button');
+      t.textContent = label; t.dataset.h = h;
+      t.style.left = `${(h - p.min) / (p.max - p.min) * 100}%`;
+      t.addEventListener('click', () => { size.value = h; showSize(h); bar.set('size-done', h); });
+      return t;
+    }));
+  }
+  size.min = p.min; size.max = p.max;
+  if (!sliding) { size.value = p.height; showSize(p.height); }
+  for (const b of rate.children) b.setAttribute('aria-pressed', String(b.dataset.rate === p.rate));
+  rateNote.textContent = RATE_NOTES[p.rate] || '';
+  $('top').checked = p.top;
+  $('login-row').hidden = p.login === null;
+  $('login').checked = !!p.login;
+}
+
+// ---------------------------------------------------------------- state
 const press = (id, on) => $(id).setAttribute('aria-pressed', String(!!on));
 
 bar.onState(s => {
@@ -58,17 +122,17 @@ bar.onState(s => {
   $('calibrate').disabled = !c.running;
   $('wide').disabled = !!s.switching;
   press('wide', s.wide);
-  press('voice', s.voice);
-  $('voice').disabled = !s.voiceLines || !!s.switching;
-  $('voice').dataset.tip = s.voice ? '停止语音' : '听一句语音';
   press('lock', s.locked);
   $('lock').dataset.tip = s.locked ? '解锁' : '锁定';
+  if (s.prefs) showPrefs(s.prefs);
   if (tipFor && tip.classList.contains('on')) showTip(tipFor);
 });
-// The shell says when the toolbar appears, for the entrance animation.
+// The shell says when the toolbar appears (entrance animation) and on which
+// side of the capsule the panel has room.
 bar.onShow(on => {
   document.body.classList.remove('in');
   if (on) requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('in')));
-  else { hideTip(); setInside(false); }
+  else { setOpen(false); hideTip(); setInside(false); }
 });
+bar.onSide(side => document.body.classList.toggle('left', side === 'left'));
 bar.ready();

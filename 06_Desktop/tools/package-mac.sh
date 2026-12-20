@@ -1,11 +1,13 @@
 #!/bin/sh
 # Build 桑多涅.app (Apple silicon) from the Electron runtime in node_modules.
 #
-#   sh tools/package-mac.sh [目标文件夹]     (default: ~/Applications)
+#   sh tools/package-mac.sh [目标文件夹]     (default: out/ next to this code)
 #
-# The app is assembled in the target folder itself: code signing needs an
-# APFS/HFS+ volume (it fails on exFAT, where extended attributes become ._
-# files). A zip of the app is written to out/ next to this folder's code.
+# The app is assembled in the target folder itself, which may be on the exFAT
+# external drive: there extended attributes become ._ files, which are
+# removed before signing and again after (codesign leaves only
+# com.apple.provenance in them). The app keeps its data in a 「桑多涅数据」
+# folder beside it. A zip of the app is written to out/ as well.
 # Ad-hoc signed, for this Mac; macOS asks for the camera again after every
 # rebuild because the signature changes.
 set -eu
@@ -13,7 +15,7 @@ set -eu
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 PLAYER="$HERE/../01_Player"
 ELECTRON="$HERE/node_modules/electron/dist/Electron.app"
-DEST_DIR=${1:-"$HOME/Applications"}
+DEST_DIR=${1:-"$HERE/out"}
 NAME="桑多涅"
 APP="$DEST_DIR/$NAME.app"
 WORK="$DEST_DIR/.$NAME.app.building"
@@ -62,6 +64,7 @@ set_key NSMicrophoneUsageDescription string "桑多涅目前不使用麦克风�
 find "$WORK" -name '._*' -delete
 xattr -cr "$WORK"
 codesign --force --deep --sign - "$WORK" >/dev/null
+find "$WORK" -name '._*' -delete
 codesign --verify --deep --strict "$WORK"
 
 case "$APP" in *.app) rm -rf "$APP" ;; esac

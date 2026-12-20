@@ -13,11 +13,6 @@ html.desktop #b-loading {
   align-self: end; justify-self: center; margin-bottom: 12px;
   background: #151b25cc; color: #fff; border-radius: 8px; padding: 3px 10px; font-size: 12px;
 }
-html.desktop #b-subtitle {
-  display: block !important; bottom: 8px; font-size: 12px; line-height: 1.5;
-  padding: 3px 9px; border-radius: 7px; max-width: 92%;
-}
-html.desktop #b-subtitle:empty {display: none !important}
 
 /* Cursors: the player keeps its own for the gloves (.target, .holding). */
 html.desktop #stage canvas {cursor: default}
