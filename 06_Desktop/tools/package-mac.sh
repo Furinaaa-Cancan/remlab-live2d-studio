@@ -1,0 +1,78 @@
+#!/bin/sh
+# Build 桑多涅.app (Apple silicon) from the Electron runtime in node_modules.
+#
+#   sh tools/package-mac.sh [目标文件夹]     (default: ~/Applications)
+#
+# The app is assembled in the target folder itself: code signing needs an
+# APFS/HFS+ volume (it fails on exFAT, where extended attributes become ._
+# files). A zip of the app is written to out/ next to this folder's code.
+# Ad-hoc signed, for this Mac; macOS asks for the camera again after every
+# rebuild because the signature changes.
+set -eu
+
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+PLAYER="$HERE/../01_Player"
+ELECTRON="$HERE/node_modules/electron/dist/Electron.app"
+DEST_DIR=${1:-"$HOME/Applications"}
+NAME="桑多涅"
+APP="$DEST_DIR/$NAME.app"
+WORK="$DEST_DIR/.$NAME.app.building"
+VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$HERE/package.json" | head -1)
+
+[ -d "$ELECTRON" ] || { echo "没有 Electron 运行时：先在 06_Desktop 里运行 npm install 和 npx install-electron" >&2; exit 1; }
+for page in index.html Live.html; do
+  [ -f "$PLAYER/$page" ] || { echo "缺少 01_Player/$page" >&2; exit 1; }
+done
+if pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1; then
+  echo "$NAME 正在运行，先从菜单栏图标退出再打包" >&2; exit 1
+fi
+
+mkdir -p "$DEST_DIR"
+rm -rf "$WORK"
+# --norsrc --noextattr: leave exFAT's ._ files and quarantine flags behind.
+ditto --norsrc --noextattr "$ELECTRON" "$WORK"
+R="$WORK/Contents/Resources"
+rm -f "$R/default_app.asar" "$R/electron.icns"
+
+mkdir -p "$R/app/page" "$R/app/bar" "$R/app/assets" "$R/player"
+for f in package.json main.js preload.js self-check.js; do ditto --norsrc --noextattr "$HERE/$f" "$R/app/$f"; done
+for f in page/desktop.js page/desktop.css bar/bar.html bar/bar.css bar/bar.js bar/preload.js \
+         assets/trayTemplate.png assets/trayTemplate@2x.png; do
+  ditto --norsrc --noextattr "$HERE/$f" "$R/app/$f"
+done
+ditto --norsrc --noextattr "$HERE/assets/AppIcon.icns" "$R/AppIcon.icns"
+ditto --norsrc --noextattr "$PLAYER/index.html" "$R/player/index.html"
+ditto --norsrc --noextattr "$PLAYER/Live.html" "$R/player/Live.html"
+
+PLIST="$WORK/Contents/Info.plist"
+set_key() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" >/dev/null 2>&1 || true; /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST"; }
+set_key CFBundleName string "$NAME"
+set_key CFBundleDisplayName string "$NAME"
+set_key CFBundleIdentifier string "com.remlab.sandrone-desktop"
+set_key CFBundleShortVersionString string "$VERSION"
+set_key CFBundleVersion string "$VERSION"
+set_key CFBundleIconFile string "AppIcon"
+set_key LSUIElement bool true
+set_key LSApplicationCategoryType string "public.app-category.entertainment"
+set_key NSCameraUsageDescription string "桑多涅用摄像头识别你的面部、身体和双手，让她跟着你动。画面只在这台 Mac 上处理，不保存、不上传。"
+set_key NSMicrophoneUsageDescription string "桑多涅目前不使用麦克风。"
+
+# exFAT keeps extended attributes in ._ files, which ditto copies as plain
+# files; signing refuses them.
+find "$WORK" -name '._*' -delete
+xattr -cr "$WORK"
+codesign --force --deep --sign - "$WORK" >/dev/null
+codesign --verify --deep --strict "$WORK"
+
+case "$APP" in *.app) rm -rf "$APP" ;; esac
+mv "$WORK" "$APP"
+touch "$APP"   # let Finder and Launch Services pick up the new icon
+
+mkdir -p "$HERE/out"
+ZIP="$HERE/out/$NAME-$VERSION-mac-arm64.zip"
+rm -f "$ZIP"
+ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
+find "$HERE/out" -name '._*' -delete 2>/dev/null || true
+
+echo "应用：$APP ($(du -sh "$APP" | cut -f1))"
+echo "压缩包：$ZIP ($(du -sh "$ZIP" | cut -f1))"

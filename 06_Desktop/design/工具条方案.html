@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><title>工具条方案</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:13px/1.45 -apple-system,"PingFang SC",sans-serif;background:#f4f2ee;color:#1d1d1f;padding:28px 28px 34px}
+h1{font:600 20px "PingFang SC";margin-bottom:4px}
+.sub{color:#6e6e73;margin-bottom:22px}
+.row{display:flex;gap:26px}
+.opt{width:600px}
+.opt h2{font:600 15px "PingFang SC";margin:12px 0 4px}
+.opt p{color:#48484a;font-size:12.5px}
+.desk{position:relative;width:600px;height:480px;border-radius:12px;overflow:hidden;
+  background:radial-gradient(60% 70% at 15% 20%,#f6b68a 0,transparent 60%),radial-gradient(70% 80% at 90% 10%,#a98be8 0,transparent 55%),
+  radial-gradient(80% 70% at 70% 100%,#5b8fd6 0,transparent 60%),linear-gradient(135deg,#e9b6c4,#7f9fe0)}
+.win{position:absolute;left:-30px;top:40px;width:250px;height:300px;border-radius:12px;background:rgba(255,255,255,.88);box-shadow:0 20px 40px rgba(0,0,0,.18)}
+.win::before{content:"";position:absolute;left:14px;top:14px;width:52px;height:12px;border-radius:6px;background:linear-gradient(90deg,#ff5f57 0 12px,transparent 12px 20px,#febc2e 20px 32px,transparent 32px 40px,#28c840 40px 52px)}
+.win i{position:absolute;left:20px;right:24px;height:8px;border-radius:4px;background:#e4e4e8}
+.char{position:absolute;inset:0;width:600px;height:480px;background:url(character.png) center/600px 480px no-repeat}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tag{position:absolute;left:12px;top:12px;font:600 11px "PingFang SC";color:#fff;background:rgba(0,0,0,.35);padding:3px 9px;border-radius:99px;letter-spacing:.5px}
+
+/* A：侧边竖条，深色玻璃 */
+.va{position:absolute;right:52px;top:62px;width:56px;padding:10px 0 8px;border-radius:28px;display:flex;flex-direction:column;align-items:center;gap:2px;color:#f5f5f7;
+  background:rgba(28,30,38,.55);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 14px 34px rgba(0,0,0,.32),inset 0 0 0 .5px rgba(255,255,255,.25)}
+.va .cam{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#3ad07a,#1f9d55);box-shadow:0 0 0 3px rgba(58,208,122,.28)}
+.va .cam svg{width:21px;height:21px}
+.va .st{font-size:10px;color:rgba(255,255,255,.75);margin:4px 0 6px}
+.va b{display:block;width:26px;height:1px;background:rgba(255,255,255,.18);margin:5px 0}
+.va .i{position:relative;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+.va .i.on{background:rgba(214,178,104,.32);color:#ffd98e}
+.va .i.hover{background:rgba(255,255,255,.16)}
+.va .tip{position:absolute;right:48px;top:50%;transform:translateY(-50%);white-space:nowrap;font-size:11.5px;color:#fff;background:rgba(20,22,28,.82);padding:4px 10px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+
+/* B：底部胶囊，带文字 */
+.hb{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:6px 8px 6px 6px;border-radius:30px;
+  background:rgba(250,250,252,.74);backdrop-filter:blur(24px) saturate(180%);box-shadow:0 12px 30px rgba(20,24,40,.25),inset 0 0 0 .5px rgba(255,255,255,.7)}
+.hb .go{display:flex;align-items:center;gap:7px;height:44px;padding:0 16px 0 12px;border-radius:22px;color:#fff;font:600 13px "PingFang SC";white-space:nowrap;
+  background:linear-gradient(160deg,#c4323e,#8f1b26);box-shadow:0 3px 10px rgba(143,27,38,.35)}
+.hb .k{width:52px;height:44px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#2c2c2e;font-size:10px}
+.hb .k.hover{background:rgba(0,0,0,.06)}
+.hb .k svg{width:19px;height:19px}
+.hb .k.dim{color:#b0b0b5}
+.hb s{width:1px;height:26px;background:rgba(0,0,0,.1);margin:0 3px}
+.bubble{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);font-size:11.5px;color:#1d1d1f;background:rgba(255,255,255,.86);padding:5px 12px;border-radius:99px;box-shadow:0 4px 14px rgba(0,0,0,.14);white-space:nowrap}
+.bubble i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#ff9f0a;margin-right:6px;vertical-align:1px}
+
+/* C：角色风格，铭牌加环形按钮 */
+.plate{position:absolute;left:22px;top:44px;padding:9px 16px 9px 14px;border-radius:14px;color:#2a1c18;
+  background:linear-gradient(180deg,rgba(255,251,242,.95),rgba(248,238,220,.92));box-shadow:0 8px 22px rgba(60,30,20,.22),inset 0 0 0 1.5px #d6b268}
+.plate .n{font:600 17px "Songti SC",serif;letter-spacing:2px}
+.plate .s{font-size:11px;color:#7a5b3a;margin-top:1px}
+.plate .s i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2fbf6a;margin-right:5px;vertical-align:1px}
+.rb{position:absolute;width:44px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.rb .c{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#8f1b26;
+  background:radial-gradient(circle at 35% 30%,#fffdf7,#f3e6cc);box-shadow:0 5px 14px rgba(60,30,20,.28),inset 0 0 0 1.6px #d6b268}
+.rb .c.on{background:radial-gradient(circle at 35% 30%,#d94a55,#8f1b26);color:#fff3d6;box-shadow:0 5px 14px rgba(143,27,38,.4),inset 0 0 0 1.6px #e8c77e}
+.rb span{font-size:10.5px;color:#fff;background:rgba(40,22,18,.6);padding:1px 7px;border-radius:99px;white-space:nowrap}
+.close{position:absolute;right:16px;top:16px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.8);color:#555;box-shadow:0 3px 8px rgba(0,0,0,.18)}
+.close svg{width:12px;height:12px;stroke-width:2.2}
+</style></head><body>
+<h1>桑多涅桌面挂件 · 工具条三个方向</h1>
+<div class="sub">鼠标移到她身上时出现，移开后收起。下面都是在真实人物画面上的示意，挑一个方向我再做成真的。</div>
+<div class="row">
+
+<div class="opt">
+ <div class="desk"><div class="win"><i style="top:46px"></i><i style="top:64px;right:70px"></i><i style="top:82px"></i></div><div class="char"></div><div class="tag">A</div>
+  <div class="va">
+   <div class="cam"><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg></div>
+   <div class="st">跟随中</div>
+   <div class="i"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg></div>
+   <div class="i on hover"><svg viewBox="0 0 24 24"><path d="M3 12h18M6.5 8.5L3 12l3.5 3.5M17.5 8.5L21 12l-3.5 3.5"/></svg><div class="tip">双臂全景</div></div>
+   <b></b>
+   <div class="i"><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg></div>
+   <div class="i"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0M9 9.5v.5M15 9.5v.5"/></svg></div>
+   <div class="i"><svg viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8.5a6.5 6.5 0 0 1-12.2 3.1L3.2 14.2a1.6 1.6 0 0 1 2.7-1.7L8 15"/></svg></div>
+   <b></b>
+   <div class="i"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.8"/></svg></div>
+   <div class="i"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg></div>
+  </div>
+ </div>
+ <h2>A · 侧边竖条（深色玻璃）</h2>
+ <p>立在她右手边的透明处，不挡身体。只有图标，悬停时左边弹出名字。顶上是摄像头大按钮，绿圈表示正在跟随。最像 macOS 自带的悬浮面板，最克制。</p>
+</div>
+
+<div class="opt">
+ <div class="desk"><div class="win"><i style="top:46px"></i><i style="top:64px;right:70px"></i><i style="top:82px"></i></div><div class="char"></div><div class="tag">B</div>
+  <div class="bubble"><i></i>点「开启跟随」后，正对屏幕约 1 秒完成校准</div>
+  <div class="hb">
+   <div class="go"><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg>开启跟随</div>
+   <div class="k"><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg>语音</div>
+   <div class="k hover"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0M9 9.5v.5M15 9.5v.5"/></svg>表情</div>
+   <div class="k"><svg viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8.5a6.5 6.5 0 0 1-12.2 3.1L3.2 14.2a1.6 1.6 0 0 1 2.7-1.7L8 15"/></svg>动作</div>
+   <s></s>
+   <div class="k"><svg viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.8"/></svg>锁定</div>
+   <div class="k"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg>更多</div>
+  </div>
+ </div>
+ <h2>B · 底部胶囊（浅色，带文字）</h2>
+ <p>每个按钮都写字，一眼看懂。左边是红色主按钮「开启跟随」，开着时变成「跟随中」并多出「校准」「全景」两项。提示用气泡说。会盖住一点裙子。</p>
+</div>
+
+<div class="opt">
+ <div class="desk"><div class="win"><i style="top:46px"></i><i style="top:64px;right:70px"></i><i style="top:82px"></i></div><div class="char"></div><div class="tag">C</div>
+  <div class="plate"><div class="n">桑多涅</div><div class="s"><i></i>跟随中 · 双臂全景</div></div>
+  <div class="close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+  <div class="rb" style="left:438px;top:64px"><div class="c on"><svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg></div><span>跟随</span></div>
+  <div class="rb" style="left:488px;top:136px"><div class="c"><svg viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></svg></div><span>语音</span></div>
+  <div class="rb" style="left:506px;top:214px"><div class="c"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0M9 9.5v.5M15 9.5v.5"/></svg></div><span>表情</span></div>
+  <div class="rb" style="left:496px;top:292px"><div class="c"><svg viewBox="0 0 24 24"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6a1.5 1.5 0 0 1 3 0v8.5a6.5 6.5 0 0 1-12.2 3.1L3.2 14.2a1.6 1.6 0 0 1 2.7-1.7L8 15"/></svg></div><span>动作</span></div>
+  <div class="rb" style="left:462px;top:366px"><div class="c"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor"/></svg></div><span>更多</span></div>
+ </div>
+ <h2>C · 角色风格（铭牌＋环形按钮）</h2>
+ <p>照她的配色：奶白底、金边、酒红。左上角铭牌写名字和状态，右侧一圈圆按钮沿着她身体排开，带文字。最有角色感，也最显眼。</p>
+</div>
+
+</div></body></html>

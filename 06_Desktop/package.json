@@ -1,0 +1,17 @@
+{
+  "name": "@furinaaa-cancan/sandrone-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "桑多涅桌面挂件：Mac 菜单栏应用，摄像头识别面部、身体和双手",
+  "license": "UNLICENSED",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "electron . --self-check",
+    "package": "sh tools/package-mac.sh"
+  },
+  "devDependencies": {
+    "electron": "44.4.5"
+  },
+  "productName": "桑多涅"
+}
