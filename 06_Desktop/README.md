@@ -8,7 +8,7 @@
 
 ### 下载安装包
 
-到仓库的 [Releases](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases) 下载 `桑多涅-<版本>-mac-arm64.dmg`（约 140 MB；需要 Apple 芯片的 Mac，macOS 12 或更新）。双击打开，把「桑多涅」拖到旁边的「Applications」。
+到仓库的 [Releases](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases) 下载 `Sandrone-<版本>-mac-arm64.dmg`（约 140 MB；需要 Apple 芯片的 Mac，macOS 12 或更新）。双击打开，把「桑多涅」拖到旁边的「Applications」。
 
 应用没有 Apple 开发者签名（要付费的开发者账号），第一次打开会被 macOS 拦下：打开一次看到提示后，到「系统设置 → 隐私与安全性」点「桑多涅」旁边的「仍要打开」。也可以在终端运行 `xattr -dr com.apple.quarantine /Applications/桑多涅.app`。安装包里的 `安装说明.txt` 写了同样的步骤。
 
@@ -27,7 +27,7 @@
 ```sh
 cd 06_Desktop
 npm run package   # 组装 out/桑多涅.app（约 450 MB），另留一份 zip
-npm run dmg       # 用 out/桑多涅.app 做安装包 out/桑多涅-<版本>-mac-arm64.dmg
+npm run dmg       # 用 out/桑多涅.app 做安装包 out/Sandrone-<版本>-mac-arm64.dmg（英文文件名：GitHub 会去掉发布文件名里的中文）
 ```
 
 两个都可以写别的位置：`sh tools/package-mac.sh <目标文件夹>`、`sh tools/make-dmg.sh <桑多涅.app> <输出文件夹>`。安装包里是应用、一个指向「应用程序」的替身和 `dmg/安装说明.txt`，用 LZMA 压缩（ULMO，macOS 10.15 起能打开）；做完会挂载检查一遍内容和签名，再打印 SHA-256。做安装包的临时文件放在输出文件夹里，不放系统临时文件夹。
