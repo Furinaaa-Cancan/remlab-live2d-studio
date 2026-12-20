@@ -572,16 +572,25 @@ function dragTo({x, y}) {
   if (b.x !== cx || b.y !== cy) win.setPosition(b.x, b.y);
   TRACE('drag-move', x, y, [b.x, b.y]);
 }
-ipcMain.on('drag-start', (e, x, y, box) => {
+ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
   if (!from(e, win) || !num(x) || !num(y)) return;
-  const p = pointer(x, y), [wx, wy] = win.getPosition(), [w, h] = win.getSize();
+  const p = pointer(x, y), [wx, wy] = win.getPosition(), [w, h] = win.getSize(), c = win.getContentBounds();
   // Her box in window points, measured by the page from the frame drawn now.
   if (Array.isArray(box) && box.length === 4 && box.every(num) && box[2] - box[0] > 20 && box[3] - box[1] > 20 &&
       box[0] > -2 && box[1] > -2 && box[2] < w + 2 && box[3] < h + 2)
     herBox = [box[0] / w, box[1] / h, box[2] / w, box[3] / h];
-  drag = {dx: p.x - wx, dy: p.y - wy, box: herBox}; TRACE('drag-start', p.x, p.y, wx, wy, herBox.map(v => +v.toFixed(3)));
+  // The point of her that was grabbed, in window points, from the press
+  // itself. The pointer is read only when this message arrives: if the page
+  // was slow to handle the press it has moved on by then, and taking it as
+  // the grab point made her slip under the pointer and follow only the rest
+  // of the drag.
+  const grabbed = num(grabX) && num(grabY) && grabX >= 0 && grabY >= 0 && grabX <= c.width && grabY <= c.height;
+  drag = grabbed ? {dx: c.x - wx + grabX, dy: c.y - wy + grabY, box: herBox} : {dx: p.x - wx, dy: p.y - wy, box: herBox};
+  TRACE('drag-start', p.x, p.y, wx, wy, grabbed ? [grabX, grabY] : null, herBox.map(v => +v.toFixed(3)));
   setInteractive(true);
   hideBar();
+  // Catch up with a pointer that has already moved.
+  if (Math.round(p.x - drag.dx) !== wx || Math.round(p.y - drag.dy) !== wy) dragTo(p);
 });
 ipcMain.on('drag-move', (e, x, y) => {
   if (from(e, win) && drag && num(x) && num(y)) dragTo(pointer(x, y));
