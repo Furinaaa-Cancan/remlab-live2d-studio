@@ -16,6 +16,9 @@ if (!desk) return;
 // From the shell, before the first frame: who she is, whether the wind
 // blows and (桑多涅) the body placement of every dance frame.
 const opts = window.__desk0 || {};
+// The desktop look (page/desktop.css) from the first paint: otherwise the
+// website's panel shows for a moment while the page loads.
+document.documentElement.classList.add('desktop', 'desk-' + (opts.character || 'sandrone'));
 
 // 1. Keep the last drawn frame so a pixel under the pointer can be read back
 // between frames. The players draw with premultiplied alpha on a clear
@@ -66,6 +69,10 @@ async function sandrone() {
   const roots = opts.roots;
   s.play(false);
   s.pose(roots.length - 1);
+  // No expression: 「自然」 rather than the page's 「跟随舞蹈」, which keeps
+  // the dance's last expression. She still blinks and looks at the pointer;
+  // with the camera on her face follows yours whatever this is.
+  s.face('neutral');
   // Where the head is. The camera page reports the exact body placement and
   // framing of every drawn frame through faceGuide (camera body follow and
   // the wide arm framing included). Otherwise use the dance frame's

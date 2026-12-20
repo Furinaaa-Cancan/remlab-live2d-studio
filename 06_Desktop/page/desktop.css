@@ -31,5 +31,8 @@ html.desk-columbina.desk-grabbing #stage canvas {cursor: grabbing !important}
    and not shown; nor is the poster under 哥伦比娅's page. */
 html.desktop #cam, html.desktop #fit-panel, html.desktop #hand-bar,
 html.desktop #workflow, html.desktop #gaze-stage, html.desktop #rig-arm {display: none !important}
+/* 哥伦比娅's page shows a picture of her (both hands raised) until her model
+   is drawn: on the desktop she just appears, standing with her hands down. */
+html.desktop #live-poster {display: none !important}
 /* 哥伦比娅's loading meter: shown while her model loads, gone afterwards. */
 html.desktop main:not([data-loading]) #live-meter {display: none !important}

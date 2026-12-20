@@ -69,6 +69,57 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     return held;
   };
 
+  // The page may reload in between; calls fail until the new one is ready.
+  const poll = async (code, ok, seconds) => {
+    let value = null;
+    for (let t = Date.now(); Date.now() - t < seconds * 1000; await wait(400)) {
+      try { value = await Promise.race([js(code), wait(2000).then(() => null)]); } catch { value = null; }
+      if (value && ok(value)) return value;
+    }
+    return value;
+  };
+
+  // Reload her page and watch its first seconds: nothing may show but her,
+  // standing as she then stands (no website panel, no placeholder picture).
+  // Each frame, at 240 points wide, against her settled outline widened by
+  // 6 points (hair and ribbons move in the wind): the share of the window
+  // that is opaque outside it, at most.
+  const startFrames = async () => {
+    const mask = img => {
+      const {width: w, height: h} = img.getSize(), px = img.toBitmap(), m = new Uint8Array(w * h);
+      for (let i = 0; i < w * h; i++) m[i] = px[i * 4 + 3] > 24 ? 1 : 0;
+      return {w, h, m};
+    };
+    const shots = [], t0 = Date.now();
+    wc.reload();
+    while (Date.now() - t0 < 3000) {
+      try { const img = await wc.capturePage(); if (!img.isEmpty()) shots.push(mask(img.resize({width: 240}))); } catch {}
+      await wait(25);
+    }
+    await poll('typeof __desk === "object" && __desk.state()', v => !!v, 60);
+    await wait(1500);
+    const rest = mask((await wc.capturePage()).resize({width: 240})), {w, h} = rest, r = 6;
+    const wide = new Uint8Array(w * h), grown = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let on = 0;
+      for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r) && !on; k++) on = rest.m[y * w + k];
+      wide[y * w + x] = on;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let on = 0;
+      for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r) && !on; k++) on = wide[k * w + x];
+      grown[y * w + x] = on;
+    }
+    let worst = 0;
+    for (const f of shots) {
+      if (f.w !== w || f.h !== h) continue;
+      let n = 0;
+      for (let i = 0; i < w * h; i++) if (f.m[i] && !grown[i]) n++;
+      worst = Math.max(worst, n / (w * h));
+    }
+    return {frames: shots.length, worst: +worst.toFixed(4)};
+  };
+
   // How much of her changes from one half second to the next: the median,
   // over a few pairs, of the share of her pixels that changed visibly.
   const motion = async (pairs = 4) => {
@@ -98,11 +149,14 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     restShot = await wc.capturePage();
     await wait(2000);
     const later = await js('Sand.state()');
-    check('启动后双手垂下站着、不自己跳舞', first.frame === rest && !first.playing && later.frame === rest && !later.playing,
-          {frame: [first.frame, later.frame], rest, playing: [first.playing, later.playing]});
+    check('启动后双手垂下站着、不自己跳舞、表情「自然」', first.frame === rest && !first.playing && later.frame === rest && !later.playing &&
+          first.face === 'neutral' && later.face === 'neutral',
+          {frame: [first.frame, later.frame], rest, playing: [first.playing, later.playing], face: [first.face, later.face]});
     // Wind is on by default, as in the player (the settings switch is checked below).
     const v = await js('__desk.state()');
     windMotion = await motion();
+    const start = await startFrames();
+    check('打开时只出现她本人（不闪网页面板）', start.frames > 20 && start.worst < 0.008, start);
     check('默认有风：头发、缎带、衣摆被风吹动', !v.calm && v.windOn && v.wind === 100, {calm: v.calm, windOn: v.windOn, wind: v.wind, motion: windMotion});
   }
 
@@ -260,6 +314,9 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   check('找到可拖动的身体位置', !!body, body);
 
   if (body) {
+    // Her outline is measured twice below (on the page when a drag starts,
+    // and from a screenshot): without wind it holds still in between.
+    wc.send('command', {type: 'wind', on: false, now: true}); await wait(1500);
     const before = bounds();
     await drag(body[0], body[1], 80, 50);
     const after = bounds();
@@ -297,6 +354,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
             {gap: +gap(put, on.workArea).toFixed(1), display: on.id, held: [held.x, held.y], put: [put.x, put.y]});
       win.setBounds(before); await wait(200);
     }
+    wc.send('command', {type: 'wind', on: true, now: true});
   }
 
   {
@@ -398,15 +456,6 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   // to the live page, which starts the camera and follows; switching back
   // restores the dance page. Only the skeleton preview and the character are
   // captured, never the clip itself.
-  // The page may reload in between; calls fail until the new one is ready.
-  const poll = async (code, ok, seconds) => {
-    let value = null;
-    for (let t = Date.now(); Date.now() - t < seconds * 1000; await wait(400)) {
-      try { value = await Promise.race([js(code), wait(2000).then(() => null)]); } catch { value = null; }
-      if (value && ok(value)) return value;
-    }
-    return value;
-  };
   if (fakeCamera) {
     const t0 = Date.now();
     await bar().webContents.executeJavaScript(`document.getElementById('camera').click()`, true);
@@ -477,6 +526,8 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const look = () => js(`(() => { const v = __desk.state(), q = s => document.querySelector(s);
       return {playing: v.playing, face: v.face, wind: v.params.wind, calm: v.calm, windOn: v.windOn, flapAuto: q('#flap-auto')?.checked,
               hands: q('#hand-options button[aria-pressed="true"]')?.dataset.hand ?? null, arm: q('[data-arm][aria-pressed="true"]')?.dataset.arm ?? null}; })()`);
+    const start = await startFrames();
+    check('哥伦比娅：打开时只出现她本人（不闪举手的占位图）', start.frames > 20 && start.worst < 0.008, start);
     const v0 = await look();
     await wait(2000);
     const v1 = await look();
@@ -504,8 +555,8 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const geo = await js('({canvas: __desk.canvas(), head: __desk.head()})');
     const W = geo.canvas.width, H = geo.canvas.height, head = geo.head;
     await mouse('mouseMove', 4, 4); await wait(200);
-    const corner = await js('__desk.classify(4, 4)');
-    check('哥伦比娅：透明处点击穿透', !corner.opaque && !isInteractive(), {page: corner, interactive: isInteractive()});
+    const corner = await js('__desk.classify(4, 4)'), cs = await js('__desk.state()');
+    check('哥伦比娅：透明处点击穿透', !corner.opaque && !isInteractive(), {page: corner, interactive: isInteractive(), pageInteractive: cs.interactive, holding: cs.holding});
     await mouse('mouseMove', head.x, head.y); await wait(200);
     const onHead = await js(`__desk.classify(${head.x}, ${head.y})`);
     check('哥伦比娅：头部接收鼠标', onHead.opaque && onHead.head && onHead.player && isInteractive(), {page: onHead, interactive: isInteractive()});
@@ -534,12 +585,15 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
       win.setBounds(b0); await wait(300);
     } else check('哥伦比娅：拖身体移动窗口', false, '没找到身体位置');
     // A hand: the page shows a grab cursor over one (hands hang at her sides,
-    // low in the window).
+    // low in the window). They sway in the wind: take a point that is still
+    // on the hand a moment later, not one on its edge.
     let hand = null;
+    const onHand = async (x, y) => { await mouse('mouseMove', x, y); await wait(40); const c = await js(`__desk.classify(${x}, ${y})`); return c.opaque && c.hand; };
     search: for (let y = H * 0.97; y > H * 0.55; y -= 10) for (const x of [W * 0.2, W * 0.24, W * 0.28, W * 0.72, W * 0.76, W * 0.8]) {
-      await mouse('mouseMove', x, y); await wait(40);
-      const c = await js(`__desk.classify(${x}, ${y})`);
-      if (c.opaque && c.hand) { hand = [x, y]; break search; }
+      if (!await onHand(x, y)) continue;
+      let steady = true;
+      for (let i = 0; i < 3 && steady; i++) { await wait(250); steady = await onHand(x, y); }
+      if (steady) { hand = [x, y]; break search; }
     }
     report.columbina.hand = hand;
     if (hand) {
