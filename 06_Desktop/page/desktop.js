@@ -64,13 +64,13 @@ ready.then(async () => {
   s.play(false);
   s.pose(REST);
 
-  // Wind (the player's default) keeps her hair, ribbons and skirt moving all
-  // the time. Here it is off unless switched on in the settings: calm() holds
-  // the cloth on its windless springs whatever the wind value is. Switching
-  // eases the wind strength over about a second instead of cutting.
+  // Wind in her hair, ribbons and skirt: on as in the player unless turned
+  // off in the settings (the shell says which before the first frame). Off,
+  // calm() holds the cloth on its windless springs whatever the wind value
+  // is. Switching eases the wind strength over about a second instead of cutting.
   const FULL_WIND = s.state().wind || 100;
-  let windOn = false, windFade = null;
-  s.calm(true);
+  let windOn = window.__deskWind !== false, windFade = null;
+  s.calm(!windOn);
   function setWind(on, now = false) {
     on = !!on;
     if (on === windOn && !windFade) return;

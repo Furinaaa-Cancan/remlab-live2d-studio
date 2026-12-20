@@ -89,7 +89,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     return +parts[parts.length >> 1].toFixed(3);
   };
 
-  let restShot = null, stillMotion = null;
+  let restShot = null, windMotion = null;
   await wait(1500);
   // She starts standing with both hands down and does not dance on her own.
   {
@@ -100,11 +100,10 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const later = await js('Sand.state()');
     check('启动后双手垂下站着、不自己跳舞', first.frame === rest && !first.playing && later.frame === rest && !later.playing,
           {frame: [first.frame, later.frame], rest, playing: [first.playing, later.playing]});
-    // No wind by default: hair, ribbons and skirt hang still; only the
-    // blink and a slight breath move.
+    // Wind is on by default, as in the player (the settings switch is checked below).
     const v = await js('__desk.state()');
-    stillMotion = await motion();
-    check('默认无风：头发、缎带、衣摆不被风吹动', v.calm && !v.windOn && stillMotion < 0.08, {calm: v.calm, windOn: v.windOn, motion: stillMotion});
+    windMotion = await motion();
+    check('默认有风：头发、缎带、衣摆被风吹动', !v.calm && v.windOn && v.wind === 100, {calm: v.calm, windOn: v.windOn, wind: v.wind, motion: windMotion});
   }
 
   // Every pose must fit: no opaque pixel on the left, right or top edge.
@@ -235,12 +234,13 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const windNow = async () => { const v = await js('__desk.state()'); return {on: v.windOn, calm: v.calm, wind: v.wind}; };
     const wind0 = await windNow();
     await bjs(`document.getElementById('wind').click()`); await wait(1500);
-    const wind1 = await windNow(), windy = await motion(), box1 = await bjs(`document.getElementById('wind').checked`);
+    const wind1 = await windNow(), still = await motion(), box1 = await bjs(`document.getElementById('wind').checked`);
     await bjs(`document.getElementById('wind').click()`); await wait(1500);
     const wind2 = await windNow(), box2 = await bjs(`document.getElementById('wind').checked`);
-    check('面板开关风：开了被风吹动，关了回到无风', !wind0.on && wind1.on && !wind1.calm && wind1.wind === 100 && box1 &&
-          !wind2.on && wind2.calm && !box2 && windy > 2 * stillMotion,
-          {before: wind0, on: wind1, off: wind2, motion: {still: stillMotion, wind: windy}});
+    // Without wind only the blink and a slight breath move.
+    check('面板开关风：关了头发衣摆静下来，再开恢复', wind0.on && !wind1.on && wind1.calm && !box1 &&
+          wind2.on && !wind2.calm && wind2.wind === 100 && box2 && still < 0.08 && windMotion > 2 * still,
+          {before: wind0, off: wind1, on: wind2, motion: {wind: windMotion, still}});
     await bjs(`document.getElementById('close').click()`); await wait(300);
     check('关闭设置面板', !(await panelNow()).open && bounds().height === h0, {height: bounds().height});
     await wait(1200);   // let hair and ribbons settle after the size changes
@@ -413,7 +413,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     let s = await poll('typeof __desk === "object" && __desk.state()', v => v.camera.running && v.tracking && /跟随中/.test(v.camera.text), 60);
     report.camera = {seconds: (Date.now() - t0) / 1000, mode: mode(), text: s?.camera.text, detail: s?.camera.detail};
     check('工具条开摄像头：切到摄像头模式并进入跟随', mode() === 'live' && s?.camera.running && s.tracking && /跟随中/.test(s.camera.text), report.camera);
-    check('摄像头模式也默认无风', !!s && s.calm && !s.windOn, {calm: s?.calm, windOn: s?.windOn});
+    check('摄像头模式也按设置有风', !!s && !s.calm && s.windOn, {calm: s?.calm, windOn: s?.windOn});
     if (s?.camera.running) {
       const preview = await js(`(() => { const card = document.querySelector('#cam'), v = document.querySelector('#cam-view'); return {card: getComputedStyle(card).display, previewHidden: v.hidden, button: document.querySelector('#cam-show').getAttribute('aria-pressed')}; })()`);
       check('摄像头模式不显示识别图', preview.card === 'none' && preview.previewHidden && preview.button === 'false', preview);

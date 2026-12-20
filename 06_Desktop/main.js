@@ -88,10 +88,9 @@ if (FAKE_CAMERA) {
 if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
-// wind: the player's wind blowing her hair, ribbons and skirt. Off by
-// default: she starts standing still (blinking, breathing) and only moves
-// when the pointer or the camera moves her.
-let settings = {height: 480, rate: 'auto', top: true, wind: false, locked: false, x: null, y: null, wide: false};
+// wind: the player's wind in her hair, ribbons and skirt (on, as in the
+// player; the settings can turn it off).
+let settings = {height: 480, rate: 'auto', top: true, wind: true, locked: false, x: null, y: null, wide: false};
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
 let over = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
@@ -112,7 +111,7 @@ function loadSettings() {
   settings.height = clampHeight(settings.height);
   if (!RATES.some(([id]) => id === settings.rate)) settings.rate = 'auto';
   settings.wide = !!settings.wide;
-  settings.wind = settings.wind === true;
+  settings.wind = settings.wind !== false;
 }
 function saveSettings() {
   if (SELF_CHECK) return;
@@ -178,7 +177,8 @@ function playerHtml(m) {
   const open = source.indexOf('<head>') + '<head>'.length, close = source.indexOf('</head>');
   if (open < 6 || close < open) throw new Error(file + ' 里找不到 <head>');
   return source.slice(0, open) +
-    `\n<script>window.__deskRoots=${JSON.stringify(bodyRoots(source))}${process.env.REMLAB_DESKTOP_TRACE ? ';window.__deskTrace=1' : ''}</script>` +
+    // The wind setting is known before the first frame, so she never starts with the other one.
+    `\n<script>window.__deskRoots=${JSON.stringify(bodyRoots(source))};window.__deskWind=${settings.wind}${process.env.REMLAB_DESKTOP_TRACE ? ';window.__deskTrace=1' : ''}</script>` +
     `\n<script src="${ORIGIN}/page/desktop.js"></script>` +
     source.slice(open, close) +
     `<link rel="stylesheet" href="${ORIGIN}/page/desktop.css">\n` +
