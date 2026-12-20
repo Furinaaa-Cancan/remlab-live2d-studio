@@ -31,7 +31,7 @@ function opaqueBox(image) {
   return {x0, x1, y0, y1, width, height};
 }
 
-exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode}) => {
+exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode, character, characters}) => {
   fs.mkdirSync(dir, {recursive: true});
   const wc = win.webContents, js = code => wc.executeJavaScript(code, true);
   const report = {electron: process.versions.electron, chrome: process.versions.chrome, checks: [], points: {}};
@@ -93,7 +93,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   await wait(1500);
   // She starts standing with both hands down and does not dance on her own.
   {
-    const first = await js('Sand.state()'), rest = await js('window.__deskRoots.length - 1');
+    const first = await js('Sand.state()'), rest = await js('window.__desk0.roots.length - 1');
     report.restShot = true;
     restShot = await wc.capturePage();
     await wait(2000);
@@ -183,7 +183,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     const off = await locked();
     check('工具条按钮能用（锁定再解锁）', on === 'true' && off === 'false', {on, off});
     const left = await bjs(`[...document.querySelectorAll('#cap button')].map(b => b.id)`);
-    check('工具条按钮：摄像头、校准、全景、锁定、更多、退出', JSON.stringify(left) === JSON.stringify(['camera', 'calibrate', 'wide', 'lock', 'more', 'quit']), left);
+    check('工具条按钮：角色、摄像头、校准、全景、锁定、更多、退出', JSON.stringify(left) === JSON.stringify(['who', 'camera', 'calibrate', 'wide', 'lock', 'more', 'quit']), left);
     // The quit button reaches the shell (which does not quit during the check).
     await bjs(`document.getElementById('quit').click()`); await wait(300);
     check('退出按钮能点到', quitAsked() > 0, quitAsked());
@@ -371,7 +371,7 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     for (let i = 0; i < 4; i++) { wc.sendInputEvent({type: 'mouseWheel', x: bx, y: by, deltaX: 0, deltaY: -60}); await wait(60); }
     await wait(300);
     const back = bounds();
-    check('滚轮放大', grown.height > before.height && Math.abs(grown.width / grown.height - aspect) < 0.01, [before.height, grown.height]);
+    check('滚轮放大', grown.height > before.height && Math.abs(grown.width / grown.height - aspect()) < 0.01, [before.height, grown.height]);
     check('滚轮缩小回去', Math.abs(back.height - before.height) <= 3, [grown.height, back.height]);
     win.setBounds(original); await wait(500);
   }
@@ -398,16 +398,16 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   // to the live page, which starts the camera and follows; switching back
   // restores the dance page. Only the skeleton preview and the character are
   // captured, never the clip itself.
+  // The page may reload in between; calls fail until the new one is ready.
+  const poll = async (code, ok, seconds) => {
+    let value = null;
+    for (let t = Date.now(); Date.now() - t < seconds * 1000; await wait(400)) {
+      try { value = await Promise.race([js(code), wait(2000).then(() => null)]); } catch { value = null; }
+      if (value && ok(value)) return value;
+    }
+    return value;
+  };
   if (fakeCamera) {
-    // The page reloads in between; calls fail until the new one is ready.
-    const poll = async (code, ok, seconds) => {
-      let value = null;
-      for (let t = Date.now(); Date.now() - t < seconds * 1000; await wait(400)) {
-        try { value = await Promise.race([js(code), wait(2000).then(() => null)]); } catch { value = null; }
-        if (value && ok(value)) return value;
-      }
-      return value;
-    };
     const t0 = Date.now();
     await bar().webContents.executeJavaScript(`document.getElementById('camera').click()`, true);
     let s = await poll('typeof __desk === "object" && __desk.state()', v => v.camera.running && v.tracking && /跟随中/.test(v.camera.text), 60);
@@ -437,12 +437,168 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     s = await poll('typeof __desk === "object" && __desk.state()', v => !v.camera.running && !v.tracking && v.camera.available === false, 40);
     await wait(500);
     const back = await poll('Sand.state()', v => v.frame >= 0, 10);
-    const frames = await js('window.__deskRoots.length');
+    const frames = await js('window.__desk0.roots.length');
     check('关闭摄像头回到舞蹈模式', mode() === 'studio' && !s?.tracking && frames > 1, {mode: mode(), frames, tracking: s?.tracking});
   }
+
+  if (characters.includes('columbina')) await columbina();
 
   report.ok = report.checks.every(c => c.ok);
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(report, null, 1));
   console.log(report.ok ? '[self-check] 全部通过' : '[self-check] 有失败项');
   app.exit(report.ok ? 0 : 1);
+
+  // 哥伦比娅, switched to from the toolbar and back again at the end.
+  async function columbina() {
+    const bjs = code => bar().webContents.executeJavaScript(code, true);
+    const pick = async id => {
+      // The toolbar shows while the pointer is on her.
+      const cb = win.getContentBounds();
+      for (let i = 0; i < 20 && !bar()?.isVisible(); i++) { await mouse('mouseMove', cb.width / 2 + (i % 2), cb.height * 0.45); await wait(150); }
+      const cards = await bjs(`(() => { document.getElementById('who').click();
+        return [...document.querySelectorAll('#char-list .card')].map(b => ({id: b.dataset.id, name: b.querySelector('b').textContent, on: b.getAttribute('aria-pressed') === 'true'})); })()`);
+      await wait(350);
+      const shot = path.join(dir, 'characters.png');
+      if (!fs.existsSync(shot) && bar()?.isVisible()) fs.writeFileSync(shot, (await bar().webContents.capturePage()).toPNG());
+      await bjs(`document.querySelector('#char-list .card[data-id="${id}"]').click()`);
+      const on = await poll('typeof __desk === "object" && __desk.character', v => v === id, 90);
+      await wait(1500);
+      return {cards, on};
+    };
+    const before = bounds(), box0 = herBox();
+    const feet = before.y + before.height, middle = before.x + before.width * (box0[0] + box0[2]) / 2;
+    const {cards, on} = await pick('columbina');
+    check('角色面板列出桑多涅和哥伦比娅', cards.map(c => c.name).join() === '桑多涅,哥伦比娅' && cards[0].on && !cards[1].on, cards);
+    const after = bounds(), box1 = herBox(), mid1 = after.x + after.width * (box1[0] + box1[2]) / 2;
+    check('工具条换成哥伦比娅：脚的位置和中线不变', on === 'columbina' && character() === 'columbina' &&
+          after.y + after.height === feet && Math.abs(mid1 - middle) <= 2 && Math.abs(after.width / after.height - aspect()) < 0.01,
+          {character: on, bottom: [feet, after.y + after.height], middle: [Math.round(middle), Math.round(mid1)], size: [after.width, after.height]});
+    // Standing with both hands down, not playing her demo, wings still.
+    const look = () => js(`(() => { const v = __desk.state(), q = s => document.querySelector(s);
+      return {playing: v.playing, face: v.face, wind: v.params.wind, calm: v.calm, windOn: v.windOn, flapAuto: q('#flap-auto')?.checked,
+              hands: q('#hand-options button[aria-pressed="true"]')?.dataset.hand ?? null, arm: q('[data-arm][aria-pressed="true"]')?.dataset.arm ?? null}; })()`);
+    const v0 = await look();
+    await wait(2000);
+    const v1 = await look();
+    report.columbina = {rest: [v0, v1]};
+    check('哥伦比娅启动后双手垂下站着、不播演示、翅膀不自己扇', [v0, v1].every(v => !v.playing && v.face === 'auto' && v.flapAuto === false && v.hands === 'down'), [v0, v1]);
+    const image = await wc.capturePage();
+    fs.writeFileSync(path.join(dir, 'columbina.png'), image.toPNG());
+    const st = alphaStats(image);
+    check('哥伦比娅：窗口四角透明、人物在画面里', st.corners.every(a => a === 0) && st.covered > 0.15 && st.covered < 0.75,
+          {corners: st.corners, covered: +st.covered.toFixed(3)});
+    const box = opaqueBox(image), k0 = image.getSize().width / after.width;
+    const measured = [box.x0 / k0 / after.width, box.y0 / k0 / after.height, (box.x1 + 1) / k0 / after.width, (box.y1 + 1) / k0 / after.height];
+    report.columbina.box = measured.map(v => +v.toFixed(3));
+    // Wind on, then off (only the blink and breath move: no head sway, no
+    // wing flaps), then on again.
+    const windy = await motion();
+    wc.send('command', {type: 'wind', on: false}); await wait(1600);
+    const calm = await look(), still = await motion();
+    wc.send('command', {type: 'wind', on: true}); await wait(1600);
+    const back = await look();
+    check('哥伦比娅：有风时头发衣摆动，关风后静下来（不晃头）', v0.windOn && v0.wind === 100 && !v0.calm && windy > 2 * still && still < 0.08 &&
+          calm.calm && !calm.windOn && back.windOn && !back.calm && back.wind === 100,
+          {motion: {wind: windy, still}, off: calm, on: back});
+
+    const geo = await js('({canvas: __desk.canvas(), head: __desk.head()})');
+    const W = geo.canvas.width, H = geo.canvas.height, head = geo.head;
+    await mouse('mouseMove', 4, 4); await wait(200);
+    const corner = await js('__desk.classify(4, 4)');
+    check('哥伦比娅：透明处点击穿透', !corner.opaque && !isInteractive(), {page: corner, interactive: isInteractive()});
+    await mouse('mouseMove', head.x, head.y); await wait(200);
+    const onHead = await js(`__desk.classify(${head.x}, ${head.y})`);
+    check('哥伦比娅：头部接收鼠标', onHead.opaque && onHead.head && onHead.player && isInteractive(), {page: onHead, interactive: isInteractive()});
+    {
+      const b0 = bounds();
+      await drag(head.x, head.y, 40, -30);
+      const b1 = bounds();
+      check('哥伦比娅：拖头部不移动窗口', b1.x === b0.x && b1.y === b0.y, {dx: b1.x - b0.x, dy: b1.y - b0.y});
+      await wait(600);
+    }
+    // Body: an opaque point below the head that is neither head nor hand.
+    let body = null;
+    for (const x of [W * 0.5, W * 0.44, W * 0.56]) {
+      for (let y = head.y + head.ry + 10; y < H - 10 && !body; y += 8) {
+        await mouse('mouseMove', x, y); await wait(40);
+        const c = await js(`__desk.classify(${x}, ${y})`);
+        if (c.opaque && !c.head && !c.hand) body = [x, y];
+      }
+      if (body) break;
+    }
+    if (body) {
+      const b0 = bounds();
+      await drag(body[0], body[1], 80, 50);
+      const b1 = bounds();
+      check('哥伦比娅：拖身体移动窗口', b1.x - b0.x === 80 && b1.y - b0.y === 50, {at: body.map(Math.round), dx: b1.x - b0.x, dy: b1.y - b0.y});
+      win.setBounds(b0); await wait(300);
+    } else check('哥伦比娅：拖身体移动窗口', false, '没找到身体位置');
+    // A hand: the page shows a grab cursor over one (hands hang at her sides,
+    // low in the window).
+    let hand = null;
+    search: for (let y = H * 0.97; y > H * 0.55; y -= 10) for (const x of [W * 0.2, W * 0.24, W * 0.28, W * 0.72, W * 0.76, W * 0.8]) {
+      await mouse('mouseMove', x, y); await wait(40);
+      const c = await js(`__desk.classify(${x}, ${y})`);
+      if (c.opaque && c.hand) { hand = [x, y]; break search; }
+    }
+    report.columbina.hand = hand;
+    if (hand) {
+      const b0 = bounds(), pose0 = await js('JSON.stringify(Columbina.handPose())');
+      await mouse('mouseMove', hand[0], hand[1]); await wait(150);
+      await mouse('mouseDown', hand[0], hand[1], {button: 'left', clickCount: 1});
+      for (let i = 1; i <= 8; i++) await mouse('mouseMove', hand[0] - 4 * i, hand[1] - 6 * i, {modifiers: ['leftButtonDown']});
+      await wait(300);
+      const pose1 = await js('JSON.stringify(Columbina.handPose())');
+      await mouse('mouseUp', hand[0] - 32, hand[1] - 48, {button: 'left', clickCount: 1});
+      await wait(300);
+      const b1 = bounds();
+      check('哥伦比娅：拖手不移动窗口、手跟着动', b1.x === b0.x && b1.y === b0.y && pose0 !== pose1, {at: hand.map(Math.round), dx: b1.x - b0.x, dy: b1.y - b0.y});
+      await wait(1200);
+    } else check('哥伦比娅：拖手不移动窗口、手跟着动', false, '没找到手');
+    // Gaze: a cursor far to the left and far to the right of the window.
+    {
+      const eyes = {x: Math.round(head.x - head.rx * 0.6), y: Math.round(head.y - head.ry * 0.05), width: Math.round(head.rx * 1.2), height: Math.round(head.ry * 0.5)};
+      await mouse('mouseMove', 4, 4);
+      wc.send('cursor', -3000, head.y); await wait(700);
+      const l = await wc.capturePage(eyes);
+      wc.send('cursor', W + 3000, head.y); await wait(700);
+      const r = await wc.capturePage(eyes);
+      const moved = difference(l, r), reduced = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+      check(reduced ? '哥伦比娅：眼睛跟着窗口外的鼠标（系统开了「减弱动态效果」）' : '哥伦比娅：眼睛跟着窗口外的鼠标', reduced || moved > 0.5,
+            {moved: +moved.toFixed(2), reducedMotion: reduced});
+    }
+    // Camera, on her own page (no reload): follows, wide framing, back off.
+    if (fakeCamera) {
+      await js('window.__sameDocument = 1');
+      const t0 = Date.now();
+      await bjs(`document.getElementById('camera').click()`);
+      let s = await poll('__desk.state()', v => v.camera.running && v.tracking && /跟随中/.test(v.camera.text), 60);
+      const cap = await js('Columbina.capture()');
+      report.columbina.camera = {seconds: (Date.now() - t0) / 1000, text: s?.camera.text, detail: s?.camera.detail, capture: cap};
+      check('哥伦比娅：工具条开摄像头，面部和身体跟随', mode() === 'live' && s?.camera.running && s.tracking && cap.face && (await js('window.__sameDocument')) === 1,
+            {mode: mode(), ...report.columbina.camera});
+      if (s?.camera.running) {
+        await wait(1500);
+        fs.writeFileSync(path.join(dir, 'columbina_camera.png'), (await wc.capturePage()).toPNG());
+        const shown = await js(`({card: getComputedStyle(document.querySelector('#cam')).display, preview: document.querySelector('#cap-show').getAttribute('aria-pressed')})`);
+        check('哥伦比娅：摄像头模式不显示识别图', shown.card === 'none' && shown.preview === 'false', shown);
+        await bjs(`document.getElementById('wide').click()`); await wait(600);
+        const wide = await js(`({button: document.querySelector('#hand-wide').getAttribute('aria-pressed'), cam: !!window.ColumbinaCam.wide})`);
+        await bjs(`document.getElementById('wide').click()`); await wait(400);
+        check('哥伦比娅：工具条「双臂全景」', wide.button === 'true' && wide.cam, wide);
+      }
+      await bjs(`document.getElementById('camera').click()`);
+      s = await poll('__desk.state()', v => !v.camera.running && !v.tracking && !v.camera.starting, 30);
+      await wait(800);
+      const end = await look();
+      check('哥伦比娅：关闭摄像头，双手垂下、标准取景', mode() === 'studio' && !s?.tracking && end.hands === 'down' &&
+            (await js(`document.querySelector('#hand-wide').getAttribute('aria-pressed')`)) !== 'true' && (await js('window.__sameDocument')) === 1,
+            {mode: mode(), tracking: s?.tracking, hands: end.hands});
+    }
+    // Back to 桑多涅, standing as before.
+    const {on: back2} = await pick('sandrone');
+    const rest = await poll('Sand.state()', v => v.frame >= 0, 10), last = await js('window.__desk0.roots.length - 1');
+    check('换回桑多涅：双手垂下站着', back2 === 'sandrone' && character() === 'sandrone' && rest?.frame === last && !rest.playing,
+          {character: back2, frame: rest?.frame, rest: last});
+  }
 };

@@ -2,12 +2,14 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src remlab://app; style-src remlab://app">
-<title>桑多涅工具条</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src remlab://app; style-src remlab://app; img-src remlab://app">
+<title>工具条</title>
 <link rel="stylesheet" href="remlab://app/bar/bar.css">
 </head>
 <body>
 <div class="cap" id="cap">
+  <button id="who" class="who" data-tip="换角色" aria-expanded="false"><img id="who-img" alt=""></button>
+  <i class="sep"></i>
   <button id="camera" class="big" data-action="camera">
     <svg viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg>
   </button>
@@ -33,10 +35,19 @@
   </button>
 </div>
 
+<section id="chars" class="panel" aria-hidden="true">
+  <header>
+    <b>角色</b>
+    <button class="x" data-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </header>
+  <div id="char-list" class="cards"></div>
+  <p class="note foot">换角色时摄像头会先关掉；位置和大小保持不变。</p>
+</section>
+
 <section id="panel" class="panel" aria-hidden="true">
   <header>
     <b>设置</b>
-    <button id="close" class="x" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    <button id="close" class="x" data-close aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
   </header>
   <div class="row col">
     <div class="lab"><span>大小</span><output id="size-v"></output></div>

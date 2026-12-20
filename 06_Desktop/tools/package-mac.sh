@@ -29,6 +29,16 @@ if pgrep -f "$APP/Contents/MacOS/" >/dev/null 2>&1; then
   echo "$NAME 正在运行，先从菜单栏图标退出再打包" >&2; exit 1
 fi
 
+# 哥伦比娅: the website's build of her page and the files it loads
+# (build/site). Built here unless REMLAB_DESKTOP_SITE names an already built
+# site to take it from.
+if [ -n "${REMLAB_DESKTOP_SITE:-}" ]; then
+  python3 "$HERE/tools/prepare-columbina.py" --dist "$REMLAB_DESKTOP_SITE"
+else
+  python3 "$HERE/tools/prepare-columbina.py"
+fi
+[ -f "$HERE/build/site/columbina/index.html" ] || { echo "没有生成哥伦比娅的页面" >&2; exit 1; }
+
 mkdir -p "$DEST_DIR"
 rm -rf "$WORK"
 # --norsrc --noextattr: leave exFAT's ._ files and quarantine flags behind.
@@ -39,12 +49,13 @@ rm -f "$R/default_app.asar" "$R/electron.icns"
 mkdir -p "$R/app/page" "$R/app/bar" "$R/app/assets" "$R/player"
 for f in package.json main.js preload.js self-check.js; do ditto --norsrc --noextattr "$HERE/$f" "$R/app/$f"; done
 for f in page/desktop.js page/desktop.css bar/bar.html bar/bar.css bar/bar.js bar/preload.js \
-         assets/trayTemplate.png assets/trayTemplate@2x.png; do
+         assets/trayTemplate.png assets/trayTemplate@2x.png assets/avatar-sandrone.png assets/avatar-columbina.png; do
   ditto --norsrc --noextattr "$HERE/$f" "$R/app/$f"
 done
 ditto --norsrc --noextattr "$HERE/assets/AppIcon.icns" "$R/AppIcon.icns"
 ditto --norsrc --noextattr "$PLAYER/index.html" "$R/player/index.html"
 ditto --norsrc --noextattr "$PLAYER/Live.html" "$R/player/Live.html"
+ditto --norsrc --noextattr "$HERE/build/site" "$R/player/site"
 
 PLIST="$WORK/Contents/Info.plist"
 set_key() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" >/dev/null 2>&1 || true; /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST"; }
@@ -56,7 +67,7 @@ set_key CFBundleVersion string "$VERSION"
 set_key CFBundleIconFile string "AppIcon"
 set_key LSUIElement bool true
 set_key LSApplicationCategoryType string "public.app-category.entertainment"
-set_key NSCameraUsageDescription string "桑多涅用摄像头识别你的面部、身体和双手，让她跟着你动。画面只在这台 Mac 上处理，不保存、不上传。"
+set_key NSCameraUsageDescription string "桑多涅用摄像头识别你的面部、身体和双手，让桌面上的角色跟着你动。画面只在这台 Mac 上处理，不保存、不上传。"
 set_key NSMicrophoneUsageDescription string "桑多涅目前不使用麦克风。"
 
 # exFAT keeps extended attributes in ._ files, which ditto copies as plain

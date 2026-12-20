@@ -2,7 +2,7 @@
 // Floating toolbar: the capsule's buttons send actions, the settings panel
 // changes settings; the shell sends back the character's state and settings.
 const $ = id => document.getElementById(id);
-const cap = $('cap'), tip = $('tip'), panel = $('panel'), more = $('more');
+const cap = $('cap'), tip = $('tip'), more = $('more'), who = $('who');
 
 for (const b of document.querySelectorAll('[data-action]')) b.addEventListener('click', () => bar.action(b.dataset.action));
 
@@ -34,19 +34,58 @@ cap.addEventListener('mouseover', e => {
 });
 cap.addEventListener('mouseleave', hideTip);
 
-// ---------------------------------------------------------------- panel
-let open = false, prefs = null;
-function setOpen(on) {
-  if (on === open) return;
-  open = on;
+// ---------------------------------------------------------------- panels
+// Two panels open beside the capsule, one at a time: the character chooser
+// (avatar button) and the settings (sliders button).
+const PANELS = {chars: [$('chars'), who], settings: [$('panel'), more]};
+let open = null, prefs = null;
+function setOpen(name) {
+  if (name === open) return;
+  const was = open;
+  open = name;
   hideTip();
-  panel.classList.toggle('open', on);
-  panel.setAttribute('aria-hidden', String(!on));
-  more.setAttribute('aria-expanded', String(on));
-  bar.panel(on);   // the shell holds the toolbar still while it is open
+  for (const [key, [section, button]] of Object.entries(PANELS)) {
+    section.classList.toggle('open', key === name);
+    section.setAttribute('aria-hidden', String(key !== name));
+    button.setAttribute('aria-expanded', String(key === name));
+  }
+  if (!was !== !name) bar.panel(!!name);   // the shell holds the toolbar still while one is open
 }
-more.addEventListener('click', () => setOpen(!open));
-$('close').addEventListener('click', () => setOpen(false));
+more.addEventListener('click', () => setOpen(open === 'settings' ? null : 'settings'));
+who.addEventListener('click', () => setOpen(open === 'chars' ? null : 'chars'));
+for (const x of document.querySelectorAll('[data-close]')) x.addEventListener('click', () => setOpen(null));
+
+// Characters: a card each; picking another one switches her (the panel
+// closes, the camera is turned off first).
+const avatar = id => `remlab://app/assets/avatar-${id}.png`;
+let shownChars = '';
+function showCharacters(list, current) {
+  const key = JSON.stringify([list, current]);
+  if (key === shownChars) return;
+  shownChars = key;
+  const now = list.find(c => c.id === current);
+  if (now) {
+    $('who-img').src = avatar(now.id);
+    who.dataset.tip = `角色：${now.name}`;
+    who.dataset.note = list.length > 1 ? '点开换成' + list.filter(c => c.id !== current).map(c => c.name).join('、') : '';
+  }
+  $('char-list').replaceChildren(...list.map(c => {
+    const b = document.createElement('button');
+    b.className = 'card'; b.dataset.id = c.id; b.setAttribute('aria-pressed', String(c.id === current));
+    const img = document.createElement('img'); img.src = avatar(c.id); img.alt = '';
+    const t = document.createElement('span'); t.className = 't';
+    const name = document.createElement('b'); name.textContent = c.name;
+    const note = document.createElement('span'); note.textContent = c.note || '';
+    t.append(name, note);
+    b.append(img, t);
+    b.insertAdjacentHTML('beforeend', '<svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>');
+    b.addEventListener('click', () => {
+      if (c.id !== current) bar.set('character', c.id);
+      setOpen(null);
+    });
+    return b;
+  }));
+}
 
 // Size: the window follows the slider while it moves; the new size is saved
 // on release.
@@ -127,6 +166,8 @@ bar.onState(s => {
   press('lock', s.locked);
   $('lock').dataset.tip = s.locked ? '解锁' : '锁定';
   if (s.prefs) showPrefs(s.prefs);
+  if (Array.isArray(s.characters)) showCharacters(s.characters, s.character);
+  who.disabled = !!s.switching;
   if (tipFor && tip.classList.contains('on')) showTip(tipFor);
 });
 // The shell says when the toolbar appears (entrance animation) and on which
@@ -134,7 +175,7 @@ bar.onState(s => {
 bar.onShow(on => {
   document.body.classList.remove('in');
   if (on) requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('in')));
-  else { setOpen(false); hideTip(); setInside(false); }
+  else { setOpen(null); hideTip(); setInside(false); }
 });
 bar.onSide(side => document.body.classList.toggle('left', side === 'left'));
 bar.ready();
