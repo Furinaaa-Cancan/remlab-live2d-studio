@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio' && github.event.repository.private && github.ref_type == 'tag'
+    # Runs from a public repository too: the same player is a release asset
+    # anyway. Who can install the package is set on its GitHub page.
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:

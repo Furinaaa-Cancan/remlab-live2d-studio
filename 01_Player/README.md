@@ -10,7 +10,7 @@
 
 ```sh
 npm login --scope=@furinaaa-cancan --registry=https://npm.pkg.github.com --auth-type=legacy
-npx @furinaaa-cancan/sandrone-live2d@1.0.0
+npx @furinaaa-cancan/sandrone-live2d@1.1.0
 ```
 
 在浏览器打开终端打印的本机地址。预览服务只监听 `127.0.0.1`，按 Ctrl+C 退出。播放器没有运行时依赖。
