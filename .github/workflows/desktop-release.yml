@@ -1,6 +1,6 @@
 name: Desktop app (macOS)
 
-# Builds 桑多涅.app and the DMG installer on Apple silicon from the public
+# Builds REM Lab Studio.app and the DMG installer on Apple silicon from the public
 # source and self-checks the packaged app. A tag desktop-v<version> makes a
 # draft release with the DMG and SHA256SUMS.txt for the owner to look over
 # and publish (06_Desktop/tools/release.sh tags, checks and publishes); its
@@ -75,10 +75,10 @@ jobs:
       - name: Build the app and the installer
         run: |
           sh tools/package-mac.sh "$RUNNER_TEMP/app"
-          sh tools/make-dmg.sh "$RUNNER_TEMP/app/桑多涅.app" "$RUNNER_TEMP/dist"
+          sh tools/make-dmg.sh "$RUNNER_TEMP/app/REM Lab Studio.app" "$RUNNER_TEMP/dist"
       - name: Self-check the packaged app
         run: |
-          REMLAB_DESKTOP_CHECK_DIR="$RUNNER_TEMP/check" "$RUNNER_TEMP/app/桑多涅.app/Contents/MacOS/Electron" --self-check
+          REMLAB_DESKTOP_CHECK_DIR="$RUNNER_TEMP/check" "$RUNNER_TEMP/app/REM Lab Studio.app/Contents/MacOS/Electron" --self-check
       - name: Draft a release with the installer
         if: github.ref_type == 'tag'
         env:
@@ -91,5 +91,5 @@ jobs:
           shasum -a 256 ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "桑多涅 · Mac 桌面版 ${GITHUB_REF_NAME#desktop-v}" --notes-file "$notes" \
+            --title "REM Lab Studio · Mac 桌面版 ${GITHUB_REF_NAME#desktop-v}" --notes-file "$notes" \
             ./*.dmg SHA256SUMS.txt

@@ -1,4 +1,6 @@
-# 桑多涅 · Mac 桌面应用
+# REM Lab Studio · Mac 桌面应用
+
+0.2 及以前叫「桑多涅」。
 
 一个只住在菜单栏里的小应用：桑多涅或哥伦比娅站在桌面上（工具条最上面的头像换人），透明处点击直接落到下面的窗口；鼠标移到她身上时，她身边会出现一根深色胶囊工具条。打开摄像头后，她的脸、身体和双手跟着你动。识别全部在这台 Mac 上进行，画面不保存、不上传。
 
@@ -8,17 +10,17 @@
 
 ### 下载安装包
 
-到仓库的 [Releases](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases) 下载 `Sandrone-<版本>-mac-arm64.dmg`（约 140 MB；需要 Apple 芯片的 Mac，macOS 12 或更新）。双击打开，把「桑多涅」拖到旁边的「Applications」。
+到仓库的 [Releases](https://github.com/Furinaaa-Cancan/remlab-live2d-studio/releases) 下载 `REMLab-Studio-<版本>-mac-arm64.dmg`（约 140 MB；需要 Apple 芯片的 Mac，macOS 12 或更新）。双击打开，把「REM Lab Studio」拖到旁边的「Applications」。
 
-应用没有 Apple 开发者签名（要付费的开发者账号），第一次打开会被 macOS 拦下：打开一次看到提示后，到「系统设置 → 隐私与安全性」点「桑多涅」旁边的「仍要打开」。也可以在终端运行 `xattr -dr com.apple.quarantine /Applications/桑多涅.app`。安装包里的 `安装说明.txt` 写了同样的步骤。
+应用没有 Apple 开发者签名（要付费的开发者账号），第一次打开会被 macOS 拦下：打开一次看到提示后，到「系统设置 → 隐私与安全性」点「REM Lab Studio」旁边的「仍要打开」。也可以在终端运行 `xattr -dr com.apple.quarantine "/Applications/REM Lab Studio.app"`。安装包里的 `安装说明.txt` 写了同样的步骤。
 
-装在「应用程序」里时，设置和缓存存在 `~/Library/Application Support/桑多涅`。
+装在「应用程序」里时，设置和缓存存在 `~/Library/Application Support/REM Lab Studio`（0.2 及以前存在 `~/Library/Application Support/桑多涅`，新版第一次打开时接过来）。
 
 ### 放在移动硬盘上（不写 Mac 自己的硬盘）
 
-把 `桑多涅.app` 放到任意文件夹，再在它旁边新建一个 `桑多涅数据` 文件夹：有这个文件夹时，设置和缓存都存在里面。这台 Mac 上就是这样用的：`01_Live2D/桑多涅桌面版/桑多涅.app`，双击打开。
+把 `REM Lab Studio.app` 放到任意文件夹，再在它旁边新建一个 `REM Lab Studio 数据` 文件夹：有这个文件夹时，设置和缓存都存在里面。改名前建的 `桑多涅数据` 文件夹照样认。这台 Mac 上就是这样用的：`01_Live2D/桑多涅桌面版/` 文件夹，双击里面的应用打开。
 
-从访达打开时 macOS 会先问「桑多涅」能不能访问可移除宗卷上的文件，点「好」；没回答之前应用停在启动中，什么都不显示。选了「不允许」会提示去「系统设置 → 隐私与安全性 → 文件与文件夹」打开，这一次在系统临时文件夹里运行、不保存设置，也不会改写到 `~/Library`。第一次点摄像头按钮时还会问能不能用摄像头。应用是本机临时签名，每次重新打包后这两个都会重新问一次。
+从访达打开时 macOS 会先问「REM Lab Studio」能不能访问可移除宗卷上的文件，点「好」；没回答之前应用停在启动中，什么都不显示。选了「不允许」会提示去「系统设置 → 隐私与安全性 → 文件与文件夹」打开，这一次在系统临时文件夹里运行、不保存设置，也不会改写到 `~/Library`。第一次点摄像头按钮时还会问能不能用摄像头。应用是本机临时签名，每次重新打包后这两个都会重新问一次。
 
 ### 自己打包
 
@@ -26,11 +28,11 @@
 
 ```sh
 cd 06_Desktop
-npm run package   # 先生成哥伦比娅的页面，再组装 out/桑多涅.app（约 490 MB），另留一份 zip
-npm run dmg       # 用 out/桑多涅.app 做安装包 out/Sandrone-<版本>-mac-arm64.dmg（英文文件名：GitHub 会去掉发布文件名里的中文）
+npm run package   # 先生成哥伦比娅的页面，再组装 out/REM Lab Studio.app（约 490 MB），另留一份 zip
+npm run dmg       # 用 out/REM Lab Studio.app 做安装包 out/REMLab-Studio-<版本>-mac-arm64.dmg（英文文件名：GitHub 会去掉发布文件名里的中文）
 ```
 
-打包先运行 `tools/prepare-columbina.py`：用网站的构建脚本生成哥伦比娅的页面（约 1 分钟，需要 Python 3 和 `numpy`、`Pillow`）。已经构建过网站时，`REMLAB_DESKTOP_SITE=<网站输出文件夹>` 直接从里面取。两个都可以写别的位置：`sh tools/package-mac.sh <目标文件夹>`、`sh tools/make-dmg.sh <桑多涅.app> <输出文件夹>`。安装包里是应用、一个指向「应用程序」的替身和 `dmg/安装说明.txt`，用 LZMA 压缩（ULMO，macOS 10.15 起能打开）；做完会挂载检查一遍内容和签名，再打印 SHA-256。做安装包的临时文件放在输出文件夹里，不放系统临时文件夹。
+打包先运行 `tools/prepare-columbina.py`：用网站的构建脚本生成哥伦比娅的页面（约 1 分钟，需要 Python 3 和 `numpy`、`Pillow`）。已经构建过网站时，`REMLAB_DESKTOP_SITE=<网站输出文件夹>` 直接从里面取。两个都可以写别的位置：`sh tools/package-mac.sh <目标文件夹>`、`sh tools/make-dmg.sh <REM Lab Studio.app> <输出文件夹>`。安装包里是应用、一个指向「应用程序」的替身和 `dmg/安装说明.txt`，用 LZMA 压缩（ULMO，macOS 10.15 起能打开）；做完会挂载检查一遍内容和签名，再打印 SHA-256。做安装包的临时文件放在输出文件夹里，不放系统临时文件夹。
 
 exFAT 移动硬盘上也能打包：exFAT 把文件的扩展属性存成 `._` 小文件，签名前后各删一遍（签名只在里面留了 `com.apple.provenance`），删掉后签名照样校验通过。应用是本机临时签名（ad-hoc），没有 Apple 开发者签名和公证。
 
@@ -43,7 +45,7 @@ exFAT 移动硬盘上也能打包：exFAT 把文件的扩展属性存成 `._` �
 3. GitHub Actions（[`desktop-release.yml`](../.github/workflows/desktop-release.yml)）在 Apple 芯片的 macOS 机器上用公开源码打包应用和安装包，对打包好的应用跑一遍自检（没有带人脸的摄像头视频，摄像头那几项跳过），然后建一个**草稿** Release，附上 DMG 和 `SHA256SUMS.txt`。说明文字由 `tools/release-notes.sh` 生成：`dmg/发布说明.md`，链接指向这个标签，「### 安装」前面加上更新记录里这一版的那段；没有那段，工作流在打包前就停下。手动运行这个工作流只打包和自检，不建 Release。
 4. `REMLAB_DESKTOP_FAKE_CAMERA=<视频.y4m> bash tools/release.sh publish 0.2.2`：等第 3 步跑完，把草稿下载到 `build/release/` 核对校验值、签名和版本，再带着摄像头视频跑全部自检（这台 Mac 上约 3 分钟）；都通过就公开发布，再不登录下载一次核对。`--check-only` 只核对不发布，`--no-camera` 不跑摄像头那几项，`--latest` 把它标为 Latest（默认 Latest 留给网页播放器的发布）。有一项没通过就不发布，记录留在 `build/release/<版本>/`。
 
-装到自己的文件夹：`bash tools/release.sh install [版本] <文件夹>` 从 GitHub 下载这一版（不写就是最新公开的一版），核对后换掉文件夹里的 `桑多涅.app`，旁边的 `桑多涅数据` 不动；她开着时会让你先退出。这台 Mac 上（代码在项目文件夹的 `06_代码仓库_remlab_desktop/06_Desktop`）是 `bash tools/release.sh install ../../01_Live2D/桑多涅桌面版`。
+装到自己的文件夹：`bash tools/release.sh install [版本] <文件夹>` 从 GitHub 下载这一版（不写就是最新公开的一版），核对后换掉文件夹里的 `REM Lab Studio.app`，旁边的数据文件夹不动（0.2 的 `桑多涅.app` 不会被换掉，要自己删）；她开着时会让你先退出。这台 Mac 上（代码在项目文件夹的 `06_代码仓库_remlab_desktop/06_Desktop`）是 `bash tools/release.sh install ../../01_Live2D/桑多涅桌面版`。
 
 ## 从代码运行
 
@@ -80,7 +82,7 @@ npm start
 | ↔（只在摄像头模式出现） | 双臂全景：缩小人物，给张开和举高的手留空间 |
 | 锁 | 锁定：整个人物点击穿透，再点一次解锁 |
 | 滑杆图标 | 打开设置面板（见下），再点一次或点面板右上角 × 关上 |
-| 电源（最下面） | 退出桑多涅。再打开：移动硬盘上 `桑多涅桌面版` 文件夹里的桑多涅 |
+| 电源（最下面） | 退出 REM Lab Studio |
 
 设置面板：
 
@@ -110,7 +112,7 @@ npm start
 
 拖到屏幕边上时按她本人算边界，不按窗口（窗口两边是空的）：往上头顶能贴到菜单栏下沿；往左、右、下最多拖出去约三分之二，至少留三分之一在屏幕上；有第二块屏幕时可以直接拖过去。边界在拖的过程中就生效，松手不会跳。
 
-鼠标在窗口外移动时眼睛也会跟着看，停下约 2.5 秒后回正。位置、大小、帧率、置顶、锁定和双臂全景会记住，存在数据文件夹的 `desktop.json`：应用旁边有 `桑多涅数据` 文件夹就用它，不然是 `~/Library/Application Support/桑多涅`；从代码运行时在 `06_Desktop/.data/`；自检用 `check/data/`；`REMLAB_DESKTOP_DATA` 可改。浏览器内核的缓存也在同一个文件夹。用 `桑多涅数据` 时，Mac 自己的硬盘上只剩 macOS 自动写的一个 4 KB 偏好设置文件（`~/Library/Preferences/com.remlab.sandrone-desktop.plist`）。
+鼠标在窗口外移动时眼睛也会跟着看，停下约 2.5 秒后回正。位置、大小、帧率、置顶、锁定和双臂全景会记住，存在数据文件夹的 `desktop.json`：应用旁边有 `REM Lab Studio 数据`（或改名前的 `桑多涅数据`）文件夹就用它，不然是 `~/Library/Application Support/REM Lab Studio`；从代码运行时在 `06_Desktop/.data/`；自检用 `check/data/`；`REMLAB_DESKTOP_DATA` 可改。浏览器内核的缓存也在同一个文件夹。用旁边的数据文件夹时，Mac 自己的硬盘上只剩 macOS 自动写的一个 4 KB 偏好设置文件（`~/Library/Preferences/com.remlab.sandrone-desktop.plist`）。
 
 ## 在 macOS 上的做法
 
@@ -156,7 +158,7 @@ npm run check
 REMLAB_DESKTOP_FAKE_CAMERA=/路径/片段.y4m npm run check
 ```
 
-视频要是 Chromium 假摄像头认的 `.y4m`。`REMLAB_DESKTOP_CHARACTER=columbina` 从哥伦比娅开始（自检、`npm start` 都认）。结果写在 `check/`（`REMLAB_DESKTOP_CHECK_DIR` 可改位置），全部通过退出码为 0。打包好的应用也能这样检查：`../../01_Live2D/桑多涅桌面版/桑多涅.app/Contents/MacOS/Electron --self-check`（从终端运行用终端已有的移动硬盘权限，不会弹窗）。其他开关：`REMLAB_DESKTOP_FRAMES=all` 量整段舞蹈 64 帧；`REMLAB_DESKTOP_TRACE=1` 打印拖动、鼠标和权限的过程。
+视频要是 Chromium 假摄像头认的 `.y4m`。`REMLAB_DESKTOP_CHARACTER=columbina` 从哥伦比娅开始（自检、`npm start` 都认）。结果写在 `check/`（`REMLAB_DESKTOP_CHECK_DIR` 可改位置），全部通过退出码为 0。打包好的应用也能这样检查：`"../../01_Live2D/桑多涅桌面版/REM Lab Studio.app/Contents/MacOS/Electron" --self-check`（从终端运行用终端已有的移动硬盘权限，不会弹窗）。其他开关：`REMLAB_DESKTOP_FRAMES=all` 量整段舞蹈 64 帧；`REMLAB_DESKTOP_TRACE=1` 打印拖动、鼠标和权限的过程。
 
 ## 还没做
 

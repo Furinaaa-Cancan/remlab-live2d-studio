@@ -17,8 +17,10 @@
 #       publishing; --no-camera skips the camera part of the self-check.
 #   bash tools/release.sh install [0.2.2] FOLDER
 #       Download a published version (the newest when left out), check it and
-#       put its 桑多涅.app in FOLDER, replacing the one there. The 「桑多涅数据」
-#       folder beside it is left alone.
+#       put its REM Lab Studio.app in FOLDER, replacing the one there. The
+#       data folder beside it is left alone (「REM Lab Studio 数据」, or
+#       「桑多涅数据」 from before the rename, which the app still uses). A
+#       桑多涅.app from 0.2 stays where it is: remove it yourself.
 #
 # Downloads and self-check results go in build/release/ (git-ignored, next
 # to this code) and are removed when all is well.
@@ -27,7 +29,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
 REPO=${REMLAB_DESKTOP_REPO:-Furinaaa-Cancan/remlab-live2d-studio}
-NAME="桑多涅"
+NAME="REM Lab Studio"
 MOUNT=""
 
 die() { echo "$*" >&2; exit 1; }

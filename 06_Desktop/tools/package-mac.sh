@@ -1,13 +1,14 @@
 #!/bin/sh
-# Build 桑多涅.app (Apple silicon) from the Electron runtime in node_modules.
+# Build REM Lab Studio.app (Apple silicon) from the Electron runtime in node_modules.
 #
 #   sh tools/package-mac.sh [目标文件夹]     (default: out/ next to this code)
 #
 # The app is assembled in the target folder itself, which may be on the exFAT
 # external drive: there extended attributes become ._ files, which are
 # removed before signing and again after (codesign leaves only
-# com.apple.provenance in them). The app keeps its data in a 「桑多涅数据」
-# folder beside it. A zip of the app is written to out/ as well.
+# com.apple.provenance in them). The app keeps its data in a 「REM Lab Studio
+# 数据」 folder beside it, if there is one. A zip of the app is written to
+# out/ as well.
 # Ad-hoc signed, for this Mac; macOS asks for the camera again after every
 # rebuild because the signature changes.
 set -eu
@@ -16,7 +17,8 @@ HERE=$(cd "$(dirname "$0")/.." && pwd)
 PLAYER="$HERE/../01_Player"
 ELECTRON="$HERE/node_modules/electron/dist/Electron.app"
 DEST_DIR=${1:-"$HERE/out"}
-NAME="桑多涅"
+NAME="REM Lab Studio"
+FILE="REMLab-Studio"   # ASCII, for file names
 APP="$DEST_DIR/$NAME.app"
 WORK="$DEST_DIR/.$NAME.app.building"
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$HERE/package.json" | head -1)
@@ -61,14 +63,16 @@ PLIST="$WORK/Contents/Info.plist"
 set_key() { /usr/libexec/PlistBuddy -c "Delete :$1" "$PLIST" >/dev/null 2>&1 || true; /usr/libexec/PlistBuddy -c "Add :$1 $2 $3" "$PLIST"; }
 set_key CFBundleName string "$NAME"
 set_key CFBundleDisplayName string "$NAME"
+# The identifier stays what it was when the app was called 桑多涅, so macOS
+# keeps its camera permission and login item across the rename.
 set_key CFBundleIdentifier string "com.remlab.sandrone-desktop"
 set_key CFBundleShortVersionString string "$VERSION"
 set_key CFBundleVersion string "$VERSION"
 set_key CFBundleIconFile string "AppIcon"
 set_key LSUIElement bool true
 set_key LSApplicationCategoryType string "public.app-category.entertainment"
-set_key NSCameraUsageDescription string "桑多涅用摄像头识别你的面部、身体和双手，让桌面上的角色跟着你动。画面只在这台 Mac 上处理，不保存、不上传。"
-set_key NSMicrophoneUsageDescription string "桑多涅目前不使用麦克风。"
+set_key NSCameraUsageDescription string "REM Lab Studio 用摄像头识别你的面部、身体和双手，让桌面上的角色跟着你动。画面只在这台 Mac 上处理，不保存、不上传。"
+set_key NSMicrophoneUsageDescription string "REM Lab Studio 目前不使用麦克风。"
 
 # exFAT keeps extended attributes in ._ files, which ditto copies as plain
 # files; signing refuses them.
@@ -83,7 +87,7 @@ mv "$WORK" "$APP"
 touch "$APP"   # let Finder and Launch Services pick up the new icon
 
 mkdir -p "$HERE/out"
-ZIP="$HERE/out/$NAME-$VERSION-mac-arm64.zip"
+ZIP="$HERE/out/$FILE-$VERSION-mac-arm64.zip"
 rm -f "$ZIP"
 ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
 find "$HERE/out" -name '._*' -delete 2>/dev/null || true
