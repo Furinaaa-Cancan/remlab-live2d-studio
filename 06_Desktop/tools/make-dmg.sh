@@ -1,10 +1,10 @@
 #!/bin/sh
-# Build the installer: Sandrone-<version>-mac-arm64.dmg (an ASCII name:
+# Build the installer: REMLab-Studio-<version>-mac-arm64.dmg (an ASCII name:
 # GitHub drops other characters from release file names) with the app, a link to
 # Applications and the install notes (dmg/安装说明.txt).
 #
-#   sh tools/make-dmg.sh [桑多涅.app] [输出文件夹]
-#       (default: out/桑多涅.app, written to out/)
+#   sh tools/make-dmg.sh [REM Lab Studio.app] [输出文件夹]
+#       (default: out/REM Lab Studio.app, written to out/)
 #
 # hdiutil's working image and temporary files go in the output folder, not
 # the system temporary folder, so nothing is written to the Mac's own disk
@@ -12,11 +12,11 @@
 set -eu
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-NAME="桑多涅"
+NAME="REM Lab Studio"
 APP=${1:-"$HERE/out/$NAME.app"}
 OUT=${2:-"$HERE/out"}
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$HERE/package.json" | head -1)
-DMG="$OUT/Sandrone-$VERSION-mac-arm64.dmg"
+DMG="$OUT/REMLab-Studio-$VERSION-mac-arm64.dmg"
 
 [ -d "$APP" ] || { echo "没有 $APP：先运行 sh tools/package-mac.sh" >&2; exit 1; }
 codesign --verify --deep --strict "$APP" || { echo "$APP 的签名不完整" >&2; exit 1; }

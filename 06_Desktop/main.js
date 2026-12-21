@@ -1,5 +1,6 @@
 'use strict';
-// 桑多涅 desktop app: a menu-bar app with a character floating on the
+// REM Lab Studio (until 0.2 called 桑多涅), the desktop app: a menu-bar app
+// with a character floating on the
 // desktop and a small native toolbar that appears on hover. Two characters,
 // one on the desktop at a time, switched from the toolbar's avatar button:
 //   桑多涅    studio 01_Player/index.html     standing with both hands down
@@ -50,22 +51,30 @@ const ROUTES = Object.entries(CHARACTERS).flatMap(([id, c]) => Object.entries(c.
 // before tools/prepare-columbina.py) is listed but cannot be picked.
 const available = id => Object.values(CHARACTERS[id].pages).every(([dir, file]) => fs.existsSync(path.join(dir, file)));
 // Where the app keeps settings and Chromium's caches:
-// - a 「桑多涅数据」 folder next to 桑多涅.app, if there is one: a portable
-//   copy, e.g. on an external drive, writes nothing to the Mac's own disk;
+// - a 「REM Lab Studio 数据」 folder next to REM Lab Studio.app, if there is
+//   one: a portable copy, e.g. on an external drive, writes nothing to the
+//   Mac's own disk. A copy set up before the rename has 「桑多涅数据」
+//   there instead, which is used the same way;
 // - otherwise (installed from the DMG into Applications) the usual
-//   ~/Library/Application Support/桑多涅;
+//   ~/Library/Application Support/REM Lab Studio, which takes over
+//   ~/Library/Application Support/桑多涅 the first time (the name until 0.2);
 // - from the repository: 06_Desktop/.data; the self-check: check/data;
 //   REMLAB_DESKTOP_DATA overrides all of these.
-// On a removable volume macOS first asks whether 桑多涅 may use its files
+// On a removable volume macOS first asks whether the app may use its files
 // (again after every ad-hoc rebuild); the first access waits for the answer.
 // A portable folder that cannot be used (access refused) never falls back to
 // ~/Library: she runs once from a throwaway folder in the system's
 // temporary space and says how to allow access.
-const BESIDE = path.join(path.dirname(path.resolve(process.execPath, '../../..')), '桑多涅数据');
+const APP_NAME = 'REM Lab Studio', OLD_NAME = '桑多涅';
+const BESIDE = [`${APP_NAME} 数据`, `${OLD_NAME}数据`]
+  .map(name => path.join(path.dirname(path.resolve(process.execPath, '../../..')), name));
 let dataError = null;
 function portableFolder() {
-  try { return fs.statSync(BESIDE).isDirectory() ? BESIDE : null; }
-  catch (err) { if (err.code !== 'ENOENT') dataError = err; return err.code === 'ENOENT' ? null : BESIDE; }
+  for (const dir of BESIDE) {
+    try { if (fs.statSync(dir).isDirectory()) return dir; }
+    catch (err) { if (err.code !== 'ENOENT') { dataError = err; return dir; } }
+  }
+  return null;
 }
 const DATA_DIR = process.env.REMLAB_DESKTOP_DATA || (SELF_CHECK ? path.join(CHECK_DIR, 'data') :
   PACKAGED ? portableFolder() : path.join(__dirname, '.data'));
@@ -76,7 +85,13 @@ if (DATA_DIR && !dataError) {
     fs.accessSync(DATA_DIR, fs.constants.W_OK);
   } catch (err) { dataError = err; }
 }
-if (dataError) dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sandrone-'));
+if (dataError) dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'remlab-studio-'));
+// Settings saved under the old name move to the new one, once (Electron names
+// the folder after productName).
+if (PACKAGED && !dataDir) {
+  const appData = app.getPath('appData'), now = path.join(appData, APP_NAME), old = path.join(appData, OLD_NAME);
+  try { if (!fs.existsSync(now) && fs.statSync(old).isDirectory()) fs.renameSync(old, now); } catch { /* nothing to take over */ }
+}
 if (dataDir) {
   app.setPath('userData', dataDir);
   app.setPath('sessionData', dataDir);
@@ -450,7 +465,7 @@ async function setCamera(on) {
     if (status !== 'granted') {
       const {response} = await dialog.showMessageBox({
         type: 'info', buttons: ['打开系统设置', '取消'], defaultId: 0, cancelId: 1,
-        message: '桑多涅（这个应用）还没有摄像头权限',
+        message: `${APP_NAME} 还没有摄像头权限`,
         detail: '到「系统设置 › 隐私与安全性 › 摄像头」里打开后，再点一次摄像头按钮。画面只在本机识别，不会上传。'
       });
       if (response === 0) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera');
@@ -485,7 +500,7 @@ function moreMenu() {
     ...(PACKAGED ? [{label: '登录时自动打开', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
                            click: item => { app.setLoginItemSettings({openAtLogin: item.checked}); loginOn = item.checked; barState(); }}] : []),
     {type: 'separator'},
-    {label: '退出桑多涅', role: 'quit'}
+    {label: `退出 ${APP_NAME}`, role: 'quit'}
   ];
 }
 function fullMenu() {
@@ -705,8 +720,8 @@ app.whenReady().then(() => {
   if (dataError && !SELF_CHECK) {
     const choice = dialog.showMessageBoxSync({
       type: 'warning', buttons: ['打开系统设置', '这次先不保存，继续'], defaultId: 0, cancelId: 1,
-      message: '桑多涅没能在移动硬盘上存设置',
-      detail: `设置和缓存存在「${DATA_DIR}」，需要允许桑多涅访问可移除的宗卷：系统设置 → 隐私与安全性 → 文件与文件夹 → 桑多涅。允许后重新打开。\n\n（${dataError.code || dataError.message}）`
+      message: `${APP_NAME} 没能在移动硬盘上存设置`,
+      detail: `设置和缓存存在「${DATA_DIR}」，需要允许 ${APP_NAME} 访问可移除的宗卷：系统设置 → 隐私与安全性 → 文件与文件夹 → ${APP_NAME}。允许后重新打开。\n\n（${dataError.code || dataError.message}）`
     });
     if (choice === 0) { shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'); app.quit(); return; }
   }
