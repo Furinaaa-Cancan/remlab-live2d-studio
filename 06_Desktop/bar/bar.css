@@ -149,5 +149,8 @@ input[type=range]:active::-webkit-slider-thumb {transform: scale(1.12)}
 body.left .tip {left: auto; right: calc(100% - 244px); transform: translate(4px, -50%)}
 .tip.on, body.left .tip.on {opacity: 1; transform: translate(0, -50%)}
 .tip b {display: block; font-weight: 600; font-size: 12px; white-space: nowrap}
-.tip span {display: block; font-size: 11px; color: rgba(255, 255, 255, .66); white-space: nowrap}
+.tip span {display: block; font-size: 11px; color: rgba(255, 255, 255, .66)}
+/* Each part of a note moves to the next line whole; only a part wider than
+   the box (a long error message) breaks inside. */
+.tip span i {display: inline-block; max-width: 100%; font-style: normal; overflow-wrap: anywhere}
 .tip span:empty {display: none}

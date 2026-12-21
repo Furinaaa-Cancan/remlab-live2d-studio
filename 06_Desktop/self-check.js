@@ -473,6 +473,17 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
     let s = await poll('typeof __desk === "object" && __desk.state()', v => v.camera.running && v.tracking && /跟随中/.test(v.camera.text), 60);
     report.camera = {seconds: (Date.now() - t0) / 1000, mode: mode(), text: s?.camera.text, detail: s?.camera.detail};
     check('工具条开摄像头：切到摄像头模式并进入跟随', mode() === 'live' && s?.camera.running && s.tracking && /跟随中/.test(s.camera.text), report.camera);
+    // The camera button's name now reads 「关闭摄像头」 with the live status
+    // under it, longer than the tip is wide: it wraps inside the box.
+    const fit = await bar().webContents.executeJavaScript(`(() => {
+      showTip(document.getElementById('camera'));
+      const t = document.querySelector('.tip'), name = t.querySelector('b'), note = t.querySelector('span'), edge = note.getBoundingClientRect().right + 0.5;
+      const out = name.scrollWidth > name.clientWidth || note.scrollWidth > note.clientWidth || [...note.children].some(i => i.getBoundingClientRect().right > edge);
+      const r = {name: name.textContent, note: note.textContent, lines: Math.round(note.getBoundingClientRect().height / parseFloat(getComputedStyle(note).lineHeight)), out};
+      hideTip();
+      return r;
+    })()`, true);
+    check('摄像头开着时，「关闭摄像头」的说明字不出框', fit.name === '关闭摄像头' && fit.note.length > 20 && !fit.out, fit);
     check('摄像头模式也按设置有风', !!s && !s.calm && s.windOn, {calm: s?.calm, windOn: s?.windOn});
     if (s?.camera.running) {
       const preview = await js(`(() => { const card = document.querySelector('#cam'), v = document.querySelector('#cam-view'); return {card: getComputedStyle(card).display, previewHidden: v.hidden, button: document.querySelector('#cam-show').getAttribute('aria-pressed')}; })()`);
