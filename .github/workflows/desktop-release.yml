@@ -3,7 +3,9 @@ name: Desktop app (macOS)
 # Builds 桑多涅.app and the DMG installer on Apple silicon from the public
 # source and self-checks the packaged app. A tag desktop-v<version> makes a
 # draft release with the DMG and SHA256SUMS.txt for the owner to look over
-# and publish; run by hand it only builds and checks.
+# and publish (06_Desktop/tools/release.sh tags, checks and publishes); its
+# notes say what changed, from 06_Desktop/CHANGELOG.md. Run by hand it only
+# builds and checks.
 on:
   push:
     tags: ['desktop-v*']
@@ -57,9 +59,11 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - name: Check the tag matches the version
+      - name: Check the tag matches the version and CHANGELOG.md has its part
         if: github.ref_type == 'tag'
-        run: test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./package.json").version')"
+        run: |
+          test "$GITHUB_REF_NAME" = "desktop-v$(node -p 'require("./package.json").version')"
+          sh tools/release-notes.sh "${GITHUB_REF_NAME#desktop-v}" > /dev/null
       - name: Install the website build's dependencies
         run: |
           grep -hE '^(numpy|Pillow)==' ../02_Source/requirements{,-tools}.txt > "$RUNNER_TEMP/web.txt"
@@ -80,9 +84,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Links in the notes point at this tag rather than main.
+          # dmg/发布说明.md with links to this tag and what changed in this version.
           notes="$RUNNER_TEMP/notes.md"
-          sed "s|/blob/main/|/blob/$GITHUB_REF_NAME/|g; s|/tree/main/|/tree/$GITHUB_REF_NAME/|g" dmg/发布说明.md > "$notes"
+          sh tools/release-notes.sh "${GITHUB_REF_NAME#desktop-v}" > "$notes"
           cd "$RUNNER_TEMP/dist"
           shasum -a 256 ./*.dmg | sed 's| \./| |' > SHA256SUMS.txt
           cat SHA256SUMS.txt

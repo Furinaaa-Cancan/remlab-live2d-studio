@@ -36,7 +36,14 @@ exFAT 移动硬盘上也能打包：exFAT 把文件的扩展属性存成 `._` �
 
 ### 发布到 GitHub
 
-[`.github/workflows/desktop-release.yml`](../.github/workflows/desktop-release.yml)：推送标签 `desktop-v<版本>`（和 `package.json` 的 `version` 一致，比如 `desktop-v0.1.0`）后，GitHub Actions 在 Apple 芯片的 macOS 机器上用公开源码打包应用和安装包、对打包好的应用跑一遍自检（没有摄像头视频，摄像头那几项跳过），然后建一个**草稿** Release，附上 DMG 和 `SHA256SUMS.txt`，说明文字取自 `dmg/发布说明.md`。草稿只有仓库主人看得见，检查后在 GitHub 上点发布才公开。手动运行这个工作流只打包和自检，不建 Release。
+一次发版四步，`tools/release.sh` 把能自动的都做了（要装好并登录 `gh`）：
+
+1. 在 [`CHANGELOG.md`](CHANGELOG.md) 最上面写这一版改了什么（标题 `## 0.2.2`），然后 `bash tools/release.sh bump 0.2.2` 改 `package.json` 和 `package-lock.json` 的版本号。和这次的修改一起提交、开 PR、合并。
+2. `bash tools/release.sh tag 0.2.2`：确认 GitHub 上的 `main` 已经是这个版本、更新记录里有这一段，在 `main` 上打标签 `desktop-v0.2.2` 并推送。
+3. GitHub Actions（[`desktop-release.yml`](../.github/workflows/desktop-release.yml)）在 Apple 芯片的 macOS 机器上用公开源码打包应用和安装包，对打包好的应用跑一遍自检（没有带人脸的摄像头视频，摄像头那几项跳过），然后建一个**草稿** Release，附上 DMG 和 `SHA256SUMS.txt`。说明文字由 `tools/release-notes.sh` 生成：`dmg/发布说明.md`，链接指向这个标签，「### 安装」前面加上更新记录里这一版的那段；没有那段，工作流在打包前就停下。手动运行这个工作流只打包和自检，不建 Release。
+4. `REMLAB_DESKTOP_FAKE_CAMERA=<视频.y4m> bash tools/release.sh publish 0.2.2`：等第 3 步跑完，把草稿下载到 `build/release/` 核对校验值、签名和版本，再带着摄像头视频跑全部自检（这台 Mac 上约 3 分钟）；都通过就公开发布，再不登录下载一次核对。`--check-only` 只核对不发布，`--no-camera` 不跑摄像头那几项，`--latest` 把它标为 Latest（默认 Latest 留给网页播放器的发布）。有一项没通过就不发布，记录留在 `build/release/<版本>/`。
+
+装到自己的文件夹：`bash tools/release.sh install [版本] <文件夹>` 从 GitHub 下载这一版（不写就是最新公开的一版），核对后换掉文件夹里的 `桑多涅.app`，旁边的 `桑多涅数据` 不动；她开着时会让你先退出。这台 Mac 上（代码在项目文件夹的 `06_代码仓库_remlab_desktop/06_Desktop`）是 `bash tools/release.sh install ../../01_Live2D/桑多涅桌面版`。
 
 ## 从代码运行
 
@@ -131,7 +138,7 @@ npm start
 - `design/工具条方案.html`、`.png`：选工具条样式时的三个方向（A 侧边竖条，选中；B 底部胶囊；C 角色风格），画在真实人物截图 `design/character.png` 上。
 - `preload.js`、`bar/preload.js`：页面和主进程之间仅有的通道，所有消息在主进程里核对来源。
 - `assets/avatar-*.png`：角色面板的头像（`tools/make_avatars.py` 从原画裁出）。
-- `tools/package-mac.sh`：打包应用；`tools/make-dmg.sh`：做安装包（`dmg/` 里是安装说明和 Release 说明）；`tools/make_app_icon.py`：从自检截图做应用图标；`tools/make_tray_icon.py`：菜单栏图标。
+- `tools/package-mac.sh`：打包应用；`tools/make-dmg.sh`：做安装包（`dmg/` 里是安装说明和 Release 说明）；`tools/release.sh`：打标签、核对并发布、装到文件夹，`tools/release-notes.sh`：按 `CHANGELOG.md` 生成发布说明（见「发布到 GitHub」）；`tools/make_app_icon.py`：从自检截图做应用图标；`tools/make_tray_icon.py`：菜单栏图标。
 
 桑多涅的窗口比例是 1.25（宽比高）。按每隔 10 帧量整段舞蹈，人物横向占模型坐标 −260 到 1169，播放器以 481 为中心取景，所以 1.25（左右各 775）才放得下；原画本身到腰下就结束，底边不是截断。哥伦比娅的页面按窗口比例自己取景（高度固定、左右加宽），窗口比例 0.9，比原画（47∶62）宽一些，给手留空间。
 

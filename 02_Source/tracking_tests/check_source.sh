@@ -11,3 +11,5 @@ fi
 git ls-files -z -- '02_Source/*.py' | xargs -0 python3 -m py_compile
 git ls-files -z -- '02_Source/*.js' '02_Source/*.cjs' '02_Source/*.mjs' '01_Player/player.cjs' |
   xargs -0 -n 1 node --check
+# The desktop app's build and release scripts (06_Desktop/tools/).
+git ls-files -z -- '06_Desktop/tools/*.sh' | xargs -0 -n 1 bash -n
