@@ -19,7 +19,14 @@ function showTip(b) {
   const name = b.dataset.tip, note = b.dataset.note || '';
   if (!name || open) return hideTip();
   tip.querySelector('b').textContent = name;
-  tip.querySelector('span').textContent = note;
+  // A long note (the camera's live status) wraps between its 「 · 」 parts,
+  // so it stays in the box (bar.css).
+  const parts = note ? note.split(' · ') : [];
+  tip.querySelector('span').replaceChildren(...parts.flatMap((part, i) => {
+    const piece = document.createElement('i');
+    piece.textContent = i < parts.length - 1 ? `${part} ·` : part;
+    return i ? [' ', piece] : [piece];
+  }));
   const r = b.getBoundingClientRect();
   tip.style.top = `${r.top + r.height / 2}px`;
   tip.classList.add('on');
