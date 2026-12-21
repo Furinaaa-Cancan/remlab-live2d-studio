@@ -2,6 +2,7 @@
 
 macOS treats *Template.png as a template image and recolours it for light and
 dark menu bars. Run from anywhere: python3 tools/make_tray_icon.py
+tools/make_win_icons.py draws the same moon for the Windows taskbar.
 """
 from pathlib import Path
 
@@ -27,7 +28,8 @@ def icon(size: int) -> Image.Image:
     return out
 
 
-OUT.mkdir(exist_ok=True)
-icon(18).save(OUT / "trayTemplate.png")
-icon(36).save(OUT / "trayTemplate@2x.png")
-print("wrote", OUT / "trayTemplate.png", OUT / "trayTemplate@2x.png")
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    icon(18).save(OUT / "trayTemplate.png")
+    icon(36).save(OUT / "trayTemplate@2x.png")
+    print("wrote", OUT / "trayTemplate.png", OUT / "trayTemplate@2x.png")

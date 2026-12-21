@@ -1,0 +1,118 @@
+name: Desktop app (Windows)
+
+# Builds REM Lab Studio for Windows (a zip and an installer) from the public
+# source, then installs it on a Windows machine, self-checks the installed app,
+# uses it with the real pointer and uninstalls it. The files and pictures are
+# kept with the run for two weeks; nothing is released from here.
+on:
+  push:
+    branches: [desktop-windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: 06_Desktop
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          # The same files as desktop-release.yml.
+          sparse-checkout: |
+            /06_Desktop/
+            /00_Start/Figures/Vision.jpg
+            /01_Player/index.html
+            /01_Player/Live.html
+            /01_Player/Columbina.html
+            /01_Player/Columbina.webp
+            /01_Player/Live.webp
+            /01_Player/templates/Handcap.part.html
+            /01_Player/templates/Facecap.part.html
+            /02_Source/
+            /03_Assets/Hands/
+            /03_Assets/Workflow/
+            /04_Media/HandJointCheck.mp4
+            /05_Artwork/Layers.html
+            /05_Artwork/Columbina.html
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install what the build needs
+        run: |
+          grep -hE '^(numpy|Pillow)==' ../02_Source/requirements{,-tools}.txt > "$RUNNER_TEMP/web.txt"
+          python -m pip install --only-binary=:all: -r "$RUNNER_TEMP/web.txt"
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends nsis
+          npm ci --ignore-scripts
+        shell: bash
+      - name: Build the app, the zip and the installer
+        run: node tools/package-win.mjs "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: REMLab-Studio-win-x64
+          path: ${{ runner.temp }}/dist/REMLab-Studio-*
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  check:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: 06_Desktop/tools
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: REMLab-Studio-win-x64
+          path: dist
+      - name: Install it
+        run: |
+          $setup = Get-ChildItem dist\*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.remlab.sandrone-desktop | Format-List Display*, InstallLocation, EstimatedSize
+      - name: Self-check the installed app
+        run: |
+          $env:REMLAB_DESKTOP_CHECK_DIR = "$env:RUNNER_TEMP\check"
+          & "$env:LOCALAPPDATA\Programs\REM Lab Studio\REM Lab Studio.exe" --self-check 2>&1 | Tee-Object self-check.log
+          if (-not (Test-Path "$env:RUNNER_TEMP\check\report.json")) { throw 'no report' }
+          if (-not (Get-Content "$env:RUNNER_TEMP\check\report.json" -Raw -Encoding utf8 | ConvertFrom-Json).ok) { exit 1 }
+      - name: Use it with the real pointer
+        if: success() || failure()
+        run: ./06_Desktop/tools/win-live-check.ps1 -App "$env:LOCALAPPDATA\Programs\REM Lab Studio\REM Lab Studio.exe" -Out "$env:RUNNER_TEMP\live"
+      - name: Uninstall it
+        if: success() || failure()
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\REM Lab Studio"
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\REM Lab Studio.exe") { throw 'the app is still there' }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: self-check
+          path: |
+            ${{ runner.temp }}/check/*.png
+            ${{ runner.temp }}/check/report.json
+            ${{ runner.temp }}/live/*
+            self-check.log
+          retention-days: 14

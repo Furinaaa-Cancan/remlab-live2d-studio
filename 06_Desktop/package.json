@@ -9,10 +9,12 @@
     "start": "electron .",
     "check": "electron . --self-check",
     "package": "sh tools/package-mac.sh",
-    "dmg": "sh tools/make-dmg.sh"
+    "dmg": "sh tools/make-dmg.sh",
+    "package:win": "node tools/package-win.mjs"
   },
   "devDependencies": {
-    "electron": "44.4.5"
+    "electron": "44.4.5",
+    "resedit": "3.1.1"
   },
   "productName": "REM Lab Studio",
   "repository": {
