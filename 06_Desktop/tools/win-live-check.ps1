@@ -152,6 +152,17 @@ Check 'dragging her did not take the focus' ([W]::GetForegroundWindow() -eq $foc
 $at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86))
 Glide $at[0] $at[1]; Start-Sleep 1; MenuCheck '03_menu' $at
 
+# Choosing something in the menu (the wind, its eighth line): it is done, and
+# the window that was active is active again, so typing goes on there.
+$focus = [W]::GetForegroundWindow(); Glide $at[0] $at[1]; Start-Sleep 1; Press 8; Press 16; Start-Sleep 1
+$bars = @(Bar | ForEach-Object { $_.h }); $menu = Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h } | Select-Object -First 1
+if ($menu) {
+  Glide ($menu.x + 110 * $Scale) ($menu.y + 268 * $Scale); Start-Sleep -Milliseconds 300; [void](Shot '03_menu_item'); Click; Start-Sleep 1
+  $saved = Get-Content "$env:APPDATA\REM Lab Studio\desktop.json" -Raw -Encoding utf8 | ConvertFrom-Json
+  Check 'the menu does what is chosen' ($saved.wind -eq $false) ($saved | ConvertTo-Json -Compress)
+  Check 'and gives the focus back' ([W]::GetForegroundWindow() -eq $focus) "$([W]::Under(10, 10)) $([W]::GetForegroundWindow()) $focus"
+} else { Check 'the menu opens again' $false '' }
+
 # The toolbar's buttons: open the settings, turn always-on-top off.
 $focus = [W]::GetForegroundWindow(); Glide $at[0] $at[1]; Start-Sleep 1; $bar = Bar
 Check 'the toolbar is there again' ($null -ne $bar) ($bar | ConvertTo-Json -Compress)
