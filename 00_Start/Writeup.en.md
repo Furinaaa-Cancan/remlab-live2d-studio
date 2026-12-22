@@ -43,6 +43,8 @@ We present a pipeline that converts a single front-facing illustration, generate
 
 To adapt the method to another character, follow steps 01 to 08 in order. The build starts with [prepared parts and coordinates](../03_Assets/Layers/). A new portrait needs its own layer separation, paint repairs and mesh registration. This workflow has no Cubism model export (`.moc3`). Each section ends with an expandable list of the detailed steps.
 
+The [batch workshop](../08_Batch/) builds draggable previews from new portraits and accepts Flow layers and Nano Banana 3 repairs. Each refined portrait needs a review of layer assignments and seams.
+
 ## 1 Source and working canvas
 
 <p align="center"><a href="Poster/Fig02_Canvas.jpg"><img src="Poster/Fig02_Canvas.jpg" width="440" alt="The v04 illustration with the Flow working-canvas coordinate grid"></a></p>

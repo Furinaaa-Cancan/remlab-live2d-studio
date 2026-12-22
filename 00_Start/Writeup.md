@@ -43,6 +43,8 @@
 
 想复用到新角色，可以按 01 到 08 依次进行。脚本从[已拆好的分件和坐标](../03_Assets/Layers/)开始打包。新角色需要重新拆图、补画和校准网格，当前流程没有导出 Cubism 模型（`.moc3`）的步骤。 每节末尾的「做法细节」可以展开查看具体操作。
 
+[批量制模工作台](../08_Batch/) 可用新原画生成可拖动的预览，也可接收 Flow 分件和 Nano Banana 3 补画。精修时需要逐图确认拆层和接缝。
+
 ## 1 原画与工作画布
 
 <p align="center"><a href="Poster/Fig02_Canvas.jpg"><img src="Poster/Fig02_Canvas.jpg" width="440" alt="v04 原画叠加 Flow 工作画布坐标网格"></a></p>

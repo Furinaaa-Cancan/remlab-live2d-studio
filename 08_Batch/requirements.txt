@@ -1,0 +1,10 @@
+# Tested on macOS with Python 3.13. Model weights and Chromium are separate.
+numpy==2.3.5
+scipy==1.16.3
+Pillow==12.1.0
+opencv-python-headless==4.13.0.92
+psd-tools==1.18.0
+torch==2.10.0
+torchvision==0.25.0
+transformers==5.0.0
+playwright==1.63.0
