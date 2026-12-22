@@ -1,13 +1,15 @@
 # Uses the installed Windows app the way a person does, with the real pointer
 # and pictures of the real screen. The self-check cannot see these: whether she
-# is see-through on the desktop, the toolbar on hover, clicks reaching the
-# window behind her, dragging, the menu closing, and focus staying where it was.
+# is see-through on the desktop, the toolbar on hover and its buttons, clicks
+# reaching the window behind her, dragging, always-on-top, another window
+# covering her, the menu closing, and focus staying where it was.
 #
 #   powershell -File tools\win-live-check.ps1 -App "…\REM Lab Studio.exe" -Out folder
 #
-# Takes the pointer for about a minute; only for a test machine. Exits with 1
-# when something is not as it should be.
-param([string]$App, [string]$Out)
+# -Scale 1.25 runs the app as on a display set to 125 %. Takes the pointer for
+# about a minute; only for a test machine. Exits with 1 when something is not
+# as it should be.
+param([string]$App, [string]$Out, [double]$Scale = 1)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -24,7 +26,8 @@ public static class W {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   public static List<string> Windows(HashSet<uint> pids) {
     var o = new List<string>();
@@ -53,8 +56,33 @@ function Mine {
 }
 function Her { Mine | Where-Object { [math]::Abs($_.w / $_.ht - 1.25) -lt 0.02 } | Select-Object -First 1 }
 function Bar { Mine | Where-Object { [math]::Abs($_.w / $_.ht - 564 / 440) -lt 0.01 -and [math]::Abs($_.w / $_.ht - 1.25) -ge 0.02 } | Select-Object -First 1 }
-function Glide($x, $y) { $p = [Windows.Forms.Cursor]::Position; 1..12 | ForEach-Object { [void][W]::SetCursorPos([int]($p.X + ($x - $p.X) * $_ / 12), [int]($p.Y + ($y - $p.Y) * $_ / 12)); Start-Sleep -Milliseconds 25 } }
+# Real mouse input, as from a mouse. Not SetCursorPos: that moves the pointer
+# without the input event the app is told about the pointer by.
+$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Glide($x, $y) {
+  $p = [Windows.Forms.Cursor]::Position
+  1..12 | ForEach-Object {
+    $a = $p.X + ($x - $p.X) * $_ / 12; $b = $p.Y + ($y - $p.Y) * $_ / 12
+    [W]::mouse_event(0x8001, [int][math]::Ceiling([math]::Round($a) * 65536 / $screen.Width), [int][math]::Ceiling([math]::Round($b) * 65536 / $screen.Height), 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 25
+  }
+}
 function Press($f) { [W]::mouse_event($f, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+
+function Click { Press 2; Press 4 }
+# A place in the toolbar's window, in its own units (bar/bar.css).
+function OnBar($bar, $x, $y) { @([int]($bar.x + $x * $Scale), [int]($bar.y + $y * $Scale)) }
+function Clicks { @(Get-Content "$Out\clicks.txt" -ErrorAction SilentlyContinue) }
+# The window behind writes a click down a moment later, the first one slowly.
+function ClicksReach($n) { for ($i = 0; $i -lt 30 -and (Clicks).Count -lt $n; $i++) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 300; (Clicks).Count -eq $n }
+function Dark($shot, $at) { $c = $shot.GetPixel($at[0], $at[1]); ($c.R + $c.G + $c.B) -lt 210 }
+function Launch {
+  $switches = @("--force-device-scale-factor=$($Scale.ToString([Globalization.CultureInfo]::InvariantCulture))")
+  $p = Start-Process $App -PassThru -ArgumentList $switches -RedirectStandardOutput "$Out\trace$((Get-ChildItem $Out -Filter 'trace*').Count).txt"
+  for ($i = 0; $i -lt 60 -and -not (Her); $i++) { Start-Sleep -Milliseconds 500 }
+  Start-Sleep 6; return $p
+}
+$env:REMLAB_DESKTOP_TRACE = '1'
 
 # A plain window of one colour that fills the screen: what is behind her.
 $back = Start-Process powershell -PassThru -ArgumentList '-NoProfile', '-Command', @"
@@ -63,9 +91,7 @@ Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form
 "@
 Start-Sleep 4
 $focus = [W]::GetForegroundWindow()
-$run = Start-Process $App -PassThru
-for ($i = 0; $i -lt 60 -and -not (Her); $i++) { Start-Sleep -Milliseconds 500 }
-Start-Sleep 6
+$run = Launch
 $her = Her
 Check 'she is on the desktop' ($null -ne $her) ($her | ConvertTo-Json -Compress)
 if ($null -eq $her) { [void](Shot '01_start'); Mine; exit 1 }
@@ -81,28 +107,69 @@ Check 'opening her did not take the focus' ([W]::GetForegroundWindow() -eq $focu
 # Positions in her window for 桑多涅 standing: skirt, and empty top left corner.
 $skirt = @([int]($her.x + $her.w * 0.5), [int]($her.y + $her.ht * 0.86)); $empty = @([int]($her.x + 12), [int]($her.y + 12))
 Glide $skirt[0] $skirt[1]; Start-Sleep -Milliseconds 1200
-[void](Shot '02_hover'); $bar = Bar
+$s = Shot '02_hover'; $bar = Bar
 Check 'the toolbar appears when the pointer is on her' ($null -ne $bar) ($bar | ConvertTo-Json -Compress)
+if ($bar) { Check 'and is drawn' (Dark $s (OnBar $bar 260 150)) '' }
 Glide $empty[0] $empty[1]; Start-Sleep 2
 Check 'and goes away again' ($null -eq (Bar)) ''
-Press 2; Press 4; Start-Sleep -Milliseconds 500
-$clicks = @(Get-Content "$Out\clicks.txt" -ErrorAction SilentlyContinue)
-Check 'a click on the empty part reaches the window behind' ($clicks.Count -eq 1) ($clicks -join ' ')
+Click
+Check 'a click on the empty part reaches the window behind' (ClicksReach 1) ((Clicks) -join ' ')
 
-$focus = [W]::GetForegroundWindow(); $from = Her
-Glide $skirt[0] $skirt[1]; Start-Sleep -Milliseconds 400; Press 2; Glide ($skirt[0] - 160) ($skirt[1] - 90); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600
-$to = Her; [void](Shot '03_dragged')
-Check 'dragging moves her by as much as the pointer' ([math]::Abs($to.x - $from.x + 160) -le 2 -and [math]::Abs($to.y - $from.y + 90) -le 2 -and $to.w -eq $from.w -and $to.ht -eq $from.ht) "$($from.x),$($from.y) -> $($to.x),$($to.y) size $($to.w)x$($to.ht)"
+$focus = [W]::GetForegroundWindow(); $size = "$($her.w)x$($her.ht)"
+foreach ($step in @(-160, -60), @(70, 25), @(-33, 14)) {
+  $from = Her; $at = @([int]($from.x + $from.w * 0.5), [int]($from.y + $from.ht * 0.86))
+  Glide $at[0] $at[1]; Start-Sleep -Milliseconds 400; Press 2; Glide ($at[0] + $step[0]) ($at[1] + $step[1]); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600
+  $to = Her
+  Check "dragging moves her by as much as the pointer ($($step -join ','))" ([math]::Abs($to.x - $from.x - $step[0]) -le 2 -and [math]::Abs($to.y - $from.y - $step[1]) -le 2) "$($from.x),$($from.y) -> $($to.x),$($to.y)"
+}
+[void](Shot '03_dragged')
+Check 'and leaves her size alone' ("$($to.w)x$($to.ht)" -eq $size) "$size -> $($to.w)x$($to.ht)"
 Check 'dragging her did not take the focus' ([W]::GetForegroundWindow() -eq $focus) ''
 
-$before = @(Mine).Count
-Press 8; Press 16; Start-Sleep 1; [void](Shot '04_menu'); $with = @(Mine | Where-Object { $_.h -ne $to.h -and [math]::Abs($_.w / $_.ht - 564 / 440) -ge 0.01 })
+# The toolbar's buttons: open the settings, turn always-on-top off.
+Start-Sleep 1; $bar = Bar
+Check 'the toolbar is back once she is put down' ($null -ne $bar) ($bar | ConvertTo-Json -Compress)
+if ($bar) {
+  $more = OnBar $bar 282 221; Glide $more[0] $more[1]; Start-Sleep -Milliseconds 400; Click; Start-Sleep 1
+  $s = Shot '04_settings'; $panel = @(8, 320) | Where-Object { Dark $s (OnBar $bar ($_ + 6) 114) } | Select-Object -First 1
+  Check 'its settings button opens the panel' ($null -ne $panel) "$panel"
+  if ($null -ne $panel) {
+    $toggle = OnBar $bar ($panel + 204) 290; Glide $toggle[0] $toggle[1]; Start-Sleep -Milliseconds 300; Click; Start-Sleep -Milliseconds 600
+    [void](Shot '05_not_on_top'); Check 'its switch turns always-on-top off' (-not (Her).top) ''
+    Glide $more[0] $more[1]; Click
+  }
+  Check 'using it did not take the focus' ([W]::GetForegroundWindow() -eq $focus) ''
+}
+
+# Another window over her: the pointer there is not on her.
+Glide 40 40; Start-Sleep 2
+$behind = [W]::FindWindow([NullString]::Value, 'behind'); [void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13)
+$at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86)); $n = (Clicks).Count
+Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $s = Shot '06_covered'; $c = $s.GetPixel($at[0], $at[1])
+Check 'not always on top, another window covers her' ("$($c.R),$($c.G),$($c.B)" -eq '30,140,90') "$($c.R),$($c.G),$($c.B)"
+Check 'no toolbar over that window' ($null -eq (Bar)) ''
+Click; Check 'and that window gets the click' (ClicksReach ($n + 1)) ''
+Glide 40 40; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
+Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200
+Check 'uncovered, the toolbar appears again' ($null -ne (Bar)) ''
+
+Press 8; Press 16; Start-Sleep 1; [void](Shot '07_menu'); $with = @(Mine | Where-Object { $_.h -ne $to.h -and [math]::Abs($_.w / $_.ht - 564 / 440) -ge 0.01 })
 Check 'right click opens the menu' ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
-Glide 40 40; Press 2; Press 4; Start-Sleep 2; [void](Shot '05_menu_closed')
+Glide 40 40; Click; Start-Sleep 2; [void](Shot '08_menu_closed')
 $left = @(Mine | Where-Object { $_.h -ne $to.h })
 Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
 
+# The desktop itself with the taskbar, then quitting and opening her again.
+Stop-Process $back.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2; [void](Shot '09_desktop')
+Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $bar = Bar
+if ($bar) {
+  $quit = OnBar $bar 282 273; Glide $quit[0] $quit[1]; Start-Sleep -Milliseconds 300; Click
+  [void]$run.WaitForExit(8000); Check 'its quit button quits' $run.HasExited ''
+}
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-Process $back.Id -Force -ErrorAction SilentlyContinue
+Start-Sleep 1; [void](Launch); $again = Her; [void](Shot '10_again')
+Check 'opened again she is where she was, still not on top' ([math]::Abs($again.x - $to.x) -le 2 -and [math]::Abs($again.y - $to.y) -le 2 -and "$($again.w)x$($again.ht)" -eq $size -and -not $again.top) "$($to.x),$($to.y) -> $($again.x),$($again.y) $($again.w)x$($again.ht)"
+
+Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Output "$failed failed"
 exit [int]($failed -gt 0)

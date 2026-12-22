@@ -421,17 +421,29 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   // GitHub runner has no graphics card and its speed changes from day to day
   // (it has measured 45 to 57 with the same build), so there the check is
   // that the 60 setting lifts the cap to 60 and draws clearly more than idle.
+  // Where the processor draws everything (no graphics card at all, as on
+  // GitHub's Windows machines, 17 a second), only the two caps can be checked.
   await wait(2600);
   report.idleState = await js('__desk.state()');
+  report.renderer = await js(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  })()`);
   const idle = await js('__desk.fps(2000)');
   wc.send('command', {type: 'rate', value: '60'}); await wait(400);
   const cap = 1000 / (await js('__desk.state()')).gap;
   const full = await js('__desk.fps(2000)');
   wc.send('command', {type: 'rate', value: 'auto'});
   const runner = !!process.env.GITHUB_ACTIONS, need = runner ? idle * 1.4 : 48;
-  check('闲置约 30 帧', idle > 24 && idle < 34, +idle.toFixed(1));
-  check(runner ? '60 帧档（GitHub 机器：上限 60，比闲置明显快）' : '60 帧档',
-        Math.abs(cap - 60) < 0.5 && full > need, {fps: +full.toFixed(1), cap: +cap.toFixed(1), need: +need.toFixed(1)});
+  if (/SwiftShader|Basic Render|llvmpipe/i.test(report.renderer)) {
+    const idleCap = 1000 / report.idleState.gap;
+    check('帧率上限：闲置 30、60 帧档 60（这台机器没有显卡，实际帧数不作数）', Math.abs(idleCap - 30) < 0.5 && Math.abs(cap - 60) < 0.5,
+          {idleCap: +idleCap.toFixed(1), cap: +cap.toFixed(1), idle: +idle.toFixed(1), full: +full.toFixed(1), renderer: report.renderer});
+  } else {
+    check('闲置约 30 帧', idle > 24 && idle < 34, +idle.toFixed(1));
+    check(runner ? '60 帧档（GitHub 机器：上限 60，比闲置明显快）' : '60 帧档',
+          Math.abs(cap - 60) < 0.5 && full > need, {fps: +full.toFixed(1), cap: +cap.toFixed(1), need: +need.toFixed(1)});
+  }
 
   // Wheel over the body scales the window about the pointer.
   if (body) {
