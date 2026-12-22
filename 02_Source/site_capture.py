@@ -12,6 +12,7 @@ import re
 from arm_constraints import wire_arm
 from columbina_body import wire_body
 from columbina_gloves import wire_gloves
+from columbina_mouth import mend_smile, wire_mouth
 from live_capture import hand_layer, wire_columbina
 from panel_unify import (columbina_layer, panel_script, panel_style, sand_poses,
                          wire_columbina_panel, wire_sandrone_panel)
@@ -388,6 +389,7 @@ def columbina_page(page):
     model = json.loads(payload)
     if not all(model.get(k) for k in ("frontToBack", "armArt", "gloveRig", "sand")):
         raise ValueError("Incomplete Columbina model")
+    mend_smile(model["frontToBack"])
     scene = columbina_scene(model)
     scripts[1] = marker + "scene;\n" + tail
     # Her canvas fills the stage like Sandrone's; the crop follows its ratio
@@ -424,7 +426,7 @@ def player_page(player, write, workflow):
         raise ValueError("Unexpected vision assets")
     if player == COLUMBINA:
         page, runtime, scene = columbina_page(page)
-        runtime = wire_gloves(bind_columbina_scene(wire_columbina(wire_body(runtime))))
+        runtime = wire_mouth(wire_gloves(bind_columbina_scene(wire_columbina(wire_body(runtime)))))
         if runtime.count("raf=requestAnimationFrame(animate)") != 2:
             raise ValueError("Unexpected Columbina animation loop")
         runtime = runtime.replace("raf=requestAnimationFrame(animate)", "requestStage(animate)")
