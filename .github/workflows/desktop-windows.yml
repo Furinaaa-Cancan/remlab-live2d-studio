@@ -1,0 +1,170 @@
+name: Desktop app (Windows)
+
+# Builds REM Lab Studio for Windows (a zip and an installer) from the public
+# source, then tries both on Windows machines: the zip is unpacked and used
+# with the real pointer at three display scales; the installer is run, the
+# installed app checks itself and is uninstalled. The files and pictures are
+# kept with the run for two weeks; nothing is released from here.
+on:
+  push:
+    branches: [desktop-windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zip:
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: &in-desktop
+      run:
+        working-directory: 06_Desktop
+    steps: &build
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          # The same files as desktop-release.yml.
+          sparse-checkout: |
+            /06_Desktop/
+            /00_Start/Figures/Vision.jpg
+            /01_Player/index.html
+            /01_Player/Live.html
+            /01_Player/Columbina.html
+            /01_Player/Columbina.webp
+            /01_Player/Live.webp
+            /01_Player/templates/Handcap.part.html
+            /01_Player/templates/Facecap.part.html
+            /02_Source/
+            /03_Assets/Hands/
+            /03_Assets/Workflow/
+            /04_Media/HandJointCheck.mp4
+            /05_Artwork/Layers.html
+            /05_Artwork/Columbina.html
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install what the build needs
+        run: |
+          grep -hE '^(numpy|Pillow)==' ../02_Source/requirements{,-tools}.txt > "$RUNNER_TEMP/web.txt"
+          python -m pip install --only-binary=:all: -r "$RUNNER_TEMP/web.txt"
+          npm ci --ignore-scripts
+        shell: bash
+      # With NSIS there package-win.mjs makes the installer too, which takes
+      # minutes to compress; the zip does not wait for it.
+      - name: NSIS, for the installer
+        if: github.job == 'installer'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends nsis
+      - name: Build it
+        run: node tools/package-win.mjs "$RUNNER_TEMP/dist"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: REMLab-Studio-win-x64-${{ github.job }}
+          path: ${{ runner.temp }}/dist/REMLab-Studio-*.${{ github.job == 'installer' && 'exe' || 'zip' }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  installer:
+    if: github.repository == 'Furinaaa-Cancan/remlab-live2d-studio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: *in-desktop
+    steps: *build
+
+  check:
+    needs: installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: 06_Desktop/tools
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: REMLab-Studio-win-x64-installer
+          path: dist
+      - name: Install it
+        run: |
+          $setup = Get-ChildItem dist\*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.remlab.sandrone-desktop | Format-List Display*, InstallLocation, EstimatedSize
+      - name: Self-check the installed app
+        run: |
+          $env:REMLAB_DESKTOP_CHECK_DIR = "$env:RUNNER_TEMP\check"
+          & "$env:LOCALAPPDATA\Programs\REM Lab Studio\REM Lab Studio.exe" --self-check 2>&1 | Tee-Object self-check.log
+          if (-not (Test-Path "$env:RUNNER_TEMP\check\report.json")) { throw 'no report' }
+          if (-not (Get-Content "$env:RUNNER_TEMP\check\report.json" -Raw -Encoding utf8 | ConvertFrom-Json).ok) { exit 1 }
+      - name: Uninstall it
+        if: success() || failure()
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\REM Lab Studio"
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\REM Lab Studio.exe") { throw 'the app is still there' }
+      - name: Install into a folder that holds other things
+        if: success() || failure()
+        run: |
+          $other = "$env:RUNNER_TEMP\other"; $dir = "$other\REM Lab Studio"
+          New-Item -ItemType Directory "$other\resources" | Out-Null
+          'x' | Set-Content "$other\resources\app.asar"; 'x' | Set-Content "$other\other.dll"
+          Start-Process (Get-ChildItem dist\*-setup.exe).FullName -ArgumentList '/S', "/D=$other" -Wait
+          if (-not (Test-Path "$dir\REM Lab Studio.exe")) { throw 'not in a folder of its own' }
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\REM Lab Studio.exe") { throw 'the app is still there' }
+          if (-not (Test-Path "$other\resources\app.asar") -or -not (Test-Path "$other\other.dll")) { throw 'other files are gone' }
+          'the other files are untouched'
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: self-check
+          path: |
+            ${{ runner.temp }}/check/*.png
+            ${{ runner.temp }}/check/report.json
+            self-check.log
+          retention-days: 14
+
+  # The installed app used with the real pointer, on displays at three scales.
+  use:
+    needs: zip
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: ['1', '1.25', '1.5']
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: 06_Desktop/tools
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: REMLab-Studio-win-x64-zip
+          path: dist
+      - name: Unpack it
+        run: Expand-Archive (Get-ChildItem dist\*.zip).FullName app
+      - name: Use it with the real pointer
+        run: ./06_Desktop/tools/win-live-check.ps1 -App "$PWD\app\REM Lab Studio\REM Lab Studio.exe" -Out "$env:RUNNER_TEMP\live" -Scale ${{ matrix.scale }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        if: always()
+        with:
+          name: use-${{ matrix.scale }}
+          path: ${{ runner.temp }}/live/*
+          retention-days: 14

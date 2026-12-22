@@ -1,0 +1,40 @@
+REM Lab Studio {version} · Windows 桌面应用
+============================
+
+需要 64 位的 Windows 10 或 11。
+
+安装包（setup.exe）：双击，按提示装好，从桌面或开始菜单打开。只装给当前用户，不需要管理员权限。
+压缩包（zip）：整个解压出来（不要在压缩包里直接双击），打开里面的「REM Lab Studio.exe」。
+
+第一次打开被拦下怎么办
+--------------------
+这个应用没有代码签名证书（作者没有付费的证书），所以 Windows 可能会弹出蓝色的「Windows 已保护你的电脑」：
+点「更多信息」，再点「仍要运行」。
+
+用起来
+------
+- 她站在屏幕右下角，不在任务栏里。任务栏右边有一个月亮图标（可能收在「^」里），点它打开菜单。
+- 鼠标移到她身上，身边出现工具条：换角色（最上面的头像，桑多涅或哥伦比娅）、摄像头、锁定、设置、退出。
+- 打开摄像头后，她的脸、身体和双手跟着你动。识别全部在这台电脑上进行，画面不保存、不上传。
+- 拖她的身体移动位置，滚轮或触控板双指缩放大小；按住 Alt 拖任意位置都是移动她。
+
+摄像头打不开：到「设置 › 隐私和安全性 › 摄像头」，打开「摄像头访问」和「让桌面应用访问你的摄像头」；
+再看看是不是别的程序（会议、录屏软件）正占着摄像头。
+
+设置和缓存存在 %APPDATA%\REM Lab Studio。想全部放在别处（比如 U 盘、移动硬盘），把整个文件夹放到那里，
+再在「REM Lab Studio.exe」旁边新建一个名为「REM Lab Studio 数据」的文件夹即可。
+
+卸载：安装包装的，在「设置 › 应用」里卸载；压缩包解压的，退出后直接删掉文件夹。
+
+使用许可
+--------
+仅限非商业用途。代码许可不涵盖角色形象、原画、模型与动作数据等素材，也不涵盖这个安装包整体；
+未经授权请勿转售、再分发或商用。详见：
+https://github.com/Furinaaa-Cancan/remlab-live2d-studio/blob/main/LICENSE.md
+
+----------------------------------------------------------------
+REM Lab Studio for Windows (64-bit Windows 10 or 11)
+
+Run setup.exe, or unzip the whole folder and open "REM Lab Studio.exe". The app is not code-signed, so SmartScreen
+may stop the first launch: More info → Run anyway.
+Noncommercial use only; the code license does not cover the character assets or this package as a whole.

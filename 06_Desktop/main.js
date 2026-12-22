@@ -1,7 +1,7 @@
 'use strict';
-// REM Lab Studio (until 0.2 called 桑多涅), the desktop app: a menu-bar app
-// with a character floating on the
-// desktop and a small native toolbar that appears on hover. Two characters,
+// REM Lab Studio (until 0.2 called 桑多涅), the desktop app for macOS and
+// Windows: it lives in the menu bar (Windows: the notification area), with a
+// character floating on the desktop and a small toolbar that appears on hover. Two characters,
 // one on the desktop at a time, switched from the toolbar's avatar button:
 //   桑多涅    studio 01_Player/index.html     standing with both hands down
 //             live   01_Player/Live.html      camera: face, body and both hands
@@ -13,16 +13,18 @@
 // turns its own camera on and off. This process owns the windows: transparency, moving,
 // click-through on transparent pixels, the toolbar, menus, camera permission
 // and saved settings.
-const {app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, protocol, screen, powerMonitor, shell, systemPreferences} = require('electron');
+const {app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, nativeTheme, protocol, screen, powerMonitor, shell, systemPreferences} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// One source for both systems; what differs is marked with WIN.
+const WIN = process.platform === 'win32';
 const SELF_CHECK = process.argv.includes('--self-check');
 const CHECK_DIR = process.env.REMLAB_DESKTOP_CHECK_DIR || path.join(__dirname, 'check');
 // A .y4m file used as the camera, for tests (Chromium's fake capture device).
 const FAKE_CAMERA = process.env.REMLAB_DESKTOP_FAKE_CAMERA || '';
-// Packaged (tools/package-mac.sh), the player pages are copied into
-// Resources/player; in the repository they are read from 01_Player. The
+// Packaged (tools/package-mac.sh, tools/package-win.mjs), the player pages are
+// copied into Resources/player; in the repository they are read from 01_Player. The
 // bundle keeps Electron's executable name, so app.isPackaged stays false and
 // cannot tell the two apart.
 const BUNDLED = path.join(process.resourcesPath, 'player');
@@ -57,7 +59,9 @@ const available = id => Object.values(CHARACTERS[id].pages).every(([dir, file]) 
 //   there instead, which is used the same way;
 // - otherwise (installed from the DMG into Applications) the usual
 //   ~/Library/Application Support/REM Lab Studio, which takes over
-//   ~/Library/Application Support/桑多涅 the first time (the name until 0.2);
+//   ~/Library/Application Support/桑多涅 the first time (the name until 0.2).
+//   On Windows the folder goes next to REM Lab Studio.exe, and without it the
+//   settings are in %APPDATA%\REM Lab Studio;
 // - from the repository: 06_Desktop/.data; the self-check: check/data;
 //   REMLAB_DESKTOP_DATA overrides all of these.
 // On a removable volume macOS first asks whether the app may use its files
@@ -66,8 +70,9 @@ const available = id => Object.values(CHARACTERS[id].pages).every(([dir, file]) 
 // ~/Library: she runs once from a throwaway folder in the system's
 // temporary space and says how to allow access.
 const APP_NAME = 'REM Lab Studio', OLD_NAME = '桑多涅';
-const BESIDE = [`${APP_NAME} 数据`, `${OLD_NAME}数据`]
-  .map(name => path.join(path.dirname(path.resolve(process.execPath, '../../..')), name));
+// The folder the app sits in: the .app is three levels above its executable.
+const APP_FOLDER = path.dirname(WIN ? process.execPath : path.resolve(process.execPath, '../../..'));
+const BESIDE = [`${APP_NAME} 数据`, `${OLD_NAME}数据`].map(name => path.join(APP_FOLDER, name));
 let dataError = null;
 function portableFolder() {
   for (const dir of BESIDE) {
@@ -83,9 +88,22 @@ if (DATA_DIR && !dataError) {
   try {
     fs.mkdirSync(DATA_DIR, {recursive: true});
     fs.accessSync(DATA_DIR, fs.constants.W_OK);
+    // Windows says yes to every folder here; only writing shows it.
+    if (WIN) {
+      const probe = path.join(DATA_DIR, `.write-test-${process.pid}`);
+      fs.writeFileSync(probe, ''); fs.rmSync(probe, {force: true});
+    }
   } catch (err) { dataError = err; }
 }
-if (dataError) dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'remlab-studio-'));
+if (dataError) {
+  const tmp = require('node:os').tmpdir(), name = 'remlab-studio-';
+  // What an earlier such run could not remove (see 'quit' below).
+  for (const old of fs.readdirSync(tmp).filter(f => f.startsWith(name))) {
+    const dir = path.join(tmp, old);
+    try { if (Date.now() - fs.statSync(dir).mtimeMs > 7 * 864e5) fs.rmSync(dir, {recursive: true, force: true}); } catch { /* next time */ }
+  }
+  dataDir = fs.mkdtempSync(path.join(tmp, name));
+}
 // Settings saved under the old name move to the new one, once (Electron names
 // the folder after productName).
 if (PACKAGED && !dataDir) {
@@ -98,7 +116,11 @@ if (dataDir) {
   app.setPath('crashDumps', path.join(dataDir, 'Crashpad'));
   app.setAppLogsPath(path.join(dataDir, 'logs'));
 }
-if (dataError) app.on('quit', () => fs.rmSync(dataDir, {recursive: true, force: true}));
+// Windows does not remove files that are still open, as the cache is here.
+if (dataError) app.on('quit', () => { try { fs.rmSync(dataDir, {recursive: true, force: true}); } catch { /* a later run removes it */ } });
+// Names the login item in the registry too; the uninstaller removes it by
+// this name (tools/installer.nsi).
+if (WIN) app.setAppUserModelId('com.remlab.sandrone-desktop');
 const ORIGIN = 'remlab://app';
 
 // The player frames 1240 model units vertically, centred on x = 481. Measured
@@ -119,11 +141,20 @@ const BAR = {width: 564, height: 440, capLeft: 254, capsule: 56, inset: 14, pane
 protocol.registerSchemesAsPrivileged([{scheme: 'remlab', privileges: {standard: true, secure: true, supportFetchAPI: true}}]);
 // Voice lines start from the toolbar, which is not a gesture inside the page.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Windows: once another window has covered her completely, Chromium puts away
+// the part of her window that takes the clicks, and it does not come back when
+// she is uncovered (electron/electron#56379). She is drawn all the time
+// anyway, so it need not look. For the same reason never hide() her there.
+if (WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (FAKE_CAMERA) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-file-for-fake-video-capture', FAKE_CAMERA);
 }
-if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
+// Opened while it already runs: that copy hears of it ('second-instance'), and
+// this one quits. Electron only gets to that once it has started and has
+// nothing left to do, so nothing may be started here (whenReady below).
+const SECOND = !SELF_CHECK && !app.requestSingleInstanceLock();
+if (SECOND) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
 // wind: the players' wind in her hair, ribbons and skirt (on, as in the
@@ -131,7 +162,8 @@ let win = null, bar = null, tray = null, store = null;
 let settings = {character: 'sandrone', height: 480, rate: 'auto', top: true, wind: true, locked: false, x: null, y: null, wide: false};
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
-let over = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
+// over: the page says the pointer is on her, since overAt.
+let over = false, overAt = 0, drawn = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
 // The pointer is on the capsule or the open settings panel; the panel is open
 // (the toolbar then stays where it is, so a slider being dragged does not run
 // away from the pointer when she changes size).
@@ -294,14 +326,25 @@ function common(contents) {
   }
 }
 
+// Both windows float without ever becoming the active window: dragging her or
+// pressing a toolbar button never takes focus from the app you are typing in.
+// macOS: a non-activating panel, which can also be over full-screen apps and
+// takes the first click. Windows: a window that cannot be activated, kept out
+// of Alt+Tab, without the system's frame, shadow and rounded corners.
+const FLOATING = WIN ? {type: 'toolbar', focusable: false, thickFrame: false, roundedCorners: false}
+                     : {type: 'panel', acceptFirstMouse: true};
+// How high "always on top" is: on macOS over other windows, under the Dock. On
+// Windows the levels below 'pop-up-menu' put the window behind the taskbar,
+// and that drops it from the top altogether while the taskbar itself is not
+// there (a full-screen video or game), so she uses the plain topmost level.
+const TOP = WIN ? 'pop-up-menu' : 'floating';
+
 function createWindow() {
   win = new BrowserWindow({
     ...initialBounds(),
     show: false, frame: false, transparent: true, hasShadow: false, backgroundColor: '#00000000',
     resizable: false, maximizable: false, minimizable: false, fullscreenable: false,
-    // A non-activating panel: dragging her never takes focus from the app
-    // you are typing in, and she can float over full-screen apps.
-    type: 'panel', acceptFirstMouse: true,
+    ...FLOATING,
     // Without this macOS keeps the window's top edge under the menu bar, and
     // her head (which starts lower down in the window) could not go up there.
     enableLargerThanScreen: true,
@@ -312,7 +355,12 @@ function createWindow() {
       backgroundThrottling: false, spellcheck: false
     }
   });
-  win.setAlwaysOnTop(settings.top, 'floating');
+  // At 125 % and the like a new Windows window comes out a few points too large.
+  if (WIN) win.setBounds(initialBounds());
+  // Windows keeps a white ground behind her for good when she is not on top as
+  // she is first shown. So she opens on top, and takes the level chosen in the
+  // settings once she has been drawn ('ready').
+  win.setAlwaysOnTop(WIN || settings.top, TOP);
   win.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   setInteractive(false);
   const contents = win.webContents;
@@ -334,7 +382,7 @@ function createWindow() {
   win.once('ready-to-show', () => win.showInactive());
   win.on('move', () => { if (bar?.isVisible()) placeBar(); });
   win.on('resize', () => { if (bar?.isVisible()) placeBar(); });
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; if (WIN) bar?.destroy(); });
   load('studio');
 }
 // Load the character's page for a mode. 哥伦比娅 has one page for both:
@@ -356,7 +404,7 @@ function setCharacter(id) {
   if (!CHARACTERS[id] || id === settings.character || !win || switching || !available(id)) return;
   pendingCamera = false;
   if (mode === 'live') send({type: 'camera', on: false});
-  const b = win.getBounds(), middle = b.x + b.width * (herBox[0] + herBox[2]) / 2;
+  const b = herWindow(), middle = b.x + b.width * (herBox[0] + herBox[2]) / 2;
   settings.character = id;
   herBox = [...cur().box];
   const {width, height} = sizeOf(b.height);
@@ -369,9 +417,12 @@ function setCharacter(id) {
 
 function createBar() {
   bar = new BrowserWindow({
-    width: BAR.width, height: BAR.height, show: false, parent: win,
+    width: BAR.width, height: BAR.height, show: false,
+    // On macOS her child window. Not on Windows: with a child on top of all
+    // windows, switching her own always-on-top off and on again can fail.
+    ...(WIN ? {} : {parent: win}),
     frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    type: 'panel', acceptFirstMouse: true, skipTaskbar: true,
+    ...FLOATING, skipTaskbar: true,
     // The capsule draws its own glass and shadow; the window is transparent.
     transparent: true, hasShadow: false, backgroundColor: '#00000000',
     webPreferences: {
@@ -379,7 +430,7 @@ function createBar() {
       contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false
     }
   });
-  bar.setAlwaysOnTop(true, 'floating', 1);
+  bar.setAlwaysOnTop(true, TOP, 1);
   barMouse(false);
   bar.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   common(bar.webContents);
@@ -415,14 +466,22 @@ let barWanted = 0;
 function updateBar(now, cursor) {
   if (!bar || !win) return;
   const onBar = bar.isVisible() && barHover;
+  // A missed mouseleave must not keep the toolbar there.
+  if (onBar && cursor && !inside(cursor, bar.getBounds())) bar.webContents.send('left');
   // Out of the way while she is being dragged; back once she is put down.
   if (drag) return hideBar();
-  const want = onBar || over || menuOpen || page.camera.starting;
+  // Not always on top, she may be under another window, and on Windows she
+  // hears of the pointer there too. She then takes the mouse and Windows
+  // tells her at once that it is not on her: wait until she has kept it.
+  const onHer = over && (!WIN || settings.top || now - overAt > 200);
+  const want = onBar || onHer || menuOpen || page.camera.starting;
   if (want) {
     barWanted = now;
-    if (!bar.isVisible()) { placeBar(true); bar.showInactive(); bar.webContents.send('show', true); }
+    if (!bar.isVisible()) { placeBar(true); bar.showInactive(); raiseBar(); bar.webContents.send('show', true); }
   } else if (now - barWanted > 1200) hideBar();
 }
+// Not a child window on Windows, the toolbar has to be put above her itself.
+function raiseBar() { if (WIN && bar?.isVisible()) bar.moveTop(); }
 function hideBar() {
   if (!bar || bar.isDestroyed() || !bar.isVisible()) return;
   bar.webContents.send('show', false);
@@ -447,7 +506,9 @@ function barState() {
 }
 
 // ---------------------------------------------------------------- camera
-// On: ask macOS for the camera if needed, switch to the live page and start.
+// On: ask macOS for the camera if needed (Windows has no such question, only a
+// setting that turns the camera off for all desktop apps), switch to the live
+// page and start.
 // Off: stop and switch back to the dance page (哥伦比娅: stop).
 async function setCamera(on) {
   if (!on) {
@@ -459,16 +520,17 @@ async function setCamera(on) {
     }
     return;
   }
-  if (process.platform === 'darwin' && !FAKE_CAMERA) {
+  if (!FAKE_CAMERA) {
     let status = systemPreferences.getMediaAccessStatus('camera');
-    if (status === 'not-determined') status = (await systemPreferences.askForMediaAccess('camera')) ? 'granted' : 'denied';
-    if (status !== 'granted') {
+    if (!WIN && status === 'not-determined') status = (await systemPreferences.askForMediaAccess('camera')) ? 'granted' : 'denied';
+    if (WIN ? ['denied', 'restricted'].includes(status) : status !== 'granted') {
       const {response} = await dialog.showMessageBox({
-        type: 'info', buttons: ['打开系统设置', '取消'], defaultId: 0, cancelId: 1,
+        type: 'info', buttons: [WIN ? '打开设置' : '打开系统设置', '取消'], defaultId: 0, cancelId: 1, noLink: true,
         message: `${APP_NAME} 还没有摄像头权限`,
-        detail: '到「系统设置 › 隐私与安全性 › 摄像头」里打开后，再点一次摄像头按钮。画面只在本机识别，不会上传。'
+        detail: (WIN ? '到「设置 › 隐私和安全性 › 摄像头」里打开「摄像头访问」和「让桌面应用访问你的摄像头」后，再点一次摄像头按钮。'
+                     : '到「系统设置 › 隐私与安全性 › 摄像头」里打开后，再点一次摄像头按钮。') + '画面只在本机识别，不会上传。'
       });
-      if (response === 0) shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera');
+      if (response === 0) shell.openExternal(WIN ? 'ms-settings:privacy-webcam' : 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera');
       return;
     }
   }
@@ -518,47 +580,78 @@ function fullMenu() {
     ...moreMenu()
   ];
 }
-function popup(template, window, x, y) {
+// The menu at the pointer. On Windows it is shown through the notification-area
+// icon, which can be the active window for a moment: a menu opened from a
+// window that cannot be would not close when you click elsewhere. The icon does
+// not keep the menu alive, so it is kept here until the next one.
+let trayMenu = null;
+function popup(template, window) {
+  const menu = Menu.buildFromTemplate(template);
+  if (WIN && tray) {
+    menu.on('menu-will-show', () => { menuOpen = true; TRACE('menu shown'); });
+    menu.on('menu-will-close', () => { menuOpen = false; TRACE('menu closed'); });
+    TRACE('menu');
+    tray.popUpContextMenu(trayMenu = menu);
+    return;
+  }
   menuOpen = true;
-  Menu.buildFromTemplate(template).popup({window, x, y, callback: () => { menuOpen = false; }});
+  menu.popup({window, callback: () => { menuOpen = false; }});
 }
+// Windows makes the icon's menu when it is clicked (createTray).
 function refreshTray() {
-  if (tray) tray.setContextMenu(Menu.buildFromTemplate(fullMenu()));
+  if (tray && !WIN) tray.setContextMenu(Menu.buildFromTemplate(fullMenu()));
 }
 function toggleLock() {
   settings.locked = !settings.locked;
   saveSettings(); setInteractive(over); refreshTray(); barState();
 }
+// Her window. At display scales like 125 % Windows reports a size up to a few
+// points too large; setting that again and again would make her grow. Her
+// height is known, so use that when the two all but agree.
+function herWindow() {
+  const b = win.getBounds(), size = sizeOf(settings.height), near = WIN ? 6 : 2;
+  return Math.abs(b.height - size.height) <= near && Math.abs(b.width - size.width) <= near ? {...b, ...size} : b;
+}
 function resize(h, save = true) {
-  const b = win.getBounds(), {width, height} = sizeOf(clampHeight(h));
+  const b = herWindow(), {width, height} = sizeOf(clampHeight(h));
   settings.height = height;
   // Keep the feet where they were.
   if (height !== b.height) win.setBounds(fit({x: Math.round(b.x + b.width / 2 - width / 2), y: b.y + b.height - height, width, height}));
   if (save) remember();
 }
 function setRate(id) { settings.rate = id; saveSettings(); send({type: 'rate', value: id}); }
-function setTop(on) { settings.top = on; saveSettings(); win.setAlwaysOnTop(on, 'floating'); }
+function setTop(on) { settings.top = on; saveSettings(); win.setAlwaysOnTop(on, TOP); raiseBar(); }
 function setWind(on) { settings.wind = on; saveSettings(); send({type: 'wind', on}); }
 // Wheel or pinch: scale about the pointer, so the spot under it stays put.
 let zoomSave = null;
 function zoom(factor, sx, sy) {
-  const b = win.getBounds(), {width, height} = sizeOf(clampHeight(b.height * factor));
+  const b = herWindow(), {width, height} = sizeOf(clampHeight(b.height * factor));
   if (height === b.height) return;
   const kx = width / b.width, ky = height / b.height;
   win.setBounds({x: Math.round(sx - (sx - b.x) * kx), y: Math.round(sy - (sy - b.y) * ky), width, height});
   settings.height = height;
   clearTimeout(zoomSave);
-  zoomSave = setTimeout(() => { win.setBounds(fit(win.getBounds())); remember(); }, 400);
+  zoomSave = setTimeout(() => { win.setBounds(fit(herWindow())); remember(); }, 400);
 }
 function remember() {
   const b = win.getBounds();
   settings.x = b.x; settings.y = b.y;
   saveSettings(); refreshTray(); barState();
 }
-function createTray() {
+// macOS recolours a template image for its menu bar. Windows does not: a white
+// moon for a dark taskbar, a dark one for a light taskbar.
+function trayIcon() {
+  if (WIN) return path.join(__dirname, 'assets', nativeTheme.shouldUseDarkColorsForSystemIntegratedUI ? 'tray-white.ico' : 'tray-dark.ico');
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
   icon.setTemplateImage(true);
-  tray = new Tray(icon);
+  return icon;
+}
+function createTray() {
+  tray = new Tray(trayIcon());
+  if (WIN) {
+    nativeTheme.on('updated', () => tray.setImage(trayIcon()));
+    for (const click of ['click', 'right-click']) tray.on(click, () => popup(fullMenu()));
+  }
   tray.setToolTip(cur().name);
   refreshTray();
 }
@@ -567,11 +660,11 @@ function createTray() {
 // Every message must come from our own page in the expected window.
 const from = (event, w) => w && event.sender === w.webContents && event.senderFrame?.url.startsWith(ORIGIN + '/');
 const num = v => typeof v === 'number' && Number.isFinite(v);
-const TRACE = process.env.REMLAB_DESKTOP_TRACE ? (...a) => console.log('[trace]', ...a) : () => {};
+const TRACE = process.env.REMLAB_DESKTOP_TRACE ? (...a) => console.log('[trace]', Date.now(), ...a) : () => {};
 
 ipcMain.on('interactive', (e, value) => {
   if (!from(e, win)) return;
-  over = !!value; TRACE('interactive', over);
+  over = !!value; overAt = Date.now(); TRACE('interactive', over);
   if (!drag) setInteractive(over);
 });
 // Dragging her. The page's pointer events say when to move; where to comes
@@ -582,10 +675,13 @@ ipcMain.on('interactive', (e, value) => {
 let testPointer = null;
 const pointer = (x, y) => SELF_CHECK ? (testPointer || {x, y}) : screen.getCursorScreenPoint();
 function dragTo({x, y}) {
-  const [w, h] = win.getSize(), [cx, cy] = win.getPosition();
-  const b = fit({x: Math.round(x - drag.dx), y: Math.round(y - drag.dy), width: w, height: h}, drag.box);
-  if (b.x !== cx || b.y !== cy) win.setPosition(b.x, b.y);
-  TRACE('drag-move', x, y, [b.x, b.y]);
+  const b = fit({...drag.size, x: Math.round(x - drag.dx), y: Math.round(y - drag.dy)}, drag.box), [wx, wy] = win.getPosition();
+  // Windows: position and size together, always the size she was picked up
+  // with. It drifts otherwise (see herWindow), and a second display with
+  // another scale changes it on the way.
+  if (WIN) win.setBounds(b);
+  else if (b.x !== wx || b.y !== wy) win.setPosition(b.x, b.y);
+  TRACE('drag-move', x, y, [b.x, b.y], win.getBounds());
 }
 ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
   if (!from(e, win) || !num(x) || !num(y)) return;
@@ -600,7 +696,8 @@ ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
   // the grab point made her slip under the pointer and follow only the rest
   // of the drag.
   const grabbed = num(grabX) && num(grabY) && grabX >= 0 && grabY >= 0 && grabX <= c.width && grabY <= c.height;
-  drag = grabbed ? {dx: c.x - wx + grabX, dy: c.y - wy + grabY, box: herBox} : {dx: p.x - wx, dy: p.y - wy, box: herBox};
+  const {width, height} = herWindow();
+  drag = {...(grabbed ? {dx: c.x - wx + grabX, dy: c.y - wy + grabY} : {dx: p.x - wx, dy: p.y - wy}), box: herBox, size: {width, height}};
   TRACE('drag-start', p.x, p.y, wx, wy, grabbed ? [grabX, grabY] : null, herBox.map(v => +v.toFixed(3)));
   setInteractive(true);
   hideBar();
@@ -633,6 +730,10 @@ ipcMain.on('state', (e, s) => {
 });
 ipcMain.on('ready', e => {
   if (!from(e, win)) return;
+  if (WIN && !drawn) {
+    drawn = true;
+    if (!settings.top) setTimeout(() => { if (win) win.setAlwaysOnTop(settings.top, TOP); }, 500);
+  }
   switching = false;
   send({type: 'rate', value: settings.rate});
   send({type: 'wind', on: settings.wind, now: true});
@@ -646,7 +747,7 @@ ipcMain.on('ready', e => {
     checking = true;
     require(process.env.REMLAB_DESKTOP_PROBE || './self-check.js').run({
       win, bar: () => bar, dir: CHECK_DIR, pointerAt: p => { testPointer = p; }, herBox: () => herBox, quitAsked: () => quitAsked, sizes: SIZES, sizeOf, stills: STILLS, aspect: () => cur().aspect, character: () => settings.character, setCharacter, characters: Object.keys(CHARACTERS),
-      isInteractive: () => interactive, camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
+      isInteractive: () => interactive, barKept: () => ({over, barHover, panelOpen, menuOpen, drag: !!drag, starting: page.camera.starting, since: Date.now() - barWanted}), camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
     }).catch(err => { console.error(err); app.exit(1); });
   }
 });
@@ -709,7 +810,7 @@ function tick() {
     if (p.x !== lastCursor.x || p.y !== lastCursor.y) { lastCursor = p; movedAt = now; }
     if (!inside(p, b)) {
       // A missed mouseleave must not leave the transparent area catching clicks.
-      if (over) { over = false; setInteractive(false); }
+      if (over) { over = false; setInteractive(false); win.webContents.send('left'); }
       if (now - movedAt < 2500) win.webContents.send('cursor', p.x - b.x, p.y - b.y);
     }
   }
@@ -717,11 +818,17 @@ function tick() {
 }
 
 app.whenReady().then(() => {
+  if (SECOND) return;
   if (dataError && !SELF_CHECK) {
-    const choice = dialog.showMessageBoxSync({
+    const why = `（${dataError.code || dataError.message}）`;
+    if (WIN) dialog.showMessageBoxSync({
+      type: 'warning', buttons: ['继续'], message: `${APP_NAME} 没能存设置`,
+      detail: `设置和缓存存在「${DATA_DIR}」，这个文件夹现在写不进去。这次先不保存；换一个能写的位置，或者删掉这个文件夹（设置改存在当前用户的 AppData 里），再重新打开。\n\n${why}`
+    });
+    const choice = WIN ? 1 : dialog.showMessageBoxSync({
       type: 'warning', buttons: ['打开系统设置', '这次先不保存，继续'], defaultId: 0, cancelId: 1,
       message: `${APP_NAME} 没能在移动硬盘上存设置`,
-      detail: `设置和缓存存在「${DATA_DIR}」，需要允许 ${APP_NAME} 访问可移除的宗卷：系统设置 → 隐私与安全性 → 文件与文件夹 → ${APP_NAME}。允许后重新打开。\n\n（${dataError.code || dataError.message}）`
+      detail: `设置和缓存存在「${DATA_DIR}」，需要允许 ${APP_NAME} 访问可移除的宗卷：系统设置 → 隐私与安全性 → 文件与文件夹 → ${APP_NAME}。允许后重新打开。\n\n${why}`
     });
     if (choice === 0) { shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders'); app.quit(); return; }
   }
@@ -735,5 +842,12 @@ app.whenReady().then(() => {
   for (const name of ['lock-screen', 'suspend']) powerMonitor.on(name, () => send({type: 'pause', on: true}));
   for (const name of ['unlock-screen', 'resume']) powerMonitor.on(name, () => send({type: 'pause', on: false}));
 });
-app.on('second-instance', () => { if (win) win.showInactive(); });
+app.on('second-instance', () => {
+  if (!win) return;
+  win.showInactive();
+  // On macOS that brings her to the front. Windows leaves a window that is
+  // already showing under the others: on top for a moment, and she is above
+  // them, without taking the focus.
+  if (WIN && !settings.top) { win.setAlwaysOnTop(true, TOP); win.setAlwaysOnTop(false); }
+});
 app.on('window-all-closed', () => app.quit());

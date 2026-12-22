@@ -304,10 +304,12 @@ ready.then(async () => {
     }
     track(e);
   }, true);
-  root.addEventListener('mouseleave', () => {
+  const left = () => {
     last = null;
     if (!holding) setInteractive(false);
-  });
+  };
+  root.addEventListener('mouseleave', left);
+  desk.onLeft(left);   // the shell saw the pointer outside; the event may have been missed
 
   addEventListener('pointerdown', e => {
     track(e);

@@ -31,7 +31,7 @@ function opaqueBox(image) {
   return {x0, x1, y0, y1, width, height};
 }
 
-exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode, character, characters}) => {
+exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, barKept, camera, fakeCamera, mode, character, characters}) => {
   fs.mkdirSync(dir, {recursive: true});
   const wc = win.webContents, js = code => wc.executeJavaScript(code, true);
   const report = {electron: process.versions.electron, chrome: process.versions.chrome, checks: [], points: {}};
@@ -421,17 +421,29 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   // GitHub runner has no graphics card and its speed changes from day to day
   // (it has measured 45 to 57 with the same build), so there the check is
   // that the 60 setting lifts the cap to 60 and draws clearly more than idle.
+  // Where the processor draws everything (no graphics card at all, as on
+  // GitHub's Windows machines, 17 a second), only the two caps can be checked.
   await wait(2600);
   report.idleState = await js('__desk.state()');
+  report.renderer = await js(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+    return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  })()`);
   const idle = await js('__desk.fps(2000)');
   wc.send('command', {type: 'rate', value: '60'}); await wait(400);
   const cap = 1000 / (await js('__desk.state()')).gap;
   const full = await js('__desk.fps(2000)');
   wc.send('command', {type: 'rate', value: 'auto'});
   const runner = !!process.env.GITHUB_ACTIONS, need = runner ? idle * 1.4 : 48;
-  check('闲置约 30 帧', idle > 24 && idle < 34, +idle.toFixed(1));
-  check(runner ? '60 帧档（GitHub 机器：上限 60，比闲置明显快）' : '60 帧档',
-        Math.abs(cap - 60) < 0.5 && full > need, {fps: +full.toFixed(1), cap: +cap.toFixed(1), need: +need.toFixed(1)});
+  if (/SwiftShader|Basic Render|llvmpipe/i.test(report.renderer)) {
+    const idleCap = 1000 / report.idleState.gap;
+    check('帧率上限：闲置 30、60 帧档 60（这台机器没有显卡，实际帧数不作数）', Math.abs(idleCap - 30) < 0.5 && Math.abs(cap - 60) < 0.5,
+          {idleCap: +idleCap.toFixed(1), cap: +cap.toFixed(1), idle: +idle.toFixed(1), full: +full.toFixed(1), renderer: report.renderer});
+  } else {
+    check('闲置约 30 帧', idle > 24 && idle < 34, +idle.toFixed(1));
+    check(runner ? '60 帧档（GitHub 机器：上限 60，比闲置明显快）' : '60 帧档',
+          Math.abs(cap - 60) < 0.5 && full > need, {fps: +full.toFixed(1), cap: +cap.toFixed(1), need: +need.toFixed(1)});
+  }
 
   // Wheel over the body scales the window about the pointer.
   if (body) {
@@ -468,7 +480,8 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   await mouse('mouseMove', 4, 4);
   const leftAt = Date.now();
   while (bar()?.isVisible() && Date.now() - leftAt < 4000) await wait(100);
-  check('鼠标离开后工具条收起（约 1.2 秒）', !bar()?.isVisible(), {visible: !!bar()?.isVisible(), seconds: (Date.now() - leftAt) / 1000});
+  check('鼠标离开后工具条收起（约 1.2 秒）', !bar()?.isVisible(), {visible: !!bar()?.isVisible(), seconds: (Date.now() - leftAt) / 1000,
+    ...(bar()?.isVisible() ? {why: barKept(), page: await js('__desk.state()')} : {})});
 
   // Camera mode, with a test clip as the camera: the toolbar button switches
   // to the live page, which starts the camera and follows; switching back
