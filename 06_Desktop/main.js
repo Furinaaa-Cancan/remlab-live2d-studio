@@ -139,9 +139,8 @@ let win = null, bar = null, tray = null, store = null;
 let settings = {character: 'sandrone', height: 480, rate: 'auto', top: true, wind: true, locked: false, x: null, y: null, wide: false};
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
-// over: the page says the pointer is on her. touched: a move has reached her
-// herself, so no other window covers her there (page/desktop.js).
-let over = false, touched = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
+// over: the page says the pointer is on her, since overAt.
+let over = false, overAt = 0, interactive = false, drag = null, menuOpen = false, watchdog = null;
 // The pointer is on the capsule or the open settings panel; the panel is open
 // (the toolbar then stays where it is, so a slider being dragged does not run
 // away from the pointer when she changes size).
@@ -333,6 +332,8 @@ function createWindow() {
       backgroundThrottling: false, spellcheck: false
     }
   });
+  // At 125 % and the like a new Windows window comes out a few points too large.
+  if (WIN) win.setBounds(initialBounds());
   win.setAlwaysOnTop(settings.top, TOP);
   win.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   setInteractive(false);
@@ -444,8 +445,9 @@ function updateBar(now, cursor) {
   // Out of the way while she is being dragged; back once she is put down.
   if (drag) return hideBar();
   // Not always on top, she may be under another window, and on Windows she
-  // hears of the pointer there too: wait until it has really reached her.
-  const onHer = over && (touched || !WIN || settings.top);
+  // hears of the pointer there too. She then takes the mouse and Windows
+  // tells her at once that it is not on her: wait until she has kept it.
+  const onHer = over && (!WIN || settings.top || now - overAt > 200);
   const want = onBar || onHer || menuOpen || page.camera.starting;
   if (want) {
     barWanted = now;
@@ -560,8 +562,9 @@ let trayMenu = null;
 function popup(template, window) {
   const menu = Menu.buildFromTemplate(template);
   if (WIN && tray) {
-    menu.on('menu-will-show', () => { menuOpen = true; });
-    menu.on('menu-will-close', () => { menuOpen = false; });
+    menu.on('menu-will-show', () => { menuOpen = true; TRACE('menu shown'); });
+    menu.on('menu-will-close', () => { menuOpen = false; TRACE('menu closed'); });
+    TRACE('menu');
     tray.popUpContextMenu(trayMenu = menu);
     return;
   }
@@ -631,14 +634,13 @@ function createTray() {
 // Every message must come from our own page in the expected window.
 const from = (event, w) => w && event.sender === w.webContents && event.senderFrame?.url.startsWith(ORIGIN + '/');
 const num = v => typeof v === 'number' && Number.isFinite(v);
-const TRACE = process.env.REMLAB_DESKTOP_TRACE ? (...a) => console.log('[trace]', ...a) : () => {};
+const TRACE = process.env.REMLAB_DESKTOP_TRACE ? (...a) => console.log('[trace]', Date.now(), ...a) : () => {};
 
 ipcMain.on('interactive', (e, value) => {
   if (!from(e, win)) return;
-  over = !!value; touched = false; TRACE('interactive', over);
+  over = !!value; overAt = Date.now(); TRACE('interactive', over);
   if (!drag) setInteractive(over);
 });
-ipcMain.on('touched', e => { if (from(e, win)) touched = true; });
 // Dragging her. The page's pointer events say when to move; where to comes
 // from the real pointer, because the page's screenX is worked out from where
 // the page last heard the window was and lags while it moves, which made her

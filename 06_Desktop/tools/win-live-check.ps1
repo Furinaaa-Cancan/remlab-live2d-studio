@@ -29,6 +29,9 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  public static string Under(int x, int y) { POINT p; p.X = x; p.Y = y; IntPtr h = WindowFromPoint(p); uint i; GetWindowThreadProcessId(h, out i); var s = new StringBuilder(99); GetClassName(h, s, 99);
+    uint f; GetWindowThreadProcessId(GetForegroundWindow(), out f); return s + " of " + System.Diagnostics.Process.GetProcessById((int)i).ProcessName + ", active: " + System.Diagnostics.Process.GetProcessById((int)f).ProcessName; }
   public static string Size(IntPtr h) { RECT r; GetWindowRect(h, out r); return (r.R - r.L) + "x" + (r.B - r.T); }
   public static List<string> Windows(HashSet<uint> pids) {
     var o = new List<string>();
@@ -43,7 +46,9 @@ public static class W {
 [void][W]::SetProcessDPIAware()
 New-Item -ItemType Directory -Force $Out | Out-Null
 $failed = 0
-function Check($name, $ok, $detail) { if (-not $ok) { $script:failed++ }; Write-Output ("{0}  {1}  {2}" -f $(if ($ok) { 'ok    ' } else { 'FAILED' }), $name, $detail) }
+# Every line also goes to steps.txt with the time, to read beside the app's trace.
+function Step($text) { Add-Content "$Out\steps.txt" "$([DateTimeOffset]::Now.ToUnixTimeMilliseconds()) $text" }
+function Check($name, $ok, $detail) { if (-not $ok) { $script:failed++ }; $line = "{0}  {1}  {2}" -f $(if ($ok) { 'ok    ' } else { 'FAILED' }), $name, $detail; Step $line; Write-Output $line }
 function Shot($name) {
   $b = [Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
   $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose()
@@ -78,6 +83,16 @@ function OnBar($bar, $x, $y) { @([int]($bar.x + $x * $Scale), [int]($bar.y + $y 
 function Clicks { @(Get-Content "$Out\clicks.txt" -ErrorAction SilentlyContinue) }
 # The window behind writes a click down a moment later, the first one slowly.
 function ClicksReach($n) { for ($i = 0; $i -lt 30 -and (Clicks).Count -lt $n; $i++) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 300; (Clicks).Count -eq $n }
+# Right click where the pointer is: the menu opens, and a click elsewhere closes it.
+function MenuCheck($name, $at) {
+  Step "under the pointer: $([W]::Under($at[0], $at[1]))"
+  Press 8; Press 16; Start-Sleep 1; [void](Shot $name); $bars = @(Bar | ForEach-Object { $_.h })
+  $with = @(Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h })
+  Check "right click opens the menu ($name)" ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
+  Glide 10 10; Click; Start-Sleep 2; [void](Shot "$($name)_closed")
+  $left = @(Mine | Where-Object { $_.h -ne $her.h })
+  Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
+}
 function Dark($shot, $at) { $c = $shot.GetPixel($at[0], $at[1]); ($c.R + $c.G + $c.B) -lt 210 }
 function Launch {
   $switches = @("--force-device-scale-factor=$($Scale.ToString([Globalization.CultureInfo]::InvariantCulture))")
@@ -123,7 +138,7 @@ $focus = [W]::GetForegroundWindow(); $watch = [IntPtr][long]$her.h
 # At 125 % and 150 % Windows rounds her window by a few pixels, depending on where it is.
 $near = if ($Scale -eq 1) { 0 } else { 6 }; $width = 600 * $Scale; $height = 480 * $Scale
 function RightSize($w, $h) { [math]::Abs($w - $width) -le $near -and [math]::Abs($h - $height) -le $near }
-foreach ($step in @(-160, -60), @(70, 25), @(-33, 14)) {
+foreach ($step in @(-160, -50), @(70, 25), @(-33, 14)) {
   $from = Her; $at = @([int]($from.x + $from.w * 0.5), [int]($from.y + $from.ht * 0.86))
   Glide $at[0] $at[1]; Start-Sleep -Milliseconds 400; Press 2; Glide ($at[0] + $step[0]) ($at[1] + $step[1]); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600
   $to = Her
@@ -134,9 +149,12 @@ $watch = $null
 Check 'and leaves her size alone' (RightSize $to.w $to.ht) "$($width)x$($height): $($sizes -join ' ')"
 Check 'dragging her did not take the focus' ([W]::GetForegroundWindow() -eq $focus) ''
 
+$at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86))
+Glide $at[0] $at[1]; Start-Sleep 1; MenuCheck '03_menu' $at
+
 # The toolbar's buttons: open the settings, turn always-on-top off.
-Start-Sleep 1; $bar = Bar
-Check 'the toolbar is back once she is put down' ($null -ne $bar) ($bar | ConvertTo-Json -Compress)
+$focus = [W]::GetForegroundWindow(); Glide $at[0] $at[1]; Start-Sleep 1; $bar = Bar
+Check 'the toolbar is there again' ($null -ne $bar) ($bar | ConvertTo-Json -Compress)
 if ($bar) {
   $more = OnBar $bar 282 221; Glide $more[0] $more[1]; Start-Sleep -Milliseconds 400; Click; Start-Sleep 1
   $s = Shot '04_settings'; $panel = @(8, 320) | Where-Object { Dark $s (OnBar $bar ($_ + 6) 114) } | Select-Object -First 1
@@ -150,31 +168,30 @@ if ($bar) {
 }
 
 # Another window over her: the pointer there is not on her.
-Glide 40 40; Start-Sleep 2
+Glide 10 10; Start-Sleep 2
 $behind = [W]::FindWindow([NullString]::Value, 'behind'); [void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13)
-$at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86)); $n = (Clicks).Count
-Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $s = Shot '06_covered'; $c = $s.GetPixel($at[0], $at[1])
+$n = (Clicks).Count
+Glide $at[0] $at[1]; Glide ($at[0] - 60) ($at[1] - 40); Glide ($at[0] + 40) $at[1]; $moving = Bar; Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $s = Shot '06_covered'; $c = $s.GetPixel($at[0], $at[1])
 Check 'not always on top, another window covers her' ("$($c.R),$($c.G),$($c.B)" -eq '30,140,90') "$($c.R),$($c.G),$($c.B)"
-Check 'no toolbar over that window' ($null -eq (Bar)) ''
+Check 'no toolbar over that window' ($null -eq $moving -and $null -eq (Bar)) ''
 Click; Check 'and that window gets the click' (ClicksReach ($n + 1)) ''
-Glide 40 40; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
+Glide 10 10; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
 Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200
 Check 'uncovered, the toolbar appears again' ($null -ne (Bar)) ''
 
-Press 8; Press 16; Start-Sleep 1; [void](Shot '07_menu'); $with = @(Mine | Where-Object { $_.h -ne $to.h -and [math]::Abs($_.w / $_.ht - 564 / 440) -ge 0.01 })
-Check 'right click opens the menu' ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
-Glide 40 40; Click; Start-Sleep 2; [void](Shot '08_menu_closed')
-$left = @(Mine | Where-Object { $_.h -ne $to.h })
-Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
+MenuCheck '07_menu' $at
 
-# The desktop itself with the taskbar, then quitting and opening her again.
-Stop-Process $back.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 2; [void](Shot '09_desktop')
+# Quitting from the toolbar and opening her again. The click above brought the
+# window behind to the front.
+[void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
 Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $bar = Bar
+Check 'the toolbar is there to quit' ($null -ne $bar) ''
 if ($bar) {
   $quit = OnBar $bar 282 273; Glide $quit[0] $quit[1]; Start-Sleep -Milliseconds 300; Click
   [void]$run.WaitForExit(8000); Check 'its quit button quits' $run.HasExited ''
 }
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-Process $back.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep 1; [void](Launch); $again = Her; [void](Shot '10_again')
 Check 'opened again she is where she was, still not on top' ([math]::Abs($again.x - $to.x) -le 2 -and [math]::Abs($again.y - $to.y) -le 2 -and (RightSize $again.w $again.ht) -and -not $again.top) "$($to.x),$($to.y) -> $($again.x),$($again.y) $($again.w)x$($again.ht)"
 

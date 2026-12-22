@@ -276,13 +276,9 @@ ready.then(async () => {
   const playerTakes = (x, y) => d.takesClicks() && (d.hand() || inHead(x, y));
 
   // Click-through: only opaque pixels take the mouse.
-  // Until she takes the mouse, moves are only forwarded to her, and Windows
-  // forwards them even while another window covers her. A move that still
-  // arrives a moment after she took it did reach her: the shell is told once.
-  let interactive = null, takenAt = 0, touched = false;
-  let holding = false, grabbing = false, moving = null, last = null, queued = false, touchedAt = 0;
+  let interactive = null, holding = false, grabbing = false, moving = null, last = null, queued = false, touchedAt = 0;
   function setInteractive(on) {
-    if (on !== interactive) { interactive = on; touched = false; takenAt = performance.now(); desk.setInteractive(on); }
+    if (on !== interactive) { interactive = on; desk.setInteractive(on); }
   }
   function look() {
     queued = false;
@@ -298,7 +294,6 @@ ready.then(async () => {
     if (e.pointerId === SYNTHETIC) return;
     last = {x: e.clientX, y: e.clientY};
     touchedAt = performance.now();
-    if (interactive && !touched && touchedAt - takenAt > 150) { touched = true; desk.touched(); }
     if (!queued) { queued = true; nativeFrame(look); }
   }
   addEventListener('pointermove', e => {
