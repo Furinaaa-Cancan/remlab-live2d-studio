@@ -11,4 +11,4 @@
 <img align="top" src="00_Start/Poster/Page/Lab_en.jpg" width="100%" alt="About REM Lab">
 </p>
 
-<p align="center">Select a portrait at the top or beside the split tree to switch Figures 1–5, 12 and 13. Choose Open for the live player. Compare hand poses and sleeve alignment in §6c.<br><a href="00_Start/Poster/index.html">Offline HTML poster</a> · <a href="00_Start/Writeup.en.md">Full write-up and usage</a> · <a href="00_Start/Controls.md">Controls</a> · <a href="00_Start/Build.md">Build and verification</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE.md">Noncommercial use only</a></p>
+<p align="center">Select a portrait at the top or beside the split tree to switch Figures 1–5, 12 and 13. Choose Open for the live player. Compare hand poses and sleeve alignment in §6c.<br><a href="00_Start/Poster/index.html">Offline HTML poster</a> · <a href="00_Start/Writeup.en.md">Full write-up and usage</a> · <a href="00_Start/Controls.md">Controls</a> · <a href="00_Start/Build.md">Build and verification</a> · <a href="08_Batch/README.md">Batch workshop</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="LICENSE.md">Noncommercial use only</a></p>

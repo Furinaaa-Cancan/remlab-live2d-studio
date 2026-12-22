@@ -11,4 +11,4 @@
 <img align="top" src="00_Start/Poster/Page/Lab_zh.jpg" width="100%" alt="关于 REM Lab">
 </p>
 
-<p align="center">点击海报顶部或拆分树旁的头像，切换图 1–5、12 和 13 的角色。点 Open 进入对应播放器。第 6c 节可对照同帧手势和肩袖。<br><a href="00_Start/Poster/index.html">离线 HTML 海报</a> · <a href="00_Start/Writeup.md">完整制作记录与使用说明</a> · <a href="00_Start/Controls.md">操作说明</a> · <a href="00_Start/Build.md">构建与验证</a> · <a href="CONTRIBUTING.md">提交 PR</a> · <a href="LICENSE.md">仅限非商用</a></p>
+<p align="center">点击海报顶部或拆分树旁的头像，切换图 1–5、12 和 13 的角色。点 Open 进入对应播放器。第 6c 节可对照同帧手势和肩袖。<br><a href="00_Start/Poster/index.html">离线 HTML 海报</a> · <a href="00_Start/Writeup.md">完整制作记录与使用说明</a> · <a href="00_Start/Controls.md">操作说明</a> · <a href="00_Start/Build.md">构建与验证</a> · <a href="08_Batch/README.md">批量制模工作台</a> · <a href="CONTRIBUTING.md">提交 PR</a> · <a href="LICENSE.md">仅限非商用</a></p>

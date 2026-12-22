@@ -12,3 +12,10 @@ __pycache__/
 /01_Player/Handcap.html
 /.hand-review/
 /.hand-cache/
+
+/08_Batch/Workshop
+/08_Batch/.flow-journal/
+/08_Batch/jobs.json
+/08_Batch/pairs.json
+/08_Batch/新图拆层/
+/08_Batch/已拆层/
