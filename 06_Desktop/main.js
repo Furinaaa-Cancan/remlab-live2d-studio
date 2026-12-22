@@ -127,6 +127,11 @@ const BAR = {width: 564, height: 440, capLeft: 254, capsule: 56, inset: 14, pane
 protocol.registerSchemesAsPrivileged([{scheme: 'remlab', privileges: {standard: true, secure: true, supportFetchAPI: true}}]);
 // Voice lines start from the toolbar, which is not a gesture inside the page.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Windows: once another window has covered her completely, Chromium puts away
+// the part of her window that takes the clicks, and it does not come back when
+// she is uncovered (electron/electron#56379). She is drawn all the time
+// anyway, so it need not look. For the same reason never hide() her there.
+if (WIN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 if (FAKE_CAMERA) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-file-for-fake-video-capture', FAKE_CAMERA);

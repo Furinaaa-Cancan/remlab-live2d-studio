@@ -31,7 +31,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
   public static string Under(int x, int y) { POINT p; p.X = x; p.Y = y; IntPtr h = WindowFromPoint(p); uint i; GetWindowThreadProcessId(h, out i); var s = new StringBuilder(99); GetClassName(h, s, 99);
-    uint f; GetWindowThreadProcessId(GetForegroundWindow(), out f); return s + " of " + System.Diagnostics.Process.GetProcessById((int)i).ProcessName + ", active: " + System.Diagnostics.Process.GetProcessById((int)f).ProcessName; }
+    uint f; GetWindowThreadProcessId(GetForegroundWindow(), out f); return h + " " + Size(h) + " " + s + " of " + System.Diagnostics.Process.GetProcessById((int)i).ProcessName + ", active: " + System.Diagnostics.Process.GetProcessById((int)f).ProcessName; }
   public static string Size(IntPtr h) { RECT r; GetWindowRect(h, out r); return (r.R - r.L) + "x" + (r.B - r.T); }
   public static List<string> Windows(HashSet<uint> pids) {
     var o = new List<string>();
@@ -85,7 +85,7 @@ function Clicks { @(Get-Content "$Out\clicks.txt" -ErrorAction SilentlyContinue)
 function ClicksReach($n) { for ($i = 0; $i -lt 30 -and (Clicks).Count -lt $n; $i++) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 300; (Clicks).Count -eq $n }
 # Right click where the pointer is: the menu opens, and a click elsewhere closes it.
 function MenuCheck($name, $at) {
-  Step "under the pointer: $([W]::Under($at[0], $at[1]))"
+  Step "under the pointer: $([W]::Under($at[0], $at[1])), her window: $($her.h)"
   Press 8; Press 16; Start-Sleep 1; [void](Shot $name); $bars = @(Bar | ForEach-Object { $_.h })
   $with = @(Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h })
   Check "right click opens the menu ($name)" ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
@@ -178,6 +178,9 @@ Click; Check 'and that window gets the click' (ClicksReach ($n + 1)) ''
 Glide 10 10; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
 Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200
 Check 'uncovered, the toolbar appears again' ($null -ne (Bar)) ''
+$from = Her; Press 2; Glide ($at[0] - 24) ($at[1] - 16); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600; $to = Her
+Check 'uncovered, she can be dragged' ([math]::Abs($to.x - $from.x + 24) -le 2 -and [math]::Abs($to.y - $from.y + 16) -le 2) "$($from.x),$($from.y) -> $($to.x),$($to.y)"
+$at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86)); Glide $at[0] $at[1]; Start-Sleep 1
 
 MenuCheck '07_menu' $at
 
