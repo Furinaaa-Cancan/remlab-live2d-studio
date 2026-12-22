@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('desk', {
   menu: () => ipcRenderer.send('menu'),
   state: s => ipcRenderer.send('state', s),
   ready: () => ipcRenderer.send('ready'),
+  onLeft: fn => ipcRenderer.on('left', () => fn()),
   onCursor: fn => ipcRenderer.on('cursor', (_e, x, y) => fn(x, y)),
   onCommand: fn => ipcRenderer.on('command', (_e, command) => fn(command))
 });

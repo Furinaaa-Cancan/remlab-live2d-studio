@@ -439,6 +439,8 @@ let barWanted = 0;
 function updateBar(now, cursor) {
   if (!bar || !win) return;
   const onBar = bar.isVisible() && barHover;
+  // A missed mouseleave must not keep the toolbar there.
+  if (onBar && cursor && !inside(cursor, bar.getBounds())) bar.webContents.send('left');
   // Out of the way while she is being dragged; back once she is put down.
   if (drag) return hideBar();
   // Not always on top, she may be under another window, and on Windows she
@@ -574,12 +576,12 @@ function toggleLock() {
   settings.locked = !settings.locked;
   saveSettings(); setInteractive(over); refreshTray(); barState();
 }
-// Her window. At display scales like 125 % Windows rounds the size it reports,
-// a point too large at times; setting that again and again would make her
-// grow. Her height is known, so use that when the two all but agree.
+// Her window. At display scales like 125 % Windows reports a size a few points
+// too large; setting that again and again would make her grow. Her height is
+// known, so on Windows it is always that (on macOS when the two all but agree).
 function herWindow() {
   const b = win.getBounds(), size = sizeOf(settings.height);
-  return Math.abs(b.height - size.height) <= 2 && Math.abs(b.width - size.width) <= 2 ? {...b, ...size} : b;
+  return WIN || (Math.abs(b.height - size.height) <= 2 && Math.abs(b.width - size.width) <= 2) ? {...b, ...size} : b;
 }
 function resize(h, save = true) {
   const b = herWindow(), {width, height} = sizeOf(clampHeight(h));
@@ -649,7 +651,7 @@ function dragTo({x, y}) {
   const b = fit({...now, x: Math.round(x - drag.dx), y: Math.round(y - drag.dy)}, drag.box);
   // Windows: position and size together, or the size drifts (see herWindow).
   if (b.x !== now.x || b.y !== now.y) WIN ? win.setBounds(b) : win.setPosition(b.x, b.y);
-  TRACE('drag-move', x, y, [b.x, b.y]);
+  TRACE('drag-move', x, y, [b.x, b.y], win.getBounds());
 }
 ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
   if (!from(e, win) || !num(x) || !num(y)) return;
@@ -773,7 +775,7 @@ function tick() {
     if (p.x !== lastCursor.x || p.y !== lastCursor.y) { lastCursor = p; movedAt = now; }
     if (!inside(p, b)) {
       // A missed mouseleave must not leave the transparent area catching clicks.
-      if (over) { over = false; setInteractive(false); }
+      if (over) { over = false; setInteractive(false); win.webContents.send('left'); }
       if (now - movedAt < 2500) win.webContents.send('cursor', p.x - b.x, p.y - b.y);
     }
   }

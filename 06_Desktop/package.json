@@ -13,7 +13,7 @@
     "package:win": "node tools/package-win.mjs"
   },
   "devDependencies": {
-    "electron": "44.4.5",
+    "electron": "44.13.3",
     "resedit": "3.1.1"
   },
   "productName": "REM Lab Studio",

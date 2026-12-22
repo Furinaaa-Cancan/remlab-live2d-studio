@@ -12,6 +12,12 @@ let inside = false;
 const setInside = on => { if (on !== inside) bar.interactive(inside = on); };
 addEventListener('mousemove', e => setInside(!!e.target.closest?.('.cap, .panel.open')));
 document.documentElement.addEventListener('mouseleave', () => { setInside(false); hideTip(); });
+// The shell saw the pointer outside while this page still thinks it is here.
+// A slider being dragged keeps the pointer, wherever it goes.
+let pressed = false;
+addEventListener('pointerdown', () => { pressed = true; }, true);
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { pressed = false; }, true);
+bar.onLeft(() => { if (!pressed) { setInside(false); hideTip(); } });
 
 // Names pop out to the left after a short hover (not while the panel is open).
 let tipFor = null, tipTimer = 0;

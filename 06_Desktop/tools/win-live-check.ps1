@@ -29,6 +29,7 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  public static string Size(IntPtr h) { RECT r; GetWindowRect(h, out r); return (r.R - r.L) + "x" + (r.B - r.T); }
   public static List<string> Windows(HashSet<uint> pids) {
     var o = new List<string>();
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
@@ -65,8 +66,10 @@ function Glide($x, $y) {
     $a = $p.X + ($x - $p.X) * $_ / 12; $b = $p.Y + ($y - $p.Y) * $_ / 12
     [W]::mouse_event(0x8001, [int][math]::Ceiling([math]::Round($a) * 65536 / $screen.Width), [int][math]::Ceiling([math]::Round($b) * 65536 / $screen.Height), 0, [UIntPtr]::Zero)
     Start-Sleep -Milliseconds 25
+    if ($script:watch) { [void]$script:sizes.Add([W]::Size($script:watch)) }
   }
 }
+$watch = $null; $sizes = New-Object 'Collections.Generic.HashSet[string]'
 function Press($f) { [W]::mouse_event($f, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
 
 function Click { Press 2; Press 4 }
@@ -90,7 +93,8 @@ Add-Type -AssemblyName System.Windows.Forms; `$f = New-Object Windows.Forms.Form
 `$f.BackColor = [Drawing.Color]::FromArgb(30, 140, 90); `$f.Add_MouseDown({ Add-Content '$Out\clicks.txt' ('{0},{1}' -f `$_.X, `$_.Y) }); [void]`$f.ShowDialog()
 "@
 Start-Sleep 4
-$focus = [W]::GetForegroundWindow()
+for ($i = 0; $i -lt 40 -and [W]::GetForegroundWindow() -ne [W]::FindWindow([NullString]::Value, 'behind'); $i++) { Start-Sleep -Milliseconds 500 }
+Start-Sleep 1; $focus = [W]::GetForegroundWindow()
 $run = Launch
 $her = Her
 Check 'she is on the desktop' ($null -ne $her) ($her | ConvertTo-Json -Compress)
@@ -115,7 +119,10 @@ Check 'and goes away again' ($null -eq (Bar)) ''
 Click
 Check 'a click on the empty part reaches the window behind' (ClicksReach 1) ((Clicks) -join ' ')
 
-$focus = [W]::GetForegroundWindow(); $size = "$($her.w)x$($her.ht)"
+$focus = [W]::GetForegroundWindow(); $watch = [IntPtr][long]$her.h
+# At 125 % and 150 % Windows rounds her window by a few pixels, depending on where it is.
+$near = if ($Scale -eq 1) { 0 } else { 6 }; $width = 600 * $Scale; $height = 480 * $Scale
+function RightSize($w, $h) { [math]::Abs($w - $width) -le $near -and [math]::Abs($h - $height) -le $near }
 foreach ($step in @(-160, -60), @(70, 25), @(-33, 14)) {
   $from = Her; $at = @([int]($from.x + $from.w * 0.5), [int]($from.y + $from.ht * 0.86))
   Glide $at[0] $at[1]; Start-Sleep -Milliseconds 400; Press 2; Glide ($at[0] + $step[0]) ($at[1] + $step[1]); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600
@@ -123,7 +130,8 @@ foreach ($step in @(-160, -60), @(70, 25), @(-33, 14)) {
   Check "dragging moves her by as much as the pointer ($($step -join ','))" ([math]::Abs($to.x - $from.x - $step[0]) -le 2 -and [math]::Abs($to.y - $from.y - $step[1]) -le 2) "$($from.x),$($from.y) -> $($to.x),$($to.y)"
 }
 [void](Shot '03_dragged')
-Check 'and leaves her size alone' ("$($to.w)x$($to.ht)" -eq $size) "$size -> $($to.w)x$($to.ht)"
+$watch = $null
+Check 'and leaves her size alone' (RightSize $to.w $to.ht) "$($width)x$($height): $($sizes -join ' ')"
 Check 'dragging her did not take the focus' ([W]::GetForegroundWindow() -eq $focus) ''
 
 # The toolbar's buttons: open the settings, turn always-on-top off.
@@ -168,7 +176,7 @@ if ($bar) {
 }
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep 1; [void](Launch); $again = Her; [void](Shot '10_again')
-Check 'opened again she is where she was, still not on top' ([math]::Abs($again.x - $to.x) -le 2 -and [math]::Abs($again.y - $to.y) -le 2 -and "$($again.w)x$($again.ht)" -eq $size -and -not $again.top) "$($to.x),$($to.y) -> $($again.x),$($again.y) $($again.w)x$($again.ht)"
+Check 'opened again she is where she was, still not on top' ([math]::Abs($again.x - $to.x) -le 2 -and [math]::Abs($again.y - $to.y) -le 2 -and (RightSize $again.w $again.ht) -and -not $again.top) "$($to.x),$($to.y) -> $($again.x),$($again.y) $($again.w)x$($again.ht)"
 
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 Write-Output "$failed failed"
