@@ -89,7 +89,7 @@ function MenuCheck($name, $at) {
   Press 8; Press 16; Start-Sleep 1; [void](Shot $name); $bars = @(Bar | ForEach-Object { $_.h })
   $with = @(Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h })
   Check "right click opens the menu ($name)" ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
-  Glide 10 10; Click; Start-Sleep 2; [void](Shot "$($name)_closed")
+  Glide ($screen.Width - 14) 10; Click; Start-Sleep 2; [void](Shot "$($name)_closed")
   $left = @(Mine | Where-Object { $_.h -ne $her.h })
   Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
 }
@@ -168,14 +168,14 @@ if ($bar) {
 }
 
 # Another window over her: the pointer there is not on her.
-Glide 10 10; Start-Sleep 2
+Glide ($screen.Width - 14) 10; Start-Sleep 2
 $behind = [W]::FindWindow([NullString]::Value, 'behind'); [void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13)
 $n = (Clicks).Count
 Glide $at[0] $at[1]; Glide ($at[0] - 60) ($at[1] - 40); Glide ($at[0] + 40) $at[1]; $moving = Bar; Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $s = Shot '06_covered'; $c = $s.GetPixel($at[0], $at[1])
 Check 'not always on top, another window covers her' ("$($c.R),$($c.G),$($c.B)" -eq '30,140,90') "$($c.R),$($c.G),$($c.B)"
 Check 'no toolbar over that window' ($null -eq $moving -and $null -eq (Bar)) ''
 Click; Check 'and that window gets the click' (ClicksReach ($n + 1)) ''
-Glide 10 10; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
+Glide ($screen.Width - 14) 10; [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
 Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200
 Check 'uncovered, the toolbar appears again' ($null -ne (Bar)) ''
 $from = Her; Press 2; Glide ($at[0] - 24) ($at[1] - 16); Start-Sleep -Milliseconds 300; Press 4; Start-Sleep -Milliseconds 600; $to = Her
@@ -194,10 +194,14 @@ if ($bar) {
   [void]$run.WaitForExit(8000); Check 'its quit button quits' $run.HasExited ''
 }
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
-Stop-Process $back.Id -Force -ErrorAction SilentlyContinue
-Start-Sleep 1; [void](Launch); $again = Her; [void](Shot '10_again')
+[void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13); Start-Sleep 1
+[void](Launch); $again = Her; $s = Shot '10_again'
 Check 'opened again she is where she was, still not on top' ([math]::Abs($again.x - $to.x) -le 2 -and [math]::Abs($again.y - $to.y) -le 2 -and (RightSize $again.w $again.ht) -and -not $again.top) "$($to.x),$($to.y) -> $($again.x),$($again.y) $($again.w)x$($again.ht)"
+$corners = @(@(($again.w - 4), 3), @(($again.w - 4), [int]($again.ht / 2))) | ForEach-Object { $c = $s.GetPixel($again.x + $_[0], [math]::Max(0, $again.y + $_[1])); "$($c.R),$($c.G),$($c.B)" }
+$c = $s.GetPixel([int]($again.x + $again.w * 0.5), [int]($again.y + $again.ht * 0.86)); $body = "$($c.R),$($c.G),$($c.B)"
+Check 'and see-through again' (@($corners | Where-Object { $_ -ne '30,140,90' }).Count -eq 0 -and $body -ne '30,140,90') "$($corners -join ' ') her: $body"
 
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
+Stop-Process $back.Id -Force -ErrorAction SilentlyContinue
 Write-Output "$failed failed"
 exit [int]($failed -gt 0)

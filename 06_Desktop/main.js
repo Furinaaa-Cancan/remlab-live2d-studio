@@ -584,12 +584,12 @@ function toggleLock() {
   settings.locked = !settings.locked;
   saveSettings(); setInteractive(over); refreshTray(); barState();
 }
-// Her window. At display scales like 125 % Windows reports a size a few points
-// too large; setting that again and again would make her grow. Her height is
-// known, so on Windows it is always that (on macOS when the two all but agree).
+// Her window. At display scales like 125 % Windows reports a size up to a few
+// points too large; setting that again and again would make her grow. Her
+// height is known, so use that when the two all but agree.
 function herWindow() {
-  const b = win.getBounds(), size = sizeOf(settings.height);
-  return WIN || (Math.abs(b.height - size.height) <= 2 && Math.abs(b.width - size.width) <= 2) ? {...b, ...size} : b;
+  const b = win.getBounds(), size = sizeOf(settings.height), near = WIN ? 6 : 2;
+  return Math.abs(b.height - size.height) <= near && Math.abs(b.width - size.width) <= near ? {...b, ...size} : b;
 }
 function resize(h, save = true) {
   const b = herWindow(), {width, height} = sizeOf(clampHeight(h));
