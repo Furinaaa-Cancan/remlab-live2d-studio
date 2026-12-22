@@ -150,7 +150,11 @@ if (FAKE_CAMERA) {
   app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   app.commandLine.appendSwitch('use-file-for-fake-video-capture', FAKE_CAMERA);
 }
-if (!SELF_CHECK && !app.requestSingleInstanceLock()) app.quit();
+// Opened while it already runs: that copy hears of it ('second-instance'), and
+// this one quits. Electron only gets to that once it has started and has
+// nothing left to do, so nothing may be started here (whenReady below).
+const SECOND = !SELF_CHECK && !app.requestSingleInstanceLock();
+if (SECOND) app.quit();
 
 let win = null, bar = null, tray = null, store = null;
 // wind: the players' wind in her hair, ribbons and skirt (on, as in the
@@ -814,6 +818,7 @@ function tick() {
 }
 
 app.whenReady().then(() => {
+  if (SECOND) return;
   if (dataError && !SELF_CHECK) {
     const why = `（${dataError.code || dataError.message}）`;
     if (WIN) dialog.showMessageBoxSync({

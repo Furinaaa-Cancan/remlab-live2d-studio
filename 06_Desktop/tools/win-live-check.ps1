@@ -221,8 +221,9 @@ MenuCheck '07_menu' $at
 # app again while it runs brings her up.
 [void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
 $focus = [W]::GetForegroundWindow(); $c = (Shot '08_under').GetPixel($at[0], $at[1]); $under = "$($c.R),$($c.G),$($c.B)"
-$second = Open; [void]$second.WaitForExit(15000); Start-Sleep 1; $c = (Shot '08_opened_twice').GetPixel($at[0], $at[1])
-Check 'opened a second time, she comes up from under another window' ($under -eq '30,140,90' -and "$($c.R),$($c.G),$($c.B)" -ne '30,140,90' -and $second.HasExited) "$under -> $($c.R),$($c.G),$($c.B)"
+$second = Open; $took = [Diagnostics.Stopwatch]::StartNew(); [void]$second.WaitForExit(15000); $took.Stop(); Start-Sleep 1; $c = (Shot '08_opened_twice').GetPixel($at[0], $at[1])
+Check 'opened a second time, she comes up from under another window' ($under -eq '30,140,90' -and "$($c.R),$($c.G),$($c.B)" -ne '30,140,90') "$under -> $($c.R),$($c.G),$($c.B)"
+Check 'and the second copy quits' $second.HasExited "after $($took.ElapsedMilliseconds) ms"
 Check 'still not always on top, and without the focus' (-not (Her).top -and [W]::GetForegroundWindow() -eq $focus) ''
 
 # Quitting from the toolbar and opening her again.
@@ -242,7 +243,7 @@ Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 # for this once, and quits without an error. (The name in character codes:
 # Windows PowerShell does not read this file as UTF-8.)
 $data = Join-Path (Split-Path $App) "REM Lab Studio $([char]0x6570)$([char]0x636E)"
-New-Item -ItemType Directory $data | Out-Null; icacls $data /deny "$($env:USERNAME):(OI)(CI)(W)" | Out-Null
+New-Item -ItemType Directory $data | Out-Null; icacls $data /deny "$($env:USERNAME):(OI)(CI)(WD,AD)" | Out-Null   # no new files or folders
 $run = Open; $asks = $null
 for ($i = 0; $i -lt 60 -and -not $asks; $i++) { Start-Sleep -Milliseconds 500; $asks = Mine | Select-Object -First 1 }
 Start-Sleep 1; [void](Shot '11_not_writable')
