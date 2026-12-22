@@ -156,29 +156,3 @@ jobs:
           name: use-${{ matrix.scale }}
           path: ${{ runner.temp }}/live/*
           retention-days: 14
-
-  # Temporary: comparing settings on one machine (tools/win-probe.ps1).
-  probe:
-    needs: zip
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          sparse-checkout: 06_Desktop/tools
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: REMLab-Studio-win-x64-zip
-          path: dist
-      - run: Expand-Archive (Get-ChildItem dist\*.zip).FullName app
-      - run: ./06_Desktop/tools/win-probe.ps1
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        if: always()
-        with:
-          name: probe
-          path: ${{ runner.temp }}/probe/*
-          retention-days: 3

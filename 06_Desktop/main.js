@@ -145,7 +145,7 @@ let settings = {character: 'sandrone', height: 480, rate: 'auto', top: true, win
 let page = {tracking: false,
             camera: {available: false, running: false, starting: false, error: '', text: '', detail: ''}, wide: false};
 // over: the page says the pointer is on her, since overAt.
-let over = false, overAt = 0, interactive = false, drag = null, menuOpen = false, watchdog = null;
+let over = false, overAt = 0, drawn = false, interactive = false, drag = null, menuOpen = false, watchdog = null;
 // The pointer is on the capsule or the open settings panel; the panel is open
 // (the toolbar then stays where it is, so a slider being dragged does not run
 // away from the pointer when she changes size).
@@ -339,7 +339,10 @@ function createWindow() {
   });
   // At 125 % and the like a new Windows window comes out a few points too large.
   if (WIN) win.setBounds(initialBounds());
-  win.setAlwaysOnTop(settings.top, TOP);
+  // Windows keeps a white ground behind her for good when she is not on top as
+  // she is first shown. So she opens on top, and takes the level chosen in the
+  // settings once she has been drawn ('ready').
+  win.setAlwaysOnTop(WIN || settings.top, TOP);
   win.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   setInteractive(false);
   const contents = win.webContents;
@@ -706,6 +709,10 @@ ipcMain.on('state', (e, s) => {
 });
 ipcMain.on('ready', e => {
   if (!from(e, win)) return;
+  if (WIN && !drawn) {
+    drawn = true;
+    if (!settings.top) setTimeout(() => { if (win) win.setAlwaysOnTop(settings.top, TOP); }, 500);
+  }
   switching = false;
   send({type: 'rate', value: settings.rate});
   send({type: 'wind', on: settings.wind, now: true});
