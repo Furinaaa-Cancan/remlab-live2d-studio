@@ -62,7 +62,7 @@ npm run package:win   # out/REM Lab Studio/（约 470 MB）、out/REMLab-Studio-
 
 `tools/package-win.mjs` 先生成哥伦比娅的页面（和 Mac 版一样），下载 Electron 官方的 Windows 运行时（存在 `build/electron-cache/`，按 `electron` 包自带的 SHA-256 核对），放进和 Mac 版相同的文件，给 exe 写上名字、图标和版本信息，再做压缩包和安装程序。`--arch arm64` 打 ARM 版。图标由 `tools/make_win_icons.py` 从 Mac 版的图标生成。安装程序（`tools/installer.nsi`）只装给当前用户、不要管理员权限，装到 `%LOCALAPPDATA%\Programs\REM Lab Studio`，建桌面和开始菜单快捷方式，能在「设置 › 应用」里卸载；`-setup.exe /S` 静默安装。给用户看的说明是 `win/使用说明.txt`。
 
-推送 `desktop-windows` 分支时，GitHub Actions（[`desktop-windows.yml`](../.github/workflows/desktop-windows.yml)）打包，再在一台 Windows 机器上安装、自检、用真鼠标试一遍、卸载，结果和截图留在那次运行里两周；不建 Release。
+推送 `desktop-windows` 分支时，GitHub Actions（[`desktop-windows.yml`](../.github/workflows/desktop-windows.yml)）打包，再在 Windows 机器上试：安装程序装上、自检、卸载；压缩包解压后用真鼠标试（`tools/win-live-check.ps1`：透明、点击穿透、拖动、工具条、右键菜单、置顶、被别的窗口盖住、退出重开），在 100%、125%、150% 缩放下各一遍。结果和截图留在那次运行里两周；不建 Release。那些机器没有显卡和摄像头，所以帧率和摄像头跟随要在真电脑上看。
 
 ### 和 Mac 版不一样的地方
 
@@ -197,6 +197,7 @@ REMLAB_DESKTOP_FAKE_CAMERA=/路径/片段.y4m npm run check
 
 ## 还没做
 
+- Windows 上的摄像头跟随和 60 帧还没在有显卡、有摄像头的电脑上试过。
 - Apple 开发者签名和公证（现在下载后第一次打开要手动放行）；Windows 的代码签名、公开发布；自动更新。
 
 使用范围同播放器：仅限非商业体验，见 [LICENSE.md](../LICENSE.md)。
