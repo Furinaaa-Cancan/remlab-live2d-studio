@@ -115,6 +115,18 @@ jobs:
           $dir = "$env:LOCALAPPDATA\Programs\REM Lab Studio"
           Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
           if (Test-Path "$dir\REM Lab Studio.exe") { throw 'the app is still there' }
+      - name: Install into a folder that holds other things
+        if: success() || failure()
+        run: |
+          $other = "$env:RUNNER_TEMP\other"; $dir = "$other\REM Lab Studio"
+          New-Item -ItemType Directory "$other\resources" | Out-Null
+          'x' | Set-Content "$other\resources\app.asar"; 'x' | Set-Content "$other\other.dll"
+          Start-Process (Get-ChildItem dist\*-setup.exe).FullName -ArgumentList '/S', "/D=$other" -Wait
+          if (-not (Test-Path "$dir\REM Lab Studio.exe")) { throw 'not in a folder of its own' }
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S', "_?=$dir" -Wait
+          if (Test-Path "$dir\REM Lab Studio.exe") { throw 'the app is still there' }
+          if (-not (Test-Path "$other\resources\app.asar") -or -not (Test-Path "$other\other.dll")) { throw 'other files are gone' }
+          'the other files are untouched'
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         if: always()
         with:

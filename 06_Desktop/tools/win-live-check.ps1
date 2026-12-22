@@ -30,6 +30,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   public static string Under(int x, int y) { POINT p; p.X = x; p.Y = y; IntPtr h = WindowFromPoint(p); uint i; GetWindowThreadProcessId(h, out i); var s = new StringBuilder(99); GetClassName(h, s, 99);
     uint f; GetWindowThreadProcessId(GetForegroundWindow(), out f); return h + " " + Size(h) + " " + s + " of " + System.Diagnostics.Process.GetProcessById((int)i).ProcessName + ", active: " + System.Diagnostics.Process.GetProcessById((int)f).ProcessName; }
   public static string Size(IntPtr h) { RECT r; GetWindowRect(h, out r); return (r.R - r.L) + "x" + (r.B - r.T); }
@@ -103,11 +104,23 @@ function MenuCheck($name, $at) {
   Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
 }
 function Dark($shot, $at) { $c = $shot.GetPixel($at[0], $at[1]); ($c.R + $c.G + $c.B) -lt 210 }
-function Launch {
+function Open {
   $switches = @("--force-device-scale-factor=$($Scale.ToString([Globalization.CultureInfo]::InvariantCulture))")
-  $p = Start-Process $App -PassThru -ArgumentList $switches -RedirectStandardOutput "$Out\trace$((Get-ChildItem $Out -Filter 'trace*').Count).txt"
+  return Start-Process $App -PassThru -ArgumentList $switches -RedirectStandardOutput "$Out\trace$((Get-ChildItem $Out -Filter 'trace*').Count).txt"
+}
+function Launch {
+  $p = Open
   for ($i = 0; $i -lt 60 -and -not (Her); $i++) { Start-Sleep -Milliseconds 500 }
   Start-Sleep 6; return $p
+}
+# Her toolbar's last button, with the pointer on her at $at.
+function QuitButton($run, $at) {
+  Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $bar = Bar
+  Check 'the toolbar is there to quit' ($null -ne $bar) ''
+  if ($bar) {
+    $quit = OnBar $bar 282 273; Glide $quit[0] $quit[1]; Start-Sleep -Milliseconds 300; Click
+    [void]$run.WaitForExit(8000); Check 'its quit button quits' $run.HasExited ''
+  }
 }
 $env:REMLAB_DESKTOP_TRACE = '1'
 
@@ -204,15 +217,17 @@ $at = @([int]($to.x + $to.w * 0.5), [int]($to.y + $to.ht * 0.86)); Glide $at[0] 
 
 MenuCheck '07_menu' $at
 
-# Quitting from the toolbar and opening her again. The click above brought the
-# window behind to the front.
+# The click above brought the window behind to the front, over her. Opening the
+# app again while it runs brings her up.
+[void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
+$focus = [W]::GetForegroundWindow(); $c = (Shot '08_under').GetPixel($at[0], $at[1]); $under = "$($c.R),$($c.G),$($c.B)"
+$second = Open; [void]$second.WaitForExit(15000); Start-Sleep 1; $c = (Shot '08_opened_twice').GetPixel($at[0], $at[1])
+Check 'opened a second time, she comes up from under another window' ($under -eq '30,140,90' -and "$($c.R),$($c.G),$($c.B)" -ne '30,140,90' -and $second.HasExited) "$under -> $($c.R),$($c.G),$($c.B)"
+Check 'still not always on top, and without the focus' (-not (Her).top -and [W]::GetForegroundWindow() -eq $focus) ''
+
+# Quitting from the toolbar and opening her again.
 [void][W]::SetWindowPos($behind, [IntPtr]1, 0, 0, 0, 0, 0x13); Start-Sleep -Milliseconds 500
-Glide $at[0] $at[1]; Start-Sleep -Milliseconds 1200; $bar = Bar
-Check 'the toolbar is there to quit' ($null -ne $bar) ''
-if ($bar) {
-  $quit = OnBar $bar 282 273; Glide $quit[0] $quit[1]; Start-Sleep -Milliseconds 300; Click
-  [void]$run.WaitForExit(8000); Check 'its quit button quits' $run.HasExited ''
-}
+QuitButton $run $at
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
 [void][W]::SetWindowPos($behind, [IntPtr]::Zero, 0, 0, 0, 0, 0x13); Start-Sleep 1
 [void](Launch); $again = Her; $s = Shot '10_again'
@@ -222,6 +237,27 @@ $c = $s.GetPixel([int]($again.x + $again.w * 0.5), [int]($again.y + $again.ht * 
 Check 'and see-through again' (@($corners | Where-Object { $_ -ne '30,140,90' }).Count -eq 0 -and $body -ne '30,140,90') "$($corners -join ' ') her: $body"
 
 Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# A data folder beside the app that cannot be written to: she says so, is there
+# for this once, and quits without an error. (The name in character codes:
+# Windows PowerShell does not read this file as UTF-8.)
+$data = Join-Path (Split-Path $App) "REM Lab Studio $([char]0x6570)$([char]0x636E)"
+New-Item -ItemType Directory $data | Out-Null; icacls $data /deny "$($env:USERNAME):(OI)(CI)(W)" | Out-Null
+$run = Open; $asks = $null
+for ($i = 0; $i -lt 60 -and -not $asks; $i++) { Start-Sleep -Milliseconds 500; $asks = Mine | Select-Object -First 1 }
+Start-Sleep 1; [void](Shot '11_not_writable')
+Check 'a data folder that cannot be written to: she says so' ($asks.class -eq '#32770') ($asks | ConvertTo-Json -Compress)
+# Its only button, by the number Electron gives it.
+if ($asks) { [void][W]::PostMessage([IntPtr][long]$asks.h, 0x466, [IntPtr]100, [IntPtr]::Zero) }
+for ($i = 0; $i -lt 60 -and -not (Her); $i++) { Start-Sleep -Milliseconds 500 }
+Start-Sleep 6; $her = Her; [void](Shot '12_for_once')
+Check 'and is there all the same' ($null -ne $her) ($her | ConvertTo-Json -Compress)
+if ($her) { QuitButton $run @([int]($her.x + $her.w * 0.5), [int]($her.y + $her.ht * 0.86)) }
+[void](Shot '13_quit')
+Check 'nothing was written there' (@(Get-ChildItem $data -Force).Count -eq 0) ''
+Get-Process 'REM Lab Studio' -ErrorAction SilentlyContinue | Stop-Process -Force
+icacls $data /remove:d $env:USERNAME | Out-Null; Remove-Item $data -Recurse -Force
+
 Stop-Process $back.Id -Force -ErrorAction SilentlyContinue
 Write-Output "$failed failed"
 exit [int]($failed -gt 0)

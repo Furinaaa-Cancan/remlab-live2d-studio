@@ -88,9 +88,22 @@ if (DATA_DIR && !dataError) {
   try {
     fs.mkdirSync(DATA_DIR, {recursive: true});
     fs.accessSync(DATA_DIR, fs.constants.W_OK);
+    // Windows says yes to every folder here; only writing shows it.
+    if (WIN) {
+      const probe = path.join(DATA_DIR, `.write-test-${process.pid}`);
+      fs.writeFileSync(probe, ''); fs.rmSync(probe, {force: true});
+    }
   } catch (err) { dataError = err; }
 }
-if (dataError) dataDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'remlab-studio-'));
+if (dataError) {
+  const tmp = require('node:os').tmpdir(), name = 'remlab-studio-';
+  // What an earlier such run could not remove (see 'quit' below).
+  for (const old of fs.readdirSync(tmp).filter(f => f.startsWith(name))) {
+    const dir = path.join(tmp, old);
+    try { if (Date.now() - fs.statSync(dir).mtimeMs > 7 * 864e5) fs.rmSync(dir, {recursive: true, force: true}); } catch { /* next time */ }
+  }
+  dataDir = fs.mkdtempSync(path.join(tmp, name));
+}
 // Settings saved under the old name move to the new one, once (Electron names
 // the folder after productName).
 if (PACKAGED && !dataDir) {
@@ -103,7 +116,8 @@ if (dataDir) {
   app.setPath('crashDumps', path.join(dataDir, 'Crashpad'));
   app.setAppLogsPath(path.join(dataDir, 'logs'));
 }
-if (dataError) app.on('quit', () => fs.rmSync(dataDir, {recursive: true, force: true}));
+// Windows does not remove files that are still open, as the cache is here.
+if (dataError) app.on('quit', () => { try { fs.rmSync(dataDir, {recursive: true, force: true}); } catch { /* a later run removes it */ } });
 // Names the login item in the registry too; the uninstaller removes it by
 // this name (tools/installer.nsi).
 if (WIN) app.setAppUserModelId('com.remlab.sandrone-desktop');
@@ -657,10 +671,12 @@ ipcMain.on('interactive', (e, value) => {
 let testPointer = null;
 const pointer = (x, y) => SELF_CHECK ? (testPointer || {x, y}) : screen.getCursorScreenPoint();
 function dragTo({x, y}) {
-  const now = herWindow();
-  const b = fit({...now, x: Math.round(x - drag.dx), y: Math.round(y - drag.dy)}, drag.box);
-  // Windows: position and size together, or the size drifts (see herWindow).
-  if (b.x !== now.x || b.y !== now.y) WIN ? win.setBounds(b) : win.setPosition(b.x, b.y);
+  const b = fit({...drag.size, x: Math.round(x - drag.dx), y: Math.round(y - drag.dy)}, drag.box), [wx, wy] = win.getPosition();
+  // Windows: position and size together, always the size she was picked up
+  // with. It drifts otherwise (see herWindow), and a second display with
+  // another scale changes it on the way.
+  if (WIN) win.setBounds(b);
+  else if (b.x !== wx || b.y !== wy) win.setPosition(b.x, b.y);
   TRACE('drag-move', x, y, [b.x, b.y], win.getBounds());
 }
 ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
@@ -676,7 +692,8 @@ ipcMain.on('drag-start', (e, x, y, box, grabX, grabY) => {
   // the grab point made her slip under the pointer and follow only the rest
   // of the drag.
   const grabbed = num(grabX) && num(grabY) && grabX >= 0 && grabY >= 0 && grabX <= c.width && grabY <= c.height;
-  drag = grabbed ? {dx: c.x - wx + grabX, dy: c.y - wy + grabY, box: herBox} : {dx: p.x - wx, dy: p.y - wy, box: herBox};
+  const {width, height} = herWindow();
+  drag = {...(grabbed ? {dx: c.x - wx + grabX, dy: c.y - wy + grabY} : {dx: p.x - wx, dy: p.y - wy}), box: herBox, size: {width, height}};
   TRACE('drag-start', p.x, p.y, wx, wy, grabbed ? [grabX, grabY] : null, herBox.map(v => +v.toFixed(3)));
   setInteractive(true);
   hideBar();
@@ -820,5 +837,12 @@ app.whenReady().then(() => {
   for (const name of ['lock-screen', 'suspend']) powerMonitor.on(name, () => send({type: 'pause', on: true}));
   for (const name of ['unlock-screen', 'resume']) powerMonitor.on(name, () => send({type: 'pause', on: false}));
 });
-app.on('second-instance', () => { if (win) win.showInactive(); });
+app.on('second-instance', () => {
+  if (!win) return;
+  win.showInactive();
+  // On macOS that brings her to the front. Windows leaves a window that is
+  // already showing under the others: on top for a moment, and she is above
+  // them, without taking the focus.
+  if (WIN && !settings.top) { win.setAlwaysOnTop(true, TOP); win.setAlwaysOnTop(false); }
+});
 app.on('window-all-closed', () => app.quit());

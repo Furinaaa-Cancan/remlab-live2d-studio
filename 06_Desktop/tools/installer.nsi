@@ -4,6 +4,8 @@
 ; %LOCALAPPDATA%\Programs\REM Lab Studio, with Start menu and desktop
 ; shortcuts and an entry in Settings > Apps. Settings are kept in
 ; %APPDATA%\REM Lab Studio; uninstalling asks whether to remove them too.
+; The program always sits in a folder called REM Lab Studio: chosen another
+; one, it gets that folder inside it.
 ; Silent: setup.exe /S [/D=folder], uninstall.exe /S (keeps the settings).
 Unicode true
 !include MUI2.nsh
@@ -40,6 +42,7 @@ VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${NAME}.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "打开 ${NAME}"
 !define MUI_FINISHPAGE_TEXT "她会站在屏幕右下角。退出：点她身边工具条最下面的按钮，或任务栏右边的月亮图标（可能收在「^」里）。"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "${NAME} 会装到下面的文件夹里。选别的文件夹时，会在里面新建一个「${NAME}」文件夹，不动原来的东西。"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -81,8 +84,16 @@ VIAddVersionKey /LANG=2052 "ProductVersion" "${VERSION}"
 !macroend
 
 Section
-  !insertmacro WaitUntilClosed
-  !insertmacro RemoveProgram
+  ; RemoveProgram takes whole kinds of files, so the folder must be the
+  ; program's own, and only an earlier version is removed.
+  ${GetFileName} "$INSTDIR" $0
+  ${If} $0 != "${NAME}"
+    StrCpy $INSTDIR "$INSTDIR\${NAME}"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\${NAME}.exe"
+    !insertmacro WaitUntilClosed
+    !insertmacro RemoveProgram
+  ${EndIf}
   SetOutPath "$INSTDIR"
   File /r /x "._*" /x ".DS_Store" "${APP}/*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
