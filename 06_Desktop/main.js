@@ -726,7 +726,7 @@ ipcMain.on('ready', e => {
     checking = true;
     require(process.env.REMLAB_DESKTOP_PROBE || './self-check.js').run({
       win, bar: () => bar, dir: CHECK_DIR, pointerAt: p => { testPointer = p; }, herBox: () => herBox, quitAsked: () => quitAsked, sizes: SIZES, sizeOf, stills: STILLS, aspect: () => cur().aspect, character: () => settings.character, setCharacter, characters: Object.keys(CHARACTERS),
-      isInteractive: () => interactive, camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
+      isInteractive: () => interactive, barKept: () => ({over, barHover, panelOpen, menuOpen, drag: !!drag, starting: page.camera.starting, since: Date.now() - barWanted}), camera: setCamera, fakeCamera: !!FAKE_CAMERA, mode: () => mode
     }).catch(err => { console.error(err); app.exit(1); });
   }
 });

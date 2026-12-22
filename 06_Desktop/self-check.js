@@ -31,7 +31,7 @@ function opaqueBox(image) {
   return {x0, x1, y0, y1, width, height};
 }
 
-exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, camera, fakeCamera, mode, character, characters}) => {
+exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf, stills, aspect, isInteractive, barKept, camera, fakeCamera, mode, character, characters}) => {
   fs.mkdirSync(dir, {recursive: true});
   const wc = win.webContents, js = code => wc.executeJavaScript(code, true);
   const report = {electron: process.versions.electron, chrome: process.versions.chrome, checks: [], points: {}};
@@ -480,7 +480,8 @@ exports.run = async ({win, bar, dir, pointerAt, herBox, quitAsked, sizes, sizeOf
   await mouse('mouseMove', 4, 4);
   const leftAt = Date.now();
   while (bar()?.isVisible() && Date.now() - leftAt < 4000) await wait(100);
-  check('鼠标离开后工具条收起（约 1.2 秒）', !bar()?.isVisible(), {visible: !!bar()?.isVisible(), seconds: (Date.now() - leftAt) / 1000});
+  check('鼠标离开后工具条收起（约 1.2 秒）', !bar()?.isVisible(), {visible: !!bar()?.isVisible(), seconds: (Date.now() - leftAt) / 1000,
+    ...(bar()?.isVisible() ? {why: barKept(), page: await js('__desk.state()')} : {})});
 
   // Camera mode, with a test clip as the camera: the toolbar button switches
   // to the live page, which starts the camera and follows; switching back

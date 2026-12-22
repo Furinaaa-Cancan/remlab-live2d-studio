@@ -83,12 +83,21 @@ function OnBar($bar, $x, $y) { @([int]($bar.x + $x * $Scale), [int]($bar.y + $y 
 function Clicks { @(Get-Content "$Out\clicks.txt" -ErrorAction SilentlyContinue) }
 # The window behind writes a click down a moment later, the first one slowly.
 function ClicksReach($n) { for ($i = 0; $i -lt 30 -and (Clicks).Count -lt $n; $i++) { Start-Sleep -Milliseconds 200 }; Start-Sleep -Milliseconds 300; (Clicks).Count -eq $n }
+# The app's menu, once it is on screen. Without a graphics card the first one
+# can take more than a second.
+function OpenMenu {
+  $script:menuAfter = [Diagnostics.Stopwatch]::StartNew(); Press 8; Press 16
+  while ($script:menuAfter.ElapsedMilliseconds -lt 6000) {
+    $bars = @(Bar | ForEach-Object { $_.h }); $m = Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h } | Select-Object -First 1
+    if ($m) { $script:menuAfter.Stop(); Start-Sleep -Milliseconds 700; return $m }
+    Start-Sleep -Milliseconds 100
+  }
+}
 # Right click where the pointer is: the menu opens, and a click elsewhere closes it.
 function MenuCheck($name, $at) {
   Step "under the pointer: $([W]::Under($at[0], $at[1])), her window: $($her.h)"
-  Press 8; Press 16; Start-Sleep 1; [void](Shot $name); $bars = @(Bar | ForEach-Object { $_.h })
-  $with = @(Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h })
-  Check "right click opens the menu ($name)" ($with.Count -ge 1) ($with | ConvertTo-Json -Compress)
+  $m = OpenMenu; [void](Shot $name)
+  Check "right click opens the menu ($name)" ($null -ne $m) "after $($script:menuAfter.ElapsedMilliseconds) ms $($m | ConvertTo-Json -Compress)"
   Glide ($screen.Width - 14) 10; Click; Start-Sleep 2; [void](Shot "$($name)_closed")
   $left = @(Mine | Where-Object { $_.h -ne $her.h })
   Check 'a click elsewhere closes it' ($left.Count -eq 0) ($left | ConvertTo-Json -Compress)
@@ -154,8 +163,8 @@ Glide $at[0] $at[1]; Start-Sleep 1; MenuCheck '03_menu' $at
 
 # Choosing something in the menu (the wind, its eighth line): it is done, and
 # the window that was active is active again, so typing goes on there.
-$focus = [W]::GetForegroundWindow(); Glide $at[0] $at[1]; Start-Sleep 1; Press 8; Press 16; Start-Sleep 1
-$bars = @(Bar | ForEach-Object { $_.h }); $menu = Mine | Where-Object { $_.h -ne $her.h -and $bars -notcontains $_.h } | Select-Object -First 1
+$focus = [W]::GetForegroundWindow(); Glide $at[0] $at[1]; Start-Sleep 1
+$menu = OpenMenu
 if ($menu) {
   Glide ($menu.x + 110 * $Scale) ($menu.y + 268 * $Scale); Start-Sleep -Milliseconds 300; [void](Shot '03_menu_item'); Click; Start-Sleep 1
   $saved = Get-Content "$env:APPDATA\REM Lab Studio\desktop.json" -Raw -Encoding utf8 | ConvertFrom-Json
