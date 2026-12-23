@@ -23,7 +23,7 @@ def puffed(d):
     return np.clip((d['Y'][:,[NEW.index('腮鼓 右'),NEW.index('腮鼓 左')]]-1)/2.5,0,1)*np.isin(d['x'],PUFF)[:,None]
 def clues(O,A):
     """判断「真鼓腮还是嘴在使劲」用的几条线索。O：24 个读数；A：原来鼓腮识别给的 0–1"""
-    i=NEW.index;return np.c_[O[:,[i('嘴角高 右'),i('嘴角高 左'),i('嘴宽'),i('张嘴'),i('下巴落')]]/3,np.abs(O[:,i('嘴歪')])/3,np.maximum(O[:,i('腮鼓 右')],O[:,i('腮鼓 左')])/3,4*O[:,22:].max(1),A,np.ones(len(O))]
+    i=NEW.index;return np.c_[O[:,[i('嘴角高 右'),i('嘴角高 左'),i('嘴宽'),i('张嘴'),i('下巴落')]]/3,np.abs(O[:,i('嘴歪')])/3,np.maximum(O[:,i('腮鼓 右')],O[:,i('腮鼓 左')])/3,2*O[:,22:].sum(1),A,np.ones(len(O))]
 def judge(X,t,w,l=.3):
     b=np.zeros(X.shape[1]);r=np.r_[np.ones(len(b)-1),0]*l
     for _ in range(25):p=1/(1+np.exp(-X@b));b-=np.linalg.solve((X*(w*p*(1-p))[:,None]).T@X+np.diag(r)+1e-6*np.eye(len(b)),X.T@(w*(p-t))+r*b)
