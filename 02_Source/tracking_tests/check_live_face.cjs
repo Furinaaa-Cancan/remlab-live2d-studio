@@ -66,6 +66,14 @@ test('the solver learns a resting face, then follows a shout and a tongue on fin
     const tongue=step('tongue',45);
     if(extra)assert.ok(tongue.face.fx.tg>.5,'tongue '+tongue.face.fx.tg);
     assert.ok(step(null,150).face.l2d.h<2);
+    // Without the mood model, 1.5 s of crying brings tears and laughing does not.
+    step('calm',60);
+    let tears=0;
+    for(let i=0;i<45;i++)tears=Math.max(tears,step('cry',1).face.fx.tear);
+    assert.ok(tears>.4,'tears '+tears);
+    step('calm',90);tears=0;
+    for(let i=0;i<70;i++)tears=Math.max(tears,step('laugh',1).face.fx.tear);
+    assert.ok(tears<.1,'tears while laughing '+tears);
     // Recalibrating starts over instead of keeping the old resting face.
     solver.restart();assert.ok(!solver.ready);
   }
