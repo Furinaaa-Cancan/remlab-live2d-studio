@@ -296,28 +296,29 @@ function makeLiveFace(M){
   // 一种情绪至少要有两处一起动：光睁大眼、光皱眉、光提眉心都不算。raw 是没有推过的动作
   function support(raw){
     const v=n=>raw[id[n]]??(raw[id[n+'L']]+raw[id[n+'R']])/2,min=Math.min,max=Math.max;
-    const brow=max(v('眉挑'),.9*v('眉内扬')),mouth=v('大张口')+.4*v('收圆')+.5*v('扯嘴'),wide=v('瞪眼'),down=step(.2,.5,v('眉压')),mid=step(.15,.4,v('眉内扬')),frown=v('嘴角撇'),nose=v('皱鼻'),squeeze=max(v('下睑'),1.1*v('闭眼')),press=info.press||0;
+    const brow=max(v('眉挑'),.9*v('眉内扬')),mouth=v('大张口')+.4*v('收圆')+.5*v('扯嘴'),wide=v('瞪眼'),down=step(.2,.5,v('眉压')),mid=step(.15,.4,v('眉内扬')),frown=v('嘴角撇'),nose=v('皱鼻'),squeeze=max(v('下睑'),1.1*v('闭眼')),press=info.press||0,wince=raw.brow?max(v('下睑'),1.1*v('闭眼')*max(step(.08,.28,v('下睑')),step(.18,.34,v('扯嘴'))*step(.2,.4,mouth))):squeeze,still=1-step(.15,.45,E?E.talk:0),fierce=raw.brow?still*step(.8,1.1,v('眉压')):1;
     return {
       // 吓到：眉毛抬起来又张着嘴；只有眼睛和眉毛的话，两样都要很明显，因为睁大眼时眉毛本来就会跟着抬；眉毛被头发挡住时，瞪得很大又张着嘴也算
       blue:max(min(step(.2,.45,brow),step(.16,.42,mouth)),min(step(.45,.8,brow),step(.35,.7,wide)),min(step(.3,.6,wide),step(.3,.55,mouth))),
       // 生气：眉压着，同时嘴角、鼻子、下眼皮、嘴里至少有一处跟着使劲
-      vein:max(min(down,max(step(.06,.16,frown),step(.25,.5,nose),step(.58,.9,squeeze),step(.25,.5,mouth),step(.08,.22,press))),min(step(.3,.6,nose),max(step(.2,.45,frown),step(.3,.55,mouth)))),
+      vein:max(min(down,max(step(lerp(.14,.04,fierce),lerp(.3,.14,fierce),frown),step(.25,.5,nose),step(.58,.9,squeeze),step(.25,.5,mouth),step(.08,.22,press))),min(step(.3,.6,nose),max(step(.2,.45,frown),step(.3,.55,mouth)))),
       // 难过：眉心、嘴角、眯紧的眼睛，三样里有两样；闭着眼嘟嘴是要亲亲，不是难过
-      tear:(1-step(.5,.95,v('噘嘴'))*(1-step(.2,.45,frown)))*max(min(mid,step(.13,.32,frown)),min(step(.13,.32,frown),step(.3,.6,squeeze)),min(mid,step(.4,.7,squeeze)),min(step(.25,.5,v('扯嘴')),step(.4,.7,squeeze)))};
+      tear:(1-step(.5,.95,v('噘嘴'))*(1-step(.2,.45,frown))*(1-step(.2,.4,v('大张口')+.4*v('收圆'))))*max(min(mid,step(.13,.32,frown)),min(step(.13,.32,frown),step(.3,.6,wince)),min(mid,step(.4,.7,wince)),min(step(.25,.5,v('扯嘴')),step(.4,.7,wince)))};
   }
   const KIND={anger:'vein',sad:'tear',shock:'blue',fear:'blue'};
   // 脸色和漫画符号：几个读数一起变强，并且持续一小会儿才出来
+  const W_=()=>w;
   function moods(q){
-    const c=clip,m=k=>(q[k+'L']+q[k+'R'])/2,sag=val('sag'),down=c(m('browIn')),upin=ema('upin',c(-m('browIn')),.14),rise=c(-m('browOut')),wide=m('wide'),shut=hold('shut',Math.min(q.shutL,q.shutR),.32),low=s=>c(-(q['low'+s+'A']+q['low'+s+'B'])/2/2.2);
-    const frown=c(-sag/3.6),smile=c(sag/6)*step(.12,.4,(w[id['嘴角扬L']]+w[id['嘴角扬R']])/2),opened=c(val('h')/20),tight=c(-(q.lowLA+q.lowLB+q.lowRA+q.lowRB)/4/2.2),sadbrow=c(upin-.9*rise),gx=mean(q.gaze.map(g=>g[0])),gy=mean(q.gaze.map(g=>g[1]));
+    const c=clip,w=q.judge||W_(),m=k=>(q[k+'L']+q[k+'R'])/2,sag=val('sag'),B=w.brow,down=B?(w[id['眉压L']]+w[id['眉压R']])/2:c(m('browIn')),upin=ema('upin',B?c(B[0]):c(-m('browIn')),.14),rise=c(B?B[1]:-m('browOut')),wide=m('wide'),shut=hold('shut',Math.min(q.shutL,q.shutR),.32),low=s=>c(-(q['low'+s+'A']+q['low'+s+'B'])/2/2.2);
+    const frown=c(-sag/3.6),smile=c(sag/6)*step(B?.2:.12,B?.5:.4,(w[id['嘴角扬L']]+w[id['嘴角扬R']])/2),opened=c(val('h')/20),tight=c(-(q.lowLA+q.lowLB+q.lowRA+q.lowRB)/4/2.2),sadbrow=B?ema('sadbrow',c((w[id['眉内扬L']]+w[id['眉内扬R']])/2),.14):c(upin-.9*rise),gx=mean(q.gaze.map(g=>g[0])),gy=mean(q.gaze.map(g=>g[1]));
     const anger=c(1.25*down*(.65+.25*frown+.25*opened+.2*c(q.nose))*(1-smile))*(1-.45*step(.15,.55,shut))*(1-.55*step(.45,.8,Math.abs(gx)/26));
     // 哭：眉心提着、眼睛眯着、嘴往下撇。眉心看不清时，闭着眼使劲往下撇嘴、又没有皱眉，也算
     const sobbing=step(.42,.65,shut)*step(.25,.5,w[id['扯嘴']])*step(.35,.7,Math.max(opened,frown))*(1-step(.2,.45,(w[id['嘴角扬L']]+w[id['嘴角扬R']])/2)),calmEye=1-step(.05,.25,wide);const sad=Math.max(hold('sadB',Math.max(sobbing,c(1.9*sadbrow*(.35+.65*Math.max(frown,opened))*(1-smile)*.8*step(.2,.6,frown)*step(.02,.10,tight)*calmEye)),.4),hold('sadC',step(.45,.80,tight)*step(.20,.50,frown)*(1-step(.12,.35,down))*calmEye*(1-step(.2,.5,q.nose))*(1-smile)*(1-step(.05,.3,opened)),.6),hold('sad',Math.max(c(1.9*sadbrow*(.35+.65*Math.max(frown,opened))*(1-smile)*Math.max(step(.18,.5,shut),step(.45,.85,tight))),step(.72,1.1,-sag/3.6)*step(.35,.58,shut)*step(.04,.18,upin)*(1-step(.15,.45,down))),.16)),shock=c(1.2*Math.max(c(wide*1.3)*(.4+.6*Math.max(rise,.8*upin))*(.45+.55*opened),.9*step(.35,.8,Math.max(rise,.9*upin))*step(.3,.7,opened)*(1-.8*(E?E.talk:0))*(1-smile)))*(1-q.tongue);
     // 转晕要看眼珠是不是真的在绕圈，来回看两边不算。用没有平滑过的眼神，转得快也跟得上
     const [ux,uy]=info.raw||[0,0],old=info.g||[ux,uy],speed=ema('spin',Math.min(500,hyp(ux-old[0],uy-old[1])/dt),.28),turn=Math.atan2(uy,ux),far=hyp(ux,uy)>5,da=far&&info.turn!=null?Math.atan2(Math.sin(turn-info.turn),Math.cos(turn-info.turn)):0;
     info.g=[ux,uy];info.turn=far?turn:null;const round=Math.abs(ema('round',clip(da/dt,-25,25),.45));
-    const strain=Math.max(step(.35,.85,down),step(.45,.9,c(q.nose))*step(.1,.4,down))*(1-step(.4,.8,smile)),both=1-step(.12,.35,hold('apart',Math.abs(q.lidL-q.lidR),.3)),push=Math.min(low('L'),low('R')),fx={};
-    for(const s of'LR'){const k=step(.60,.92,hold('lid'+s,q['lid'+s],.24));fx['gt'+s]=hold('gt'+s,k*step(.45,.9,both*push+(1-both)*low(s))*strain,.12);fx['joy'+s]=k*step(.22,.7,smile)*(1-strain)}
+    const strain=Math.max(B?step(.25,.6,down):step(.35,.85,down),B?step(.3,.6,w[id['皱鼻']])*step(.05,.25,down):step(.45,.9,c(q.nose))*step(.1,.4,down))*(1-step(.4,.8,smile)),both=1-step(.12,.35,hold('apart',Math.abs(q.lidL-q.lidR),.3)),push=Math.min(low('L'),low('R')),fx={};
+    for(const s of'LR'){const k=step(.60,.92,hold('lid'+s,q['lid'+s],.24));fx['gt'+s]=hold('gt'+s,k*step(B?.2:.45,B?.5:.9,both*push+(1-both)*low(s))*strain,.12);fx['joy'+s]=k*step(.22,.7,smile)*(1-strain)}
     fx.beam=hold('beam',step(.15,.62,smile)*(1-strain)*(1-step(.3,.6,anger)),.18);
     // 符号亮起来以后不容易灭：读数在边上晃时不跟着闪，做出相反的表情才马上收
     const cling=(k,v,on,full,off)=>{const p=info[k]||0,g=step(on-.22*p,full-.22*p,v);return info[k]=Math.max(g,p-dt/.9)*(1-off)};
@@ -361,12 +362,12 @@ function makeLiveFace(M){
       // 脸正对镜头才算；舌头伸出来时识别模型会把舌头当成下嘴唇、嘴角点跟着跑偏，也不算；笑得越开，要差得越多才算歪；要朝同一边持续 0.2 秒，再慢慢跟过去。一两帧的抖动不会闪出歪嘴
       const [mm,lift]=lopsided(Q,N,r.bs,a),face=clip((14-hyp(angle[0],.8*a[1]))/7)*(1-step(.04,.2,info.tongue?.out||0)),v=mm*face,bar=UNEVEN.on+UNEVEN.more*Math.max(0,Math.abs(lift)-3);
       info.mm=mm;const e=1.05*th(2.2*v*step(bar,1.5*bar,Math.abs(v))/3/1.05);info.side=ema('歪',Math.max(0,hold('歪+',e,.2))-Math.max(0,hold('歪-',-e,.2)),.13)}
-    let q0=actions(D,r,Math.max(Math.abs(a[0]),Math.abs(angle[0])));const sharp=info.real&&RR.fit&&info.real.ok>0,rough=q0;if(sharp)q0=refine(q0,info.real);w=q0;   // 先换成按真人毫米校准过的动作，再判断情绪、该不该冒符号
-    info.press=((r.bs.mouthPressLeft||0)+(r.bs.mouthPressRight||0)+(r.bs.mouthShrugLower||0)-(B0.mouthPressLeft||0)-(B0.mouthPressRight||0)-(B0.mouthShrugLower||0))/2;{const n=support(q0);info.ok=info.ok||{blue:0,vein:0,tear:0};for(const k in n)info.ok[k]+=(1-Math.exp(-dt/(n[k]>info.ok[k]?.05:.25)))*(n[k]-info.ok[k])}
+    let q0=actions(D,r,Math.max(Math.abs(a[0]),Math.abs(angle[0])));const sharp=info.real&&RR.fit&&info.real.ok>0,rough=q0;if(sharp)q0=refine(q0,info.real);w=q0;const judged=x=>{if(!sharp||!RR.judge)return x;const y=RR.judge(x,id,info.real.mm),k=info.real.ok,o=x.map((v,i)=>lerp(v,y[i],k));o.brow=k>.5?y.brow:null;return o},J0=judged(q0);   // 先换成按真人毫米校准过的动作，再判断情绪、该不该冒符号
+    info.press=((r.bs.mouthPressLeft||0)+(r.bs.mouthPressRight||0)+(r.bs.mouthShrugLower||0)-(B0.mouthPressLeft||0)-(B0.mouthPressRight||0)-(B0.mouthShrugLower||0))/2;{const n=support(J0);info.ok=info.ok||{blue:0,vein:0,tear:0};for(const k in n)info.ok[k]+=(1-Math.exp(-dt/(n[k]>info.ok[k]?.05:.25)))*(n[k]-info.ok[k])}
     // 真做了、但做得轻的表情，往同一种表情的清楚版推一点
-    if(E){E.observe({face:{act:q0,bs:r.bs,mat:r.mat},emo:more.emo,audio:more.sound,t});E.read(dt);const e=E.read(0),kd=KIND[e.top],back=kd?Math.max(info.ok[kd],step(.8,1,sense),clip(1.4*e.why.taught)):1,o=E.assist(q0);w=q0.slice();for(const k in o)if(o[k])w[id[k]]=clip(w[id[k]]+back*lerp(.35,1,sense)*o[k],-.3,1.25);if(info.stick>.05)stick(w,info.stick)}
+    if(E){E.observe({face:{act:J0,bs:r.bs,mat:r.mat},emo:more.emo,audio:more.sound,t});E.read(dt);const e=E.read(0),kd=KIND[e.top],back=kd?Math.max(info.ok[kd],step(.8,1,sense),clip(1.4*e.why.taught)):1,o=E.assist(q0);w=q0.slice();for(const k in o)if(o[k])w[id[k]]=clip(w[id[k]]+back*lerp(.35,1,sense)*o[k],-.3,1.25);if(info.stick>.05)stick(w,info.stick)}
     if(sharp){const push=w.map((v,j)=>v-q0[j]);w=refine(rough.map((v,j)=>v+push[j]),info.real)}
-    info.away=Math.max(Math.abs(a[0]),1.2*Math.abs(a[1]));const keep=gaze,g=look(r.bs,r.px),raw=gaze;gaze=g;const q=read(w,a[0]);mouth(w,a[0]);rig(q);moods(q);chin();gaze=raw;q.gaze=g;
+    info.away=Math.max(Math.abs(a[0]),1.2*Math.abs(a[1]));const keep=gaze,g=look(r.bs,r.px),raw=gaze;gaze=g;const q=read(w,a[0]);q.judge=judged(w);mouth(w,a[0]);rig(q);moods(q);chin();gaze=raw;q.gaze=g;
     // 平静的时候慢慢跟上光线、坐姿带来的小变化，零点不会越用越偏
     let most=0;for(let j=0;j<names.length;j++)most=Math.max(most,Math.abs(w[j]));// 鼓着腮、抿着嘴、舌头伸着的时候不算平静，免得停久了被当成平常脸
     const plain=!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
