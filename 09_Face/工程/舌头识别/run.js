@@ -1,0 +1,6 @@
+// 按真实顺序跑一遍看舌头：前 1.3 秒认平常脸。node run.js 片段,.. [教:片段的第几段]
+const fs=require('fs'),T='_tmp/',P=process.cwd()+'/工程/',{makeTongueRead}=require(P+'tongue_read.js'),NET=JSON.parse(fs.readFileSync(P+'tongue_net.json'));const med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];let bad=0,sec=0;
+for(const n of process.argv[2].split(',')){const R=JSON.parse(fs.readFileSync(T+'tongue/'+n+'.json')),K=makeTongueRead(NET);K.calibrate();let ms=0,c=0;const S=+(process.env.SENSE||.4);
+ const O=R.map((r,i)=>{if(!r||!r.mouth)return null;const m={...r.mouth,rgba:Buffer.from(r.mouth.b,'base64')},t=process.hrtime.bigint(),o=K.read(m,1/30,{warming:i<40,sense:S,turn:Math.abs(Math.atan2(r.mat[8],r.mat[10])*57.3)});ms+=Number(process.hrtime.bigint()-t)/1e6;c++;return o});
+ let lab=null;try{lab=JSON.parse(fs.readFileSync(T+'weak/labels_'+n+'.json'))}catch{}
+ const on=O.map(o=>o&&o.p>.5),runs=[];on.forEach((v,i)=>{if(v&&!on[i-1])runs.push([i,i]);if(v)runs.at(-1)[1]=i});console.log(n,'每帧 '+(ms/c).toFixed(1)+' 毫秒，零点 '+K.zero.toFixed(1),lab?lab.map(l=>{const [a,b]=l.apex||[5,40],o=O.slice(a,b).filter(Boolean);return l.emotion+l.intensity+':'+['p','out','side'].map(k=>med(o.map(v=>v[k])).toFixed(2)).join('/')+(l.want=='tongue'?' ←':'')}).join('  '):'亮着 '+JSON.stringify(runs)+' 共 '+on.filter(Boolean).length+'/'+on.length+' 帧')}
