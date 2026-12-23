@@ -1,0 +1,8 @@
+// 整条算法：上一版和这一版，舌头什么时候伸出来。 看得见舌头的段是人工看图定的
+const fs=require('fs'),T='_tmp/',P=process.cwd()+'/',M=JSON.parse(fs.readFileSync(P+'_运行/live_model.json')).model,{makeTongueRead}=require(P+'工程/tongue_read.js'),NET=JSON.parse(fs.readFileSync(P+'工程/tongue_net.json'));
+const OLD=require(T+'tongue/live.js').makeLiveFace,NEW=require(P+'工程/live.js').makeLiveFace,cal=JSON.parse(fs.readFileSync(T+'live/t2.json')).length;
+function go(n,make,k){const R=JSON.parse(fs.readFileSync(T+'tongue/'+n+'.json')),L=make(M);if(k)L.tongue=makeTongueRead(NET);L.calibrate();const w=R.slice(3,45).filter(Boolean);for(let i=0;i<75;i++){const r=w[i%w.length];L.observe(k?fix(r):r,-3+i/30)}return R.map((r,i)=>{L.observe(r&&(k?fix(r):r),i/30);L.frame(1/60);return L.frame(1/60).face.fx.tg})}
+const fix=r=>r.mouth&&r.mouth.b?{...r,mouth:{...r.mouth,rgba:Buffer.from(r.mouth.b,'base64')}}:r,med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const SEE={g0:['吐舌·嘴大1','吐舌·偏右1'],g1:['吐舌·笑1'],g2:['吐舌·嘴小1','吐舌·嘴大0.7','吐舌·偏左1']};
+for(const n of (process.argv[2]||'g0,g1,g2,emo,t2,own,t1').split(',')){const a=go(n,OLD,0),b=go(n,NEW,1);let lab;try{lab=JSON.parse(fs.readFileSync(T+'weak/labels_'+n+'.json'))}catch{}
+ const f=(v)=>lab?lab.filter(l=>l.apex).map(l=>{const k=l.emotion+l.intensity,x=med(v.slice(...l.apex)),s=(SEE[n]||[]).includes(k);return (x>.15)===s?null:(s?'漏 ':'误 ')+k+' '+x.toFixed(2)}).filter(Boolean).join('，')||'全对':(()=>{const r=[];v.forEach((x,i)=>{if(x>.15&&!(v[i-1]>.15))r.push([i,i]);if(x>.15)r.at(-1)[1]=i});return JSON.stringify(r)+' 共 '+v.filter(x=>x>.15).length+' 帧 最大 '+Math.max(...v).toFixed(2)})();console.log(n,'上一版：'+f(a)+'　｜　这一版：'+f(b))}

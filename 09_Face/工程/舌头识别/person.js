@@ -1,0 +1,7 @@
+const fs=require('fs'),T='_tmp/',P=process.cwd()+'/工程/',{makeTongueRead}=require(P+'tongue_read.js'),NET=JSON.parse(fs.readFileSync(P+'tongue_net.json'));const S=+(process.env.SENSE||.4),V=process.argv[2];
+let A=[0,0],B=[0,0],FA=[0,0],FB=[0,0],J=0,line=[],late=[];
+for(const n of ['t2','t1','own'])for(const k of [0,1,2,3]){const {rows,seg}=JSON.parse(fs.readFileSync(T+`tongue/person_${n}_${k}.json`)),base=makeTongueRead(NET),R=rows.map(r=>r&&{o:base.net({...r.mouth,rgba:Buffer.from(r.mouth.b,'base64')}),turn:Math.abs(Math.atan2(r.mat[8],r.mat[10])*57.3)});const res=[];
+ for(const teach of [0,1]){const K=makeTongueRead(NET);K.calibrate();const on=R.map((r,i)=>{if(teach&&i===seg[0][0]+4)K.teach(1.2);if(!r)return false;return K.read(r.o,1/30,{warming:i<25,sense:S,turn:r.turn}).p>.5});if(teach)J+=K.taught?1:0;
+  let hit=0,all=0,bad=0,quiet=0;on.forEach((v,i)=>{const s=seg.findIndex(([a,b])=>i>=a-6&&i<b+6),c=seg.findIndex(([a,b])=>i>=a+8&&i<b-6);if(c>0){all++;hit+=v}else if(s<0&&i>25){quiet++;bad+=v}});res.push(hit/all);[A,B][teach][0]+=hit;[A,B][teach][1]+=all;[FA,FB][teach][0]+=bad;[FA,FB][teach][1]+=quiet;if(teach&&!K.taught)res.push(K.lesson&&K.lesson.why)}
+ line.push(n+k+' '+res.map(v=>typeof v=='number'?Math.round(v*100)+'%':v).join('→'))}
+console.log('没教 认出',(100*A[0]/A[1]).toFixed(0)+'%','误亮',(100*FA[0]/FA[1]).toFixed(1)+'%','｜教过（成功'+J+'/12）认出',(100*B[0]/B[1]).toFixed(0)+'%','误亮',(100*FB[0]/FB[1]).toFixed(1)+'%');console.log(line.join('  '));
