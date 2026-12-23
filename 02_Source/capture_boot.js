@@ -44,8 +44,10 @@ window.addEventListener('pagehide',()=>{
   received.clear();
 });
 window.addEventListener('pageshow',()=>{away=false;syncStage()});
-const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别'};
-const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand']};
+const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别',expression:'新表情',mood:'情绪识别'};
+const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand'],
+  // Optional packs, fetched only while their own switch is on.
+  expression:['expression'],mood:['ort-lib','ort-wasm','mood-model','glr-a','glr-b','glr-c']};
 let ticker,hide,retrying=0,startTime=0;
 function progress(){
   const stage=selected.find(key=>!done.has(key)&&!errors.has(key));
@@ -161,16 +163,26 @@ window.LiveAssets={
   },
   ready(key){done.add(key);progress()},
   failed(key){errors.add(key);progress()},
-  startHand(){
-    if(!selected.includes('hand'))selected.push('hand');
-    if(!done.has('hand')){
+  has:key=>groups[key].every(id=>files[id]),
+  size:key=>groups[key].flatMap(id=>files[id]??[]).reduce((n,[,length])=>n+length,0),
+  addPack(key){
+    if(!selected.includes(key))selected.push(key);
+    if(!done.has(key)){
       if(!ticker)startTime=performance.now();
       show();
     }
   },
-  stopHand(){
-    if(selected.includes('hand'))selected.splice(selected.indexOf('hand'),1);
+  dropPack(key){
+    if(selected.includes(key))selected.splice(selected.indexOf(key),1);
     if(ticker)progress();
+  },
+  startHand(){this.addPack('hand')},
+  stopHand(){this.dropPack('hand')},
+  // A gzip file holding a length, that many bytes of binary, then JSON.
+  async unpack(id){
+    const buffer=await shared(id);
+    loading.delete(id);
+    return inflate(buffer);
   }
 };
 
@@ -200,11 +212,14 @@ function restore(layer,key,binary){
   for(let i=0;i<grid.length;i++)v[i]=grid[i]/scale;
   layer[key]=v;
 }
-async function decode(buffer){
+async function inflate(buffer){
   const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));
   const raw=await new Response(stream).arrayBuffer();
   const length=new DataView(raw).getUint32(0,true),binary=new Uint8Array(raw,4,length);
-  const scene=JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4+length)));
+  return {binary,head:JSON.parse(new TextDecoder().decode(new Uint8Array(raw,4+length)))};
+}
+async function decode(buffer){
+  const {binary,head:scene}=await inflate(buffer);
   for(const layer of scene.layers??scene.frontToBack){
     if(!layer.poses)continue;
     restore(layer,'poses',binary);

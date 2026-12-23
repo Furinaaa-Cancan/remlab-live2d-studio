@@ -2,9 +2,9 @@
 
 REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变成三维头上的动作，再由同一套算法转成 Live2D 角色的表情。角色这边没有「生气」「震惊」之类的预设动画。目前只在桑多涅一个角色上做过。
 
-这个文件夹是**源码和自己训练的小权重，拉下来不能直接跑**，缺的东西见[还缺什么](#还缺什么)。
+这个文件夹是**源码和自己训练的小权重**。桑多涅的网页里有一个默认关着的[试用开关](#网页里的试用版)，不用另外准备东西。单独跑这个文件夹里的页面，还缺几样，见[还缺什么](#还缺什么)。
 
-**English.** Source code and small trained weights for REM Lab's adaptive face and emotion algorithm. A webcam, a video or a written script becomes motion on a 3D head, and one mapping turns that into a Live2D character's expression. It has been tried on one character. The folder does not run as is: Google's GNM weights, the emotion model, the matching player and the artwork are not included. Noncommercial use only.
+**English.** Source code and small trained weights for REM Lab's adaptive face and emotion algorithm. A webcam, a video or a written script becomes motion on a 3D head, and one mapping turns that into a Live2D character's expression. It has been tried on one character. Sandrone's web page can try it through a switch that is off by default (see `02_Source/live_face.py`). The local pages in this folder do not run as is: Google's GNM weights, the emotion model and the matching player are not included. Noncommercial use only.
 
 ## 怎么算的
 
@@ -57,6 +57,28 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 - 眉头比真人抖，约 2.5 倍。
 - 侧脸太多、光线暗、头发挡住眉毛时会变差。
 
+## 网页里的试用版
+
+桑多涅的摄像头卡片里有「新表情（试用）」，**默认关着**，关着时画面和原来逐像素相同。打开后才下载一个约 0.9 MB 的包，把脸的算法和画法整套换上去；头、身体、手和衣服仍用原来的。关掉开关、停止摄像头、下载失败或设备画不动时，整套换回原来的表情。
+
+拼包和对接在 [live_face.py](../02_Source/live_face.py)，算法直接取自这个文件夹，没有第二份。改了 `工程/` 或 `平涂/` 后重建网页就会带上；播放器的代码变了、对不上时，构建会报错并写出是哪一句。
+
+| | 公开网页用的 | 本机加上情绪识别 |
+| --- | --- | --- |
+| 开关打开后多下载 | 0.9 MB | 再加约 34 MB |
+| 靠什么认 | 面部点、52 个读数、嘴和眼白的像素 | 再加整张脸的情绪模型和 GLR 小模型 |
+| 笑、惊讶、翻白眼、眨眼、吐舌、转晕 | 有 | 有 |
+| 哭的眼泪、生气的怒筋 | 很少出现 | 会出现 |
+| 大喊和哭的嘴角 | 常常往上 | 往下 |
+
+上表后三行是拿同一段三维头模视频对比出来的，没有请真人正式测过。同一批真人照片上，不带情绪识别时动作误差大约多 8%。
+
+情绪模型的权重只允许做研究，所以公开网页不带。本机想试，构建时加上放模型的文件夹：
+
+```bash
+python3 02_Source/site_capture.py --dist <空文件夹> --mood <情绪模型文件夹>
+```
+
 ## 文件夹
 
 | 位置 | 内容 |
@@ -76,10 +98,10 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 | 缺的 | 放在哪 | 说明 |
 | --- | --- | --- |
 | GNM、GMR、Mapper 权重 | `基础/_运行/weights/` | 谷歌发布，自行获取。文件校验值在 [predict.py](基础/predict.py) |
-| `播放器.html` | `基础/_运行/` | 2026-12-13 本地打包的桑多涅播放器，git 历史里没有。仓库现在的播放器后来改过，接上会提示「内嵌表情模块已变化」，需要重新对接 |
+| `播放器.html` | `基础/_运行/` | 2026-12-13 本地打包的桑多涅播放器，git 历史里没有。只有这个文件夹自己的页面用它，网页版已经对接到仓库现在的播放器 |
 | 情绪模型和 onnxruntime-web | `_运行/情绪模型/` | EmotiEffLib 的 `enet_b0_8_va_mtl`，下载后运行 [emotion_model.py](工程/emotion_model.py) |
 | GLR 小模型的两半 | `_运行/情绪模型/` | 谷歌发布，自行获取 `model.tflite`，再依次运行 [转网页.py](真人标准_20261223/工程/转网页.py) 和 [拆两半.py](真人标准_20261223/工程/拆两半.py)，得到 `glr_a.json`、`glr_a.bin`、`glr_b.onnx`。要留下的 240 个点在 [real_net.json](工程/real_net.json) 的 `glr.ix` |
-| 14 张手绘分件 | `平涂/NB3分件/` | 眼泪、怒筋等小图，属于素材 |
+| 14 张手绘分件 | `平涂/NB3分件/` | 眼泪、怒筋等小图的原图。网页用的 13 张在 [03_Assets/Face](../03_Assets/Face/README.md) |
 | 动作库用到的片段 | `_运行/表情变化/` 等 | 来自真人视频，不公开 |
 
 东西齐了以后，在 `09_Face` 里运行：
@@ -87,6 +109,7 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 ```bash
 python3 -B 工程/live_model.py   # 从三维头提出网页要用的小模型，约 20 秒
 python3 -B 工程/live.py         # 生成实时识别网页
+python3 -B 工程/site_data.py    # 更新 03_Assets/Face，网页的试用版用
 ```
 
 需要 numpy、scipy、opencv-python、Pillow、playwright、ai-edge-litert，训练舌头网络另要 torch。`_tmp` 是评测脚本的临时目录，都以 `09_Face` 为当前目录。
@@ -98,6 +121,6 @@ python3 -B 工程/live.py         # 生成实时识别网页
 - **真人照片**：[puff_net.json](工程/puff_net.json)、[face_net.json](工程/face_net.json) 和 [real_net.json](工程/real_net.json) 学过 Multiface（Meta，[CC BY-NC 4.0](https://github.com/facebookresearch/multiface)）里 10 个人的照片和三维脸，只能非商用。照片和三维脸不在仓库里。
 - **舌头网络**：[tongue_net.json](工程/tongue_net.json) 只用三维头造的图训练，没有用真人照片。
 - **情绪模型**：[EmotiEffLib](https://github.com/sb-ai-lab/EmotiEffLib)。代码是 Apache-2.0，权重用 AffectNet 训练，那个照片集只允许做研究。
-- **三维头**：[Google GNM](https://github.com/google/GNM)，按它自己的许可使用。
+- **三维头**：[Google GNM](https://github.com/google/GNM)，Apache-2.0。网页用的小表见 [03_Assets/Face](../03_Assets/Face/README.md)。
 - **GLR、GMR**：谷歌，Apache-2.0。模型文件不在仓库里。
 - **面部点**：[MediaPipe](https://github.com/google-ai-edge/mediapipe) Face Landmarker。

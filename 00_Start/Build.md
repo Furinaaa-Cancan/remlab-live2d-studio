@@ -37,6 +37,7 @@ After changes to player code such as `dance.js` or `expressions.js`, run `python
 | `02_Source/face_ui.js`, `02_Source/face_ui.css` | 两页共用的曲线、眼睛、麦克风、灵敏度与本地设置 · Shared tracking controls and preferences |
 | `02_Source/face_calibration.js`、`face_profile.js`、`face_surface.js`、`face_fit_ui.js`、`face_fit.css` | 个人校准、视线、标准参数和角色定位面板 |
 | `02_Source/face_kit.py` | 从同一套代码生成[独立面捕模块](FaceTrackingKit.zip)，接入方式见[使用说明](FaceTrackingKit.md) |
+| `02_Source/live_face*.js`、`live_face.py`、`live_face.css`、`03_Assets/Face/` | 桑多涅「新表情（试用）」的开关、按需下载和对接，算法在 [`09_Face`](../09_Face/README.md) · The optional expressions switch |
 | `02_Source/tracking_tests/` | 映射测试、假设备浏览器检查和录像对比 · Mapping tests, simulated inputs and recording comparisons |
 
 在仓库根目录运行 `python3 02_Source/portal.py --hands` 可用当前面捕、手捕及渲染源码重建测试用的 `01_Player/Handcap.html`。更新[公开版](../01_Player/Live.html)还需执行下方的网页导出步骤。`python3 02_Source/hand_test.py` 重建独立手部检测页（本地生成 `HandTest.html`）。[操作和复测说明](HandTracking.md)
@@ -145,6 +146,10 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 两页先加载站姿预览和当前角色。只有在用户启用摄像头后，网页才会载入识别模型和启动识别线程。识别线程先共用面部识别所需的文件，再加载姿态与双手模型。WASM、姿态和手部文件按最多 3 MiB 分块，失败只重试对应的块。向下滚动或直达海报锚点时，页面才启动海报并加载相应图表。三段台词仅在点击时请求。
 
 网页导出保留哥伦比娅纹理的原始分辨率与透明通道，颜色采用 WebP 有损压缩。复用相同的纹理，去掉始终被可动袖子替代的四个静态袖片。九向网格每个坐标最多偏移 1/512 原图像素，风动场与 635 帧手部记录无损还原。原始立绘和离线验收文件不受影响。
+
+桑多涅摄像头卡片里的「新表情（试用）」默认关闭。打开后才下载约 0.9 MB 的包，失败或关闭时换回原来的表情。公开网页不带只许研究用的情绪模型，本机构建可加 `--mood <文件夹>`，见 [09_Face](../09_Face/README.md#网页里的试用版)。
+
+Sandrone's 新表情 switch is off by default and downloads its 0.9 MB pack only when turned on.
 
 网页导出时，两位角色共用面部、肩部和手部识别。手掌和手腕相符时可在首帧响应，证据不足时等待下一次观测。双手中有一只短暂漏检时，识别线程会在剩余时间允许的情况下，按上一对手掌的位置复查当前画面。两位角色各自保留服装、动作幅度和绘制方式。导出不会改写两份离线播放器。
 
