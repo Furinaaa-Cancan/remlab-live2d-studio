@@ -648,10 +648,10 @@ html{scroll-behavior:smooth}
 .wf-solve .err{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px;padding-left:6px}
 .wf-solve .err b{font-size:clamp(34px,3.6vw,54px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .wf-solve .err span{font-size:12px;line-height:1.4;color:var(--mute);max-width:16ch}
-.wf-solve .top{padding-left:6px}
-.wf-solve .top div{display:grid;grid-template-columns:9.4em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.9;color:var(--ink)}
-.wf-solve .top i{height:7px;background:#17212b12;border-radius:2px;overflow:hidden}
-.wf-solve .top b{display:block;height:100%;background:var(--red);border-radius:2px}
+.wf-solve .mix{padding-left:6px}
+.wf-solve .mix div{display:grid;grid-template-columns:9.4em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.9;color:var(--ink)}
+.wf-solve .mix i{height:7px;background:#17212b12;border-radius:2px;overflow:hidden}
+.wf-solve .mix b{display:block;height:100%;background:var(--red);border-radius:2px}
 .wf-hand-controls input[type=range]{flex:1;min-width:60px;accent-color:#b93341}
 .wf-hand-controls output{font:11.5px var(--mono);color:var(--mute)}
 .wf-chart{position:relative;padding:8px 6px 4px}
@@ -664,7 +664,7 @@ html{scroll-behavior:smooth}
 .wf-chart path{fill:none}
 .wf-chart .grid{stroke:#17212b14}.wf-chart .axis{stroke:#17212b80}
 .wf-chart .mark{stroke:#17212b80;stroke-dasharray:4 4}
-.wf-chart .line{stroke:var(--c);stroke-width:2.2;stroke-linejoin:round}
+.wf-chart .curve{stroke:var(--c);stroke-width:2.2;stroke-linejoin:round}
 .wf-chart .cross{stroke:#17212b55}
 .wf-chart .dot{fill:var(--c);stroke:#fff;stroke-width:2}
 .wf-chart .tip{position:absolute;top:14px;left:0;padding:6px 10px;border-radius:4px;background:#0b1118ee;color:#c9d3dd;font-size:11.5px;line-height:1.6;pointer-events:none;opacity:0;transition:opacity .12s;white-space:nowrap}
@@ -1166,7 +1166,7 @@ html{scroll-behavior:smooth}
    <figure class="wf-fig" id="wf-solve"><div class="wf-sub"><b>a</b>Solving for the actions<i>35 real solver steps</i></div>
     <div class="wf-solve wf-frame"><svg viewBox="0 0 330 330" role="img" aria-label="Target face outline and current solution"></svg>
      <div><p class="wf-formula">min ‖<span class="c">P w</span> − <span class="x">d</span>‖² + λ‖w‖², &nbsp;w ≥ 0</p>
-      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="top"></div></div></div>
+      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="mix"></div></div></div>
     <div class="wf-hand-controls"><button type="button" class="wf-btn">Replay</button><input type="range" min="0" max="34" value="34" aria-label="Solver step"><output>34 / 34</output></div>
     <figcaption class="wf-cap"><b>Figure 21.</b><span class="wf-dot" style="--c:var(--gold)"></span>d is the measured displacement in millimetres after head turn and distance are removed. <span class="wf-dot" style="--c:var(--red)"></span>P w is the face the current actions produce. Actions change one at a time and never run backwards, and λ favours small answers. The error falls from 13.8 to 1.5 mm.</figcaption></figure>
    <div>
@@ -3358,7 +3358,7 @@ near(solve, async () => {
   const gaps = node(svg, 'path', {class: 'gap'});
   node(svg, 'path', {d: path(data.target), class: 'goal'});
   const now = node(svg, 'path', {class: 'now'});
-  const names = solve.querySelector('.top'), error = solve.querySelector('.err b');
+  const names = solve.querySelector('.mix'), error = solve.querySelector('.err b');
   const bars = Array.from({length: 5}, () => { const e = document.createElement('div'); e.innerHTML = '<span></span><i><b></b></i>'; names.appendChild(e); return e; });
   const last = data.steps.length - 1;
   const order = data.weights[last].map((w, i) => [w, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(a => a[1]);
@@ -3406,7 +3406,7 @@ function chart(box, o) {
     node(svg, 'text', {x: m.y != null ? W - R : X(m.x) + 6, y: m.y != null ? Y(m.y) - 6 : T + 10, 'text-anchor': m.y != null ? 'end' : 'start', class: 'note'}, m.text);
   }
   for (const s of o.series) {
-    node(svg, 'path', {d: s.points.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(''), class: 'line', style: `--c:${s.color}`});
+    node(svg, 'path', {d: s.points.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(''), class: 'curve', style: `--c:${s.color}`});
     const [x, y, anchor] = s.at;
     node(svg, 'circle', {cx: X(x) + (anchor === 'end' ? 4 : -4), cy: Y(y) - 4, r: 4, fill: s.color});
     node(svg, 'text', {x: X(x) + (anchor === 'end' ? -5 : 5), y: Y(y), 'text-anchor': anchor, class: 'name'}, s.name);
