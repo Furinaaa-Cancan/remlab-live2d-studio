@@ -1,4 +1,4 @@
-// Figures 17 and 20–24: loops, the recorded run of the face algorithm, its
+// Figures 17, 20 and 22–25: loops, the recorded run of the face algorithm, its
 // solver, the two response charts and the scripted scene. Every value comes
 // from 03_Assets/Workflow/readings.json except the spring curves, which are
 // integrated here from the parameters in use.
@@ -129,7 +129,7 @@ near(run, async () => {
   chips.forEach(b => b.addEventListener('click', () => go(b.dataset.frame - data.first)));
 });
 
-// ---- Figure 21: the solver, one real intermediate state per step.
+// ---- Figure 22: the solver, one real intermediate state per step.
 const solve = document.getElementById('wf-solve');
 near(solve, async () => {
   const data = (await load()).solve;
@@ -178,7 +178,7 @@ near(solve, async () => {
   if (!still) seen(solve, () => { if (!solve.dataset.done) { solve.dataset.done = 1; replay(); } }, null, .6);
 });
 
-// ---- Figures 22 and 23: line charts with a crosshair.
+// ---- Figures 23 and 24: line charts with a crosshair.
 function chart(box, o) {
   const W = box.clientWidth < 480 ? 390 : 620, H = 262, L = 36, R = 14, T = 16, B = 40;
   const svg = node(box, 'svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label});
@@ -249,7 +249,7 @@ near(document.getElementById('wf-springs'), () => {
              {name: 'Cheek, 3.3 Hz, ζ 0.38', color: '#a87b22', points: response(3.3, .38), at: [.36, .06, 'start']}]});
 });
 
-// ---- Figure 24: script and scene.
+// ---- Figure 25: script and scene.
 const act = document.getElementById('wf-act');
 near(act, () => {
   const video = act.querySelector('video'), list = act.querySelector('.wf-beats'), beats = [...list.children];
