@@ -58,7 +58,7 @@ def prepare(page, origin):
             return img;
         });
         for (const video of board.querySelectorAll('video')) {
-            // Figure 24 already shows a still under its player.
+            // Figure 25 already shows a still under its player.
             if (!video.dataset.poster) continue;
             const still = new Image();
             still.className = video.className;

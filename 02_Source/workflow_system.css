@@ -89,6 +89,9 @@
 .wf-pipeline .end{border-color:var(--red);background:#b933410f}
 .wf-pipeline b{display:block;font-size:12.5px;line-height:1.35}
 .wf-pipeline span{display:block;font-size:11px;line-height:1.45;color:var(--mute)}
+.wf-reading{grid-template-columns:minmax(0,.8fr) minmax(0,3.1fr) repeat(3,minmax(0,1fr))}
+.wf-reading .end:nth-child(3)::before{content:"";position:absolute;top:50%;right:100%;width:16px;height:1px;background:var(--ink)}
+.wf-reading .end:nth-child(n+4){margin-left:16px}
 
 /* 11 Face */
 .wf-run .wf-box{padding:clamp(10px,1.2vw,18px);background-size:auto}
@@ -154,10 +157,11 @@
 .wf-chart .tip i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%}
 
 /* 12 Evaluation */
-.wf-held td:nth-child(n+4){white-space:nowrap;min-width:104px}
+.wf-held td:nth-child(n+3){white-space:nowrap;min-width:104px}
 .wf-share{display:inline-block;vertical-align:1px;width:calc(100% - 38px);max-width:120px;height:8px;margin-right:7px;border-radius:2px;background:#17212b12;overflow:hidden}
 .wf-share i{display:block;height:100%;width:0;margin:0;border-radius:2px;background:#8b97a5}
-.wf-share.best i{background:#2084a8}.wf-share.bad i{background:#b93341}
+.wf-share.ours i{background:#2084a8}
+.wf-held .ours td{background:#2084a812}
 .wf-n{font-weight:700;font-variant-numeric:tabular-nums}
 .wf-sources{min-width:760px}
 
@@ -211,6 +215,7 @@
   .wf-part{align-items:start}
   .wf-pipeline{grid-template-columns:minmax(0,1fr);gap:9px}
   .wf-pipeline .mid{margin:0;padding:0;border:0}
+  .wf-reading .end:nth-child(n+4){margin-left:0}
   .wf-pipeline :is(.mid>div,.end)::before,.wf-pipeline :is(.mid>div,.end)::after{display:none}
   .wf-run .views{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wf-run .views figure:last-child{grid-column:1/-1}
@@ -227,7 +232,7 @@
   #workflow .wf-skinning{grid-template-columns:36% minmax(0,1fr)}
   .wf-views .wf-formula{font-size:11.5px;padding-inline:4px}
   .wf-held{font-size:11.5px}
-  .wf-held td:nth-child(n+4){min-width:0}
+  .wf-held td:nth-child(n+3){min-width:0}
   .wf-share{display:none}
   .wf-desk>div{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wf-desk img:first-child{grid-row:auto;grid-column:1/-1}
