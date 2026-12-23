@@ -89,6 +89,9 @@
 .wf-pipeline .end{border-color:var(--red);background:#b933410f}
 .wf-pipeline b{display:block;font-size:12.5px;line-height:1.35}
 .wf-pipeline span{display:block;font-size:11px;line-height:1.45;color:var(--mute)}
+.wf-reading{grid-template-columns:minmax(0,.8fr) minmax(0,3.1fr) repeat(3,minmax(0,1fr))}
+.wf-reading .end:nth-child(3)::before{content:"";position:absolute;top:50%;right:100%;width:16px;height:1px;background:var(--ink)}
+.wf-reading .end:nth-child(n+4){margin-left:16px}
 
 /* 11 Face */
 .wf-run .wf-box{padding:clamp(10px,1.2vw,18px);background-size:auto}
@@ -104,10 +107,14 @@
 .wf-run .reads{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(6px,.9vw,14px);margin-top:16px}
 .wf-run h4{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid #ffffff26;font:650 13px/1.4 var(--sans);color:#fff!important}
 .wf-run h4 i{font:10.5px var(--mono);color:#93a0ae}
-.wf-run .acts .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(12px,1.6vw,28px)}
+.wf-run .mms .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(12px,1.6vw,28px)}
 .wf-run .emos .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 .wf-run .rows div{display:grid;grid-template-columns:9.6em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.95;color:#7f8c99;transition:color .15s}
 .wf-run .emos .rows div{grid-template-columns:4.8em minmax(0,1fr)}
+.wf-run .mms .rows div{grid-template-columns:8.4em minmax(0,1fr) 3.2em}
+.wf-run .mms .rows i{position:relative;background:linear-gradient(#ffffff59,#ffffff59) center/1px 100% no-repeat #ffffff14}
+.wf-run .mms .rows i b{position:absolute;top:0}
+.wf-run .mms .rows em{font:11px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
 .wf-run .rows .on{color:#e9eef3}
 .wf-run .rows i{height:7px;border-radius:2px;background:#ffffff14;overflow:hidden}
 .wf-run .rows i b{display:block;height:100%;background:#4fb6cf;border-radius:2px}
@@ -127,6 +134,8 @@
 .wf-solve .wf-formula{padding:8px 6px;border:0;font:italic 600 clamp(14px,1.2vw,17px) "Times New Roman",Georgia,serif;text-align:left}
 .wf-solve .err{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px;padding-left:6px}
 .wf-solve .err b{font-size:clamp(34px,3.6vw,54px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.wf-solve .err{transition:opacity .25s}
+.wf-solve .err:not(.on){opacity:.45}
 .wf-solve .err span{font-size:12px;line-height:1.4;color:var(--mute);max-width:16ch}
 .wf-solve .mix{padding-left:6px}
 .wf-solve .mix div{display:grid;grid-template-columns:9.4em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.9;color:var(--ink)}
@@ -154,10 +163,11 @@
 .wf-chart .tip i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%}
 
 /* 12 Evaluation */
-.wf-held td:nth-child(n+4){white-space:nowrap;min-width:104px}
+.wf-held td:nth-child(n+3){white-space:nowrap;min-width:104px}
 .wf-share{display:inline-block;vertical-align:1px;width:calc(100% - 38px);max-width:120px;height:8px;margin-right:7px;border-radius:2px;background:#17212b12;overflow:hidden}
 .wf-share i{display:block;height:100%;width:0;margin:0;border-radius:2px;background:#8b97a5}
-.wf-share.best i{background:#2084a8}.wf-share.bad i{background:#b93341}
+.wf-share.ours i{background:#2084a8}
+.wf-held .ours td{background:#2084a812}
 .wf-n{font-weight:700;font-variant-numeric:tabular-nums}
 .wf-sources{min-width:760px}
 
@@ -211,6 +221,7 @@
   .wf-part{align-items:start}
   .wf-pipeline{grid-template-columns:minmax(0,1fr);gap:9px}
   .wf-pipeline .mid{margin:0;padding:0;border:0}
+  .wf-reading .end:nth-child(n+4){margin-left:0}
   .wf-pipeline :is(.mid>div,.end)::before,.wf-pipeline :is(.mid>div,.end)::after{display:none}
   .wf-run .views{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wf-run .views figure:last-child{grid-column:1/-1}
@@ -218,7 +229,7 @@
   .wf-run .views figcaption i{display:none}
   .wf-run .views figure:last-child figcaption i{display:inline}
   .wf-run .reads{grid-template-columns:minmax(0,1fr);gap:16px}
-  .wf-run .acts .rows{gap:0 14px}
+  .wf-run .mms .rows{grid-template-columns:minmax(0,1fr)}
   .wf-run .rows div{grid-template-columns:7.8em minmax(0,1fr);font-size:11px}
   .wf-solve{grid-template-columns:minmax(0,1fr);padding:8px 12px 14px}
   .wf-solve svg{max-width:300px;margin:auto}
@@ -227,7 +238,7 @@
   #workflow .wf-skinning{grid-template-columns:36% minmax(0,1fr)}
   .wf-views .wf-formula{font-size:11.5px;padding-inline:4px}
   .wf-held{font-size:11.5px}
-  .wf-held td:nth-child(n+4){min-width:0}
+  .wf-held td:nth-child(n+3){min-width:0}
   .wf-share{display:none}
   .wf-desk>div{grid-template-columns:repeat(2,minmax(0,1fr))}
   .wf-desk img:first-child{grid-row:auto;grid-column:1/-1}

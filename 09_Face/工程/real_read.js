@@ -49,6 +49,19 @@ function makeRealRead(NET){
     for(let n=0;n<40;n++)for(let a=0;a<J;a++){let v=b[a];for(let c=0;c<J;c++)if(c!==a)v-=H[a][c]*y[c];y[a]=clip(v/H[a][a],F.lo[a],F.hi[a])}
     const o=Float64Array.from(x0);for(let a=0;a<J;a++)o[ix[a]]+=ok*(y[a]-x0[ix[a]]);return o;
   }
-  return {feed,read,settle,finish,fit,puffed,names,get out(){return out},get id(){return NET.id},get tip(){return tip},calibrate(){zero=body=mouth=tip=null;first=[];spare=[];start=null;corr=null;past=[];pend=null;out=null},get ready(){return !!zero}};
+  // 给「判断情绪」用的动作：画面跟毫米走就够了，判断要知道的是「他有没有使劲」。1＝真人做足（10 个人各自最用力的那一下，取中位，毫米）
+  // 眉毛和下眼皮直接看毫米：三维头闭眼会把眉毛带下来，真人不会，换算成动作时补的那点「提眉心」不能当成难过。嘴角和鼻子要先扣掉张嘴带动的，再把微动作并回大动作。整条眉毛都抬着的不是难过
+  const FULL={'嘴角':7.5,'眉压':2.6,'眉内扬':3,'下睑':2.5,'皱鼻':3.8,'扯嘴':9.9};
+  function judge(x,id,mm){
+    const F=NET.fit,g=(r,a)=>F.G[at(r)][F.acts.indexOf(a)],o=x.slice(),pos=v=>clip(v,0,1.25);let nose=0;
+    for(const [s,t,c] of [['L','R','左'],['R','L','右']]){
+      const up=['嘴角扬'+s,'嘴角扬'+t,'嘴角撇'+s,'嘴角撇'+t,'微嘴角高 '+c].reduce((v,k)=>v+g('嘴角高 '+c,k)*x[id[k]],0)/FULL['嘴角'],[bi,bo,low]=['眉头 ','眉尾 ','下睑 '].map(k=>mm[at(k+c)]);
+      o[id['嘴角扬'+s]]=pos(up);o[id['嘴角撇'+s]]=pos(-up);o[id['眉压'+s]]=pos(-bi/FULL['眉压']);o[id['眉内扬'+s]]=pos((bi-bo)/FULL['眉内扬'])*(1-step(1.4,3.2,bo));o[id['下睑'+s]]=pos(low/FULL['下睑']);
+      nose+=(g('鼻翼 '+c,'皱鼻')*x[id['皱鼻']]+g('鼻翼 '+c,'微鼻翼 '+c)*x[id['微鼻翼 '+c]])/FULL['皱鼻']/2;
+    }
+    o[id['皱鼻']]=pos(nose);o[id['扯嘴']]=pos((g('嘴宽','扯嘴')*x[id['扯嘴']]+g('嘴宽','微嘴宽')*x[id['微嘴宽']])/FULL['扯嘴']);
+    o.brow=['眉头','眉尾'].map(k=>(mm[at(k+' 左')]+mm[at(k+' 右')])/2/5.2);return o;
+  }
+  return {feed,read,settle,finish,fit,judge,puffed,names,get out(){return out},get id(){return NET.id},get tip(){return tip},calibrate(){zero=body=mouth=tip=null;first=[];spare=[];start=null;corr=null;past=[];pend=null;out=null},get ready(){return !!zero}};
 }
 if(typeof module!=='undefined')module.exports={makeRealRead};
