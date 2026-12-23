@@ -23,7 +23,7 @@ test('both players and both layer viewers are present', () => {
 
 test('only the expected Pages assets ship and each hash matches its bytes', () => {
   const expected = [
-    'scene.bin', 'columbina.bin', 'bundle.bin', 'loader.bin', 'face.bin',
+    'scene.bin', 'expression.bin', 'columbina.bin', 'bundle.bin', 'loader.bin', 'face.bin',
     ...Array(3).fill('hand.bin'), ...Array(3).fill('pose.bin'), ...Array(4).fill('wasm.bin'),
     'line0.m4a', 'line1.m4a', 'line2.m4a',
     'nine.webp', 'nine.jpg', 'nine.mp4',
