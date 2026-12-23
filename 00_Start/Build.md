@@ -167,16 +167,16 @@ node --test 02_Source/tracking_tests/test_hand_input.cjs 02_Source/tracking_test
 
 最后一条需要 Playwright 和 Chromium，使用浏览器的合成画面测试预览、弱网重试、按需启动、资源复用、离屏暂停、返回恢复及关闭摄像头。去掉 `--synthetic` 会使用上文的本地录制素材，额外验证人脸和身体姿态识别。
 
-海报和两份 README 共用[网页海报源文件](../02_Source/site_workflow.py)。在上面的网页构建完成后，用同一终端的 `$out` 重建 HTML、制作记录的横幅和 2400 像素宽的海报切片。导出切片需要 Playwright、Chromium 和 Pillow。
+海报和两份 README 共用[第一、二部分](../02_Source/site_workflow.py)和[总览及第三、四部分](../02_Source/site_system.py)的源文件。在上面的网页构建完成后，用同一终端的 `$out` 重建 HTML、制作记录的横幅和 2400 像素宽的海报切片。导出切片需要 Playwright、Chromium 和 Pillow。
 
 ```sh
 python3 02_Source/poster_html.py
 python3 02_Source/poster_bands.py --dist "$out/dist" --out 00_Start/Poster
 ```
 
-直接打开 `00_Start/Poster/index.html` 即可离线查看图表。顶部、图 4（Split tree）或图 12 的头像同步切换主图、原画坐标、逐轮拆分、拆分树、眼层、图层目录和分件浏览。点击树上的编号可查看对应拆分轮次。点击 Open 打开当前角色的单文件播放器。两套海报使用各自的分层清单和图集，哥伦比娅从 4 层起步，经过 12、15、20 和 22 层。需要重新打包她的图集时，在构建网页前运行 `python3 02_Source/columbina_poster_assets.py "哥伦比娅_人物设定的路径"`。第 6c 节使用 `03_Assets/Hands/` 的角色截图和 635 帧腕部相对坐标，以及 `04_Media/HandJointCheck.mp4` 的食指弯曲测试。页面不需要原始测试录像。
+直接打开 `00_Start/Poster/index.html` 即可离线查看图表。顶部、图 5（Split tree）或图 13 的头像同步切换主图、原画坐标、逐轮拆分、拆分树、眼层、图层目录和分件浏览。点击树上的编号可查看对应拆分轮次。点击 Open 打开当前角色的单文件播放器。两套海报使用各自的分层清单和图集，哥伦比娅从 4 层起步，经过 12、15、20 和 22 层。需要重新打包她的图集时，在构建网页前运行 `python3 02_Source/columbina_poster_assets.py "哥伦比娅_人物设定的路径"`。第 9 节使用 `03_Assets/Hands/` 的角色截图和 635 帧腕部相对坐标，以及 `04_Media/HandJointCheck.mp4` 的食指弯曲测试。页面不需要原始测试录像。第三、四部分的截图、录制片段和读数由 `02_Source/workflow_system.py` 打包进 `03_Assets/Workflow/`，构建时直接读取。
 
-Open [localhost:8080](http://localhost:8080/) and switch players with the portraits. Switching stops capture. The new player waits for a click before starting the camera. To rebuild the offline poster and both README image sets, run the two poster commands above after building the site. The HTML embeds both sets of layers. The portraits switch Figures 1–5, 12 and 13 in place. Select a numbered cut in the tree to replay that round. Open launches the selected player. The image export uses Playwright, Chromium and Pillow.
+Open [localhost:8080](http://localhost:8080/) and switch players with the portraits. Switching stops capture. The new player waits for a click before starting the camera. To rebuild the offline poster and both README image sets, run the two poster commands above after building the site. The HTML embeds both sets of layers. The portraits switch Figures 2–6, 13 and 14 in place. Select a numbered cut in the tree to replay that round. Open launches the selected player. The image export uses Playwright, Chromium and Pillow.
 
 两位角色、手部素材和网页构建文件的清单见 [CI 工作流](../.github/workflows/ci.yml)。发布时在 `main` 上手动运行 [Publish the interactive demo](../.github/workflows/pages.yml)，通过同一组检查后才会部署。
 

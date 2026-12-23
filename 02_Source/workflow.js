@@ -1,4 +1,4 @@
-// Figures 1–5, 12 and 13 share the selected character's own source material.
+// Figures 2–6, 13 and 14 share the selected character's own source material.
 // The Sandrone case study retains its own materials when the comparison changes.
 (() => {
 'use strict';
@@ -283,7 +283,7 @@ function partsList(model, all = false) {
 const N0 = M.flow.names;
 const pad3 = n => String(n).padStart(3, '0');
 
-// ---------------------------------------------------------------- Figure 1
+// ---------------------------------------------------------------- Figure 2
 const sandNames = {};
 sandNames.portrait = ['Codex illustration', '1122 × 1402 source · 960 × 1200 canvas'];
 for (const k in N0) sandNames[fkey(k)] = [N0[k], flowName(k)];
@@ -312,7 +312,7 @@ const sandPipe = [
   {k: '04', t: 'Nano Banana 3 inpainting', d: 'neck, back of head, eyes and mouth; masked compositing', n: '3', u: 'syntheses', tool: 'NB3', tone: T.face, stage: 4, hot: 'r:27', sec: 'wf-s4'},
   {k: '05', t: 'Python refinement', d: '15 → 28 → 103 parts + background', n: '104', u: 'layers', tool: 'Python', tone: T.cos, stage: 6, sec: 'wf-s6'},
   {k: '06', t: 'Nine-view mesh + corner blend', d: 'Rem v34 geometry with sampled diagonals', n: '9', u: 'directions', tool: 'Python', tone: T.hair, stage: 7, sec: 'wf-s7'},
-  {k: '07', t: 'Physics · expression · skeleton', d: 'applied to the same 103 parts', n: '9', u: 'replacement parts', tool: 'WebGL 2', tone: T.neck, stage: 7, sec: 'vision'},
+  {k: '07', t: 'Physics · expression · skeleton', d: 'applied to the same 103 parts', n: '9', u: 'replacement parts', tool: 'WebGL 2', tone: T.neck, stage: 7, sec: 'wf-s8'},
   {k: '08', t: 'Real-time render · single HTML', d: 'on-device face and hand tracking', n: '60', u: 'fps', tool: 'WebGL 2', tone: T.flow, stage: 7, sec: 'vision'},
 ];
 
@@ -432,7 +432,7 @@ function renderHeroControls() {
   pipe.replaceChildren();
   scrub.replaceChildren();
   $('#wf-hero-caption').innerHTML = sheet === M ? originalHeroCaption :
-    '<b>Figure 1.</b>Columbina, v10. Follow the white feather ornaments, hair and dress from the first four Flow layers to the 104-layer PSD. The catalogue includes nine expression replacements. Figures 12 and 13 use the same selection.';
+    '<b>Figure 2.</b>Columbina, v10. Follow the white feather ornaments, hair and dress from the first four Flow layers to the 104-layer PSD. The catalogue includes nine expression replacements. Figures 13 and 14 use the same selection.';
   sheet.groups.forEach((g, i) => {
     const n = sheet.parts.filter(p => p.group === i).length;
     const s = h('span', null, legend); s.style.setProperty('--tone', GROUP_TONE[i]);
@@ -442,7 +442,7 @@ function renderHeroControls() {
     const li = h('li', null, pipe), b = h('button', null, li);
     b.type = 'button';
     b.style.setProperty('--tone', p.tone);
-    b.innerHTML = `<span class="k">${p.k}</span><b>${p.t}<span class="tool">${p.tool}</span></b><span class="n">${p.n}<i>${p.u}</i></span><small>${p.d} <a href="#${p.sec}">${p.sec === 'wf-hero' ? 'Fig. 1' : p.sec === 'wf-split-tree' ? 'Fig. 4' : p.sec === 'wf-hands' ? '§6c' : '§' + (p.sec === 'vision' ? 8 : p.sec.slice(4))}</a></small>`;
+    b.innerHTML = `<span class="k">${p.k}</span><b>${p.t}<span class="tool">${p.tool}</span></b><span class="n">${p.n}<i>${p.u}</i></span><small>${p.d} <a href="#${p.sec}">${p.sec === 'wf-hero' ? 'Fig. 2' : p.sec === 'wf-split-tree' ? 'Fig. 5' : p.sec === 'wf-hands' ? '§9' : '§' + (p.sec === 'vision' ? 10 : p.sec.slice(4))}</a></small>`;
     b.addEventListener('click', ev => {
       if (ev.target.closest('a')) return;
       stopAuto(); showStage(p.stage, i);
@@ -646,7 +646,7 @@ flow.onUser = stopFlow;
 if (REDUCE) $('#wf-auto').setAttribute('aria-pressed', 'false');
 whenReady(flowLoop);
 
-// Figure 4. Place each terminal part in its original (pre-correction) column.
+// Figure 5. Place each terminal part in its original (pre-correction) column.
 // The longest path determines the height. Uncut roots also occur in the final row.
 function makeTree(record, parents, leaves) {
   const {names, rounds, first, composite} = record.flow;
@@ -938,7 +938,7 @@ let updateExplorer, drawExplorer;
     $('#wf-parts-title').textContent = actorName() + ' · All 103 parts';
     $('#wf-split-title').textContent = actorName() + ' · ' + sheet.refined.length + ' → 103';
     caption.innerHTML = sheet === M ? sandCaption :
-      '<b>Figure 13.</b>Columbina. Select a source layer to trace its parts back to their original positions. The 22-layer composite includes the background and two NB3 repairs. The + group contains the back of the head and nine expression replacements.';
+      '<b>Figure 14.</b>Columbina. Select a source layer to trace its parts back to their original positions. The 22-layer composite includes the background and two NB3 repairs. The + group contains the back of the head and nine expression replacements.';
     SOURCES = sheet.refined.map((r, i) => ({key:r.key, name:r.name, no:String(i + 1).padStart(2, '0')}))
       .filter(r => kidsOf(r.key).length);
     SOURCES.push({key:'add', no:'+', name:sheet === M ? 'Synthesised by NB3 / Flow' : 'Synthesised by NB3'});
@@ -1230,7 +1230,7 @@ requestSheet(initial);
 }
 }
 
-// §6c. Both rigs use the same numbered reference frame. The diagrams contain
+// §9. Both rigs use the same numbered reference frame. The diagrams contain
 // character-space offsets from the wrist, without video or camera input.
 function handStudy() {
   const study = document.getElementById('wf-hands');

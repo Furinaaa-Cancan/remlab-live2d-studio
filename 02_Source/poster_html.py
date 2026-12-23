@@ -12,6 +12,10 @@ def inline_asset(key, data, extension):
     return f"data:{mime};base64," + b64encode(data).decode()
 
 
+# Tells site_system.py to embed the recorded readings as well.
+inline_asset.embeds = True
+
+
 def render(path):
     # No player scripts or camera permissions are needed by the poster.
     board = workflow_section(inline_asset)
@@ -28,7 +32,7 @@ def render(path):
     page = """<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>From a Single Illustration to a 104-Layer Real-Time Character · REM Lab</title>
+<title>From One Illustration to a Character That Performs With You · REM Lab</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#fffdf8}
 button,input,select{font:inherit}button{cursor:pointer}img,video{max-width:100%}
 </style></head><body>""" + board + '</body></html>'

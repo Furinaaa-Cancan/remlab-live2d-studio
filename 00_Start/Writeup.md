@@ -2,7 +2,7 @@
 
 <h1 align="center">REM Lab · Live2D · 制作记录</h1>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow"><img src="Poster/Banner.jpg" width="100%" alt="Poster title: From a Single Illustration to a 104-Layer Real-Time Character, © 2026 REM Lab"></a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow"><img src="Poster/Banner.jpg" width="100%" alt="Poster title: From One Illustration to a Character That Performs With You, © 2026 REM Lab"></a></p>
 
 <p align="center"><b>从一张原画到 104 层实时角色</b><br>Tabbit 操作 Google Flow 拆分图层 · Nano Banana 3 补画遮挡区域 · Python 精拆与重建 · 九向网格与四角合成</p>
 

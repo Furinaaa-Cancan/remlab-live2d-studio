@@ -1,7 +1,7 @@
 """Export the shared README poster bands from a site_capture.py --dist build.
 
 Run with Python, Pillow and Playwright Chromium installed. Write Banner.jpg for the
-write-ups and Page/{01–06,Hands}.jpg for the READMEs. Leave the Lab footers intact.
+write-ups and Page/{01–12}.jpg for the READMEs. Leave the Lab footers intact.
 """
 
 import argparse
@@ -34,6 +34,11 @@ def poster_html(dist):
     return head + "</head><body>" + html[opening:end] + "</body></html>"
 
 
+def fit(page):
+    height = page.locator("#workflow").evaluate("el => Math.ceil(el.getBoundingClientRect().height)")
+    page.set_viewport_size({"width": WIDTH, "height": height})
+
+
 def prepare(page, origin):
     # Freeze the clock so the two WebGL stages finish their staggered tweens
     # together. Reduced motion stops the site's automatic stage changes.
@@ -53,6 +58,8 @@ def prepare(page, origin):
             return img;
         });
         for (const video of board.querySelectorAll('video')) {
+            // Figure 24 already shows a still under its player.
+            if (!video.dataset.poster) continue;
             const still = new Image();
             still.className = video.className;
             still.src = video.poster || video.dataset.poster;
@@ -73,9 +80,16 @@ def prepare(page, origin):
         board.querySelector('#wf-chips button[data-key="r:26"]').click();
     }""")
     # All IntersectionObservers must see their figures before advancing time.
-    height = page.locator("#workflow").evaluate("el => Math.round(el.getBoundingClientRect().height)")
-    page.set_viewport_size({"width": WIDTH, "height": height})
+    fit(page)
     page.wait_for_selector("#wf-s6b.in", state="attached")
+    # Headless Chromium has no H.264, so the two players settle on their stills.
+    page.wait_for_function("""() => ['wf-run', 'wf-act'].every(id => {
+        const box = document.getElementById(id);
+        return box.querySelector('output').textContent === 'Still picture' || box.classList.contains('live');
+    }) && document.querySelector('#wf-solve .now').getAttribute('d')
+       && document.querySelector('#wf-hold svg') && document.querySelector('#wf-springs svg')""")
+    # The figures drawn above made the poster taller.
+    fit(page)
     page.clock.fast_forward(3000)
     page.evaluate("""() => {
         for (const [id, value] of Object.entries({
@@ -97,8 +111,9 @@ def bands(page):
         const grid = document.querySelector('.wf-grid');
         const halfGap = Math.ceil(parseFloat(getComputedStyle(grid).rowGap) / 2);
         const cuts = [['01', 0]];
-        for (const [name, id] of [['02','wf-s1'], ['03','wf-s3'], ['04','wf-s5'],
-                                  ['05','wf-s6b'], ['Hands','wf-hands'], ['06','wf-s7']]) {
+        for (const [name, id] of [['02','wf-part-1'], ['03','wf-s1'], ['04','wf-s3'], ['05','wf-s5'],
+                                  ['06','wf-s6b'], ['07','wf-part-2'], ['08','wf-hands'], ['09','wf-part-3'],
+                                  ['10','wf-face'], ['11','wf-results'], ['12','wf-part-4']]) {
             const row = document.getElementById(id);
             cuts.push([name, Math.round(row.getBoundingClientRect().top - halfGap)]);
         }
@@ -114,7 +129,7 @@ def bands(page):
             if image.size != size:
                 raise ValueError(f"{name}.jpg expected {size}, got {image.size}")
             encoded = BytesIO()
-            image.convert("RGB").save(encoded, "JPEG", quality=86 if name == "06" else 84, progressive=True)
+            image.convert("RGB").save(encoded, "JPEG", quality=84, progressive=True)
             result[name + ".jpg"] = encoded.getvalue()
             print(f"{name}.jpg  {size[0]} × {size[1]}")
     return result
