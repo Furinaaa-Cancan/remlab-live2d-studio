@@ -193,13 +193,13 @@ def face(asset, section, readings):
      <figure><img data-src="{asset('face-3')}" width="520" height="520" alt="Sandrone laughing with the same expression"><canvas width="520" height="520"></canvas><figcaption><b>4</b>Draw the movement<i>one spring per feature</i></figcaption></figure>
     </div>
     <div class="reads">
-     <div class="acts"><h4>2 · Actions<i>share of full range</i></h4><div class="rows"></div></div>
+     <div class="mms"><h4>2 · Readings to match<i>mm from the resting face</i></h4><div class="rows"></div></div>
      <div class="emos"><h4><span>3 · Weigh the emotion</span><i>accepted reading</i></h4><div class="rows"></div></div>
     </div>
     <div class="ctl"><button type="button" class="wf-btn play" aria-pressed="false">Play</button><input type="range" min="0" max="619" value="545" aria-label="Recorded frame"><output>0.0 s</output></div>
    </div>
    <div class="wf-hand-controls chips" role="group" aria-label="Jump to an expression">{chips}</div>
-   <figcaption class="wf-cap"><b>Figure 20.</b>One recorded run of 21 seconds. The performer is a rendered head that acts out a list of expressions, so the input is known and no photograph is shown. View 1 is that head with the landmarks MediaPipe found on it. View 2 is a head rebuilt from the solved actions alone. View 4 is Sandrone. The run was recorded on 22 December, before the readings of Figure 21 were added, and that version solved 26 actions directly from the landmarks. The bars are the values the algorithm produced on that frame, with left and right merged. The reading is not always right: the eye roll at 8 s and the squeezed eyes at the end both count as sadness.</figcaption>
+   <figcaption class="wf-cap"><b>Figure 20.</b>One recorded run of 21 seconds with the version measured in Section 12. The performer is a rendered head that acts out a list of expressions, so the input is known and no photograph is shown. View 1 is that head with the landmarks MediaPipe found on it. View 2 is a head rebuilt from the solved actions alone. View 4 is Sandrone. The bars on the left are the 22 readings on that frame, with left and right averaged and each row scaled to its largest value in the run. Several expressions are missed. The shout at 3 s is not accepted as anger, the crying at 5 s brings no tears, and the tongue at 10 s stays hidden. The eye roll at 8 s counts as sadness, and the squeezed eyes at the end count as disgust. The close look was learned from photographs of people, and this head has no eyebrows or skin texture. The same run without the close look shows the anger, the tears and the tongue.</figcaption>
   </figure>
   <figure class="wf-fig wf-gap"><div class="wf-sub"><b>a</b>Reading the face twice<i>fast for timing, slow for accuracy</i></div>
    <div class="wf-pipeline wf-reading" role="img" aria-label="Every frame, MediaPipe gives a first estimate. About ten times a second, GLR-Small and the emotion network take a close look and correct it. The result is 22 readings in millimetres, which are matched by actions on a 3D head and then drawn on Sandrone.">
@@ -214,12 +214,12 @@ def face(asset, section, readings):
    </div>
    <figcaption class="wf-cap"><b>Figure 21.</b>How a frame becomes a measurement. Head turn is removed first, and a difference between left and right counts only when it is larger than a turned head could cause. The eyelids follow the share of closure, measured against the person’s own resting opening, so narrow eyes can also close fully. The first half of GLR-Small runs in WebGPU code written for this project. Without a GPU this model is skipped, and the close look uses the whole-face features alone.</figcaption></figure>
   <div class="wf-hgrid wf-gap">
-   <figure class="wf-fig" id="wf-solve"><div class="wf-sub"><b>b</b>Solving for the actions<i>35 real solver steps</i></div>
+   <figure class="wf-fig" id="wf-solve"><div class="wf-sub"><b>b</b>Solving for the actions<i>42 real solver steps</i></div>
     <div class="wf-solve wf-frame"><svg viewBox="0 0 330 330" role="img" aria-label="Target face outline and current solution"></svg>
      <div><p class="wf-formula">min ‖<span class="c">P w</span> − <span class="x">d</span>‖² + λ‖w‖², &nbsp;w ≥ 0</p>
-      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="mix"></div></div></div>
-    <div class="wf-hand-controls"><button type="button" class="wf-btn">Replay</button><input type="range" min="0" max="34" value="34" aria-label="Solver step"><output>34 / 34</output></div>
-    <figcaption class="wf-cap"><b>Figure 22.</b><span class="wf-dot" style="--c:var(--gold)"></span>d is the measured displacement in millimetres after head turn and distance are removed. <span class="wf-dot" style="--c:var(--red)"></span>P w is the face the current actions produce. Actions change one at a time and never run backwards, and λ favours small answers. The error falls from 13.8 to 1.5 mm. This run comes from the version of Figure 20. The current version keeps this solve as a first answer and then solves again, so that the 3D head shows the 22 readings. Its action set has grown from 26 to 43, with six more movements of the lips and jaw and eleven small corrections.</figcaption></figure>
+      <div class="err"><b>13.8</b><span>mm from the landmarks around the mouth</span></div><div class="err"><b>5.6</b><span>mm from the 22 readings</span></div><div class="mix"></div></div></div>
+    <div class="wf-hand-controls"><button type="button" class="wf-btn">Replay</button><input type="range" min="0" max="41" value="41" aria-label="Solver step"><output>41 / 41</output></div>
+    <figcaption class="wf-cap"><b>Figure 22.</b><span class="wf-dot" style="--c:var(--gold)"></span>d is the measured displacement in millimetres after head turn and distance are removed. <span class="wf-dot" style="--c:var(--red)"></span>P w is the face the current actions produce. Actions change one at a time and never run backwards, and λ favours small answers. The first 35 steps fit the landmarks, and their error around the mouth falls from 13.8 to 1.5 mm. The last seven solve again so that the 3D head shows the 22 calibrated readings. The difference from the readings falls from 2.3 to 0.5 mm, while the distance from the landmarks rises to 3.6 mm. This second solve has 43 actions. Six movements of the lips and jaw were added to the first 26, together with eleven small corrections that may run in either direction. The frame is the shout at 3 s in Figure 20.</figcaption></figure>
    <div>
     <div class="wf-sub"><b>c</b>What adapts to the person</div>
     <table class="wf-table wf-roomy"><thead><tr><th>Learned</th><th>When</th><th>Effect</th></tr></thead><tbody>
@@ -235,7 +235,7 @@ def face(asset, section, readings):
    </div>
    <figure class="wf-fig"><div class="wf-sub"><b>d</b>A flash is ignored, a held expression counts</div>
     <div class="wf-chart wf-frame" id="wf-hold"></div>
-    <figcaption class="wf-cap"><b>Figure 23.</b>Accepted anger for the same scowl shown for 0.2 s and held. The flash reaches 0.22 and falls back. The held scowl passes 0.5 after about 0.2 s, and the anger mark appears 0.8 s after the scowl begins. Recorded with the version of Figure 20.</figcaption></figure>
+    <figcaption class="wf-cap"><b>Figure 23.</b>Accepted anger when one scowl from Figure 20 is shown for 0.2 s and when it is held. The flash reaches 0.30 and falls back. The held scowl passes 0.5 after about 0.3 s, and the anger mark begins to appear 0.8 s after the scowl starts.</figcaption></figure>
    <figure class="wf-fig"><div class="wf-sub"><b>e</b>One spring per feature</div>
     <div class="wf-chart wf-frame" id="wf-springs"></div>
     <figcaption class="wf-cap"><b>Figure 24.</b>Step responses computed from the parameters in use. The mouth settles at once, the eyelid overshoots slightly, and the cheek wobbles twice. All features use the same equation with their own frequency and damping.</figcaption></figure>
@@ -288,7 +288,7 @@ def evaluation(section):
      <ul><li><b>One side of the face.</b> A mouth or jaw pulled sideways and the cheeks have the largest errors relative to the movement. A raised corner that is missed is mostly drawn too weakly.</li>
      <li><b>False marks.</b> Most of the remaining 17 are the shocked look on one person with narrow eyes.</li>
      <li><b>Inner brows.</b> They tremble more than the real ones.</li>
-     <li><b>Rendered test faces.</b> Single winks, the tongue and puffed cheeks did not improve there, and stray mouth movements became slightly more frequent.</li></ul></div></div>
+     <li><b>Rendered test faces.</b> Single winks, the tongue and puffed cheeks did not improve there, and stray mouth movements became slightly more frequent. The run in Figure 20 also misses a shout and the tears.</li></ul></div></div>
    <div><div class="wf-sub"><b>b</b>What reaches Sandrone</div>
     <table class="wf-table wf-roomy wf-drawn"><thead><tr><th>Measure</th><th class="r">Before</th><th class="r">Now</th></tr></thead><tbody>{drawn}</tbody></table>
     <p class="wf-cap"><b>Table 6.</b>The code of the web page, with the emotion layer active, before and after calibration on the 3D faces. Errors are measured on the final actions that drive her, converted back to millimetres. Arrows give the better direction, and the better value is red. The mean error fell for all 65 expressions and all ten people. Puffed cheeks are recognised slightly less often than before. Some thresholds were chosen on these ten people in studio light, so live use may score lower.</p></div>

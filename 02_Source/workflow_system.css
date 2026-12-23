@@ -107,10 +107,14 @@
 .wf-run .reads{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(6px,.9vw,14px);margin-top:16px}
 .wf-run h4{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 8px;padding-bottom:6px;border-bottom:1px solid #ffffff26;font:650 13px/1.4 var(--sans);color:#fff!important}
 .wf-run h4 i{font:10.5px var(--mono);color:#93a0ae}
-.wf-run .acts .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(12px,1.6vw,28px)}
+.wf-run .mms .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(12px,1.6vw,28px)}
 .wf-run .emos .rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 .wf-run .rows div{display:grid;grid-template-columns:9.6em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.95;color:#7f8c99;transition:color .15s}
 .wf-run .emos .rows div{grid-template-columns:4.8em minmax(0,1fr)}
+.wf-run .mms .rows div{grid-template-columns:8.4em minmax(0,1fr) 3.2em}
+.wf-run .mms .rows i{position:relative;background:linear-gradient(#ffffff59,#ffffff59) center/1px 100% no-repeat #ffffff14}
+.wf-run .mms .rows i b{position:absolute;top:0}
+.wf-run .mms .rows em{font:11px var(--mono);text-align:right;font-variant-numeric:tabular-nums}
 .wf-run .rows .on{color:#e9eef3}
 .wf-run .rows i{height:7px;border-radius:2px;background:#ffffff14;overflow:hidden}
 .wf-run .rows i b{display:block;height:100%;background:#4fb6cf;border-radius:2px}
@@ -130,6 +134,8 @@
 .wf-solve .wf-formula{padding:8px 6px;border:0;font:italic 600 clamp(14px,1.2vw,17px) "Times New Roman",Georgia,serif;text-align:left}
 .wf-solve .err{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px;padding-left:6px}
 .wf-solve .err b{font-size:clamp(34px,3.6vw,54px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.wf-solve .err{transition:opacity .25s}
+.wf-solve .err:not(.on){opacity:.45}
 .wf-solve .err span{font-size:12px;line-height:1.4;color:var(--mute);max-width:16ch}
 .wf-solve .mix{padding-left:6px}
 .wf-solve .mix div{display:grid;grid-template-columns:9.4em minmax(0,1fr);gap:8px;align-items:center;font-size:12px;line-height:1.9;color:var(--ink)}
@@ -223,7 +229,7 @@
   .wf-run .views figcaption i{display:none}
   .wf-run .views figure:last-child figcaption i{display:inline}
   .wf-run .reads{grid-template-columns:minmax(0,1fr);gap:16px}
-  .wf-run .acts .rows{gap:0 14px}
+  .wf-run .mms .rows{grid-template-columns:minmax(0,1fr)}
   .wf-run .rows div{grid-template-columns:7.8em minmax(0,1fr);font-size:11px}
   .wf-solve{grid-template-columns:minmax(0,1fr);padding:8px 12px 14px}
   .wf-solve svg{max-width:300px;margin:auto}

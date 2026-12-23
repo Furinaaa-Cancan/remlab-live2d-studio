@@ -94,14 +94,22 @@ near(run, async () => {
     box.appendChild(r);
     return r;
   };
-  const acts = data.actions.map(n => row(run.querySelector('.acts .rows'), n));
+  // One signed bar per reading, scaled to its largest value in the run.
+  const mms = data.readings.map((n, k) => {
+    const r = row(run.querySelector('.mms .rows'), n);
+    r.appendChild(document.createElement('em'));
+    return {row: r, bar: r.querySelector('b'), text: r.lastChild, most: Math.max(...data.mm[k].map(Math.abs))};
+  });
   const emos = data.emotions.map(n => row(run.querySelector('.emos .rows'), n));
   const chips = [...run.querySelectorAll('.chips button')];
+  const value = (list, at) => {
+    const k = clamp(at / data.step, 0, list.length - 1), i = Math.floor(k), j = Math.min(list.length - 1, i + 1);
+    return list[i] + (list[j] - list[i]) * (k - i);
+  };
   const values = (rows, table, at) => {
-    const k = clamp(at / data.step, 0, table[0].length - 1), i = Math.floor(k), j = Math.min(table[0].length - 1, i + 1);
     let top = -1, most = 35;
     rows.forEach((r, n) => {
-      const v = table[n][i] + (table[n][j] - table[n][i]) * (k - i);
+      const v = value(table[n], at);
       r.querySelector('b').style.width = clamp(v, 0, 100) + '%';
       r.classList.toggle('on', v > 12);
       if (v > most) { most = v; top = n; }
@@ -116,7 +124,13 @@ near(run, async () => {
     read(t * data.fps);
   }
   function read(at) {
-    values(acts, data.act, at);
+    mms.forEach((r, n) => {
+      const v = value(data.mm[n], at), w = 50 * Math.abs(v) / r.most;
+      r.bar.style.width = w + '%';
+      r.bar.style.left = (v < 0 ? 50 - w : 50) + '%';
+      r.text.textContent = (v < -.05 ? '\u2212' : v > .05 ? '+' : '') + Math.abs(v).toFixed(1);
+      r.row.classList.toggle('on', Math.abs(v) >= 1);
+    });
     const top = values(emos, data.emo, at);
     emos.forEach((r, n) => r.classList.toggle('lead', n === top));
     control.slider.value = Math.round(at);
@@ -129,7 +143,8 @@ near(run, async () => {
   chips.forEach(b => b.addEventListener('click', () => go(b.dataset.frame - data.first)));
 });
 
-// ---- Figure 22: the solver, one real intermediate state per step.
+// ---- Figure 22: the solver, one real intermediate state per step. The first
+// `split` steps fit the landmarks, the rest fit the readings.
 const solve = document.getElementById('wf-solve');
 near(solve, async () => {
   const data = (await load()).solve;
@@ -146,10 +161,10 @@ near(solve, async () => {
   const gaps = node(svg, 'path', {class: 'gap'});
   node(svg, 'path', {d: path(data.target), class: 'goal'});
   const now = node(svg, 'path', {class: 'now'});
-  const names = solve.querySelector('.mix'), error = solve.querySelector('.err b');
+  const names = solve.querySelector('.mix'), errors = [...solve.querySelectorAll('.err')];
   const bars = Array.from({length: 5}, () => { const e = document.createElement('div'); e.innerHTML = '<span></span><i><b></b></i>'; names.appendChild(e); return e; });
   const last = data.steps.length - 1;
-  const order = data.weights[last].map((w, i) => [w, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(a => a[1]);
+  const order = data.weights[last].map((w, i) => [w + data.weights[data.split - 1][i], i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(a => a[1]);
   function show(q) {
     const i = Math.min(last, Math.floor(q)), j = Math.min(last, i + 1), u = q - i;
     const mix = (a, b) => a.map((v, k) => v + (b[k] - v) * u), move = mix(data.steps[i], data.steps[j]);
@@ -157,7 +172,10 @@ near(solve, async () => {
     let d = '';
     for (let k = 17; k < 68; k++) { const a = at(move, k), b = at(data.target, k); d += 'M' + a.map(v => v.toFixed(1)).join(' ') + 'L' + b.map(v => v.toFixed(1)).join(' '); }
     gaps.setAttribute('d', d);
-    error.textContent = (data.error[i] + (data.error[j] - data.error[i]) * u).toFixed(1);
+    [data.error, data.gap].forEach((list, k) => {
+      errors[k].firstChild.textContent = (list[i] + (list[j] - list[i]) * u).toFixed(1);
+      errors[k].classList.toggle('on', (q > data.split - 1) === (k === 1));
+    });
     const w = mix(data.weights[i], data.weights[j]);
     order.forEach((n, k) => { bars[k].firstChild.textContent = data.names[n]; bars[k].querySelector('b').style.width = clamp(w[n], 0, 100) + '%'; });
     slider.value = Math.round(q);
@@ -168,7 +186,8 @@ near(solve, async () => {
   function play(t) {
     if (!from) return;
     // The first eight steps hardly move the mouth, so they pass quickly.
-    const s = (t - from) / 1000, q = s < .8 ? s * 10 : 8 + (s - .8) * 5.2;
+    // The second solve is short, so it runs slower.
+    const s = (t - from) / 1000, a = s < .8 ? s * 10 : 8 + (s - .8) * 5.2, end = data.split - 1, q = a < end ? a : end + (a - end) * .5;
     show(Math.min(last, q));
     if (q < last) requestAnimationFrame(play); else from = 0;
   }
@@ -225,11 +244,11 @@ near(document.getElementById('wf-hold'), async () => {
   const d = (await load()).hold;
   const line = a => a.map((v, i) => [i / 30 - d.start, v]);
   chart(document.getElementById('wf-hold'), {
-    label: 'Accepted anger over time. The brief flash peaks at 0.22, the held scowl rises to 1.',
+    label: 'Accepted anger over time. The brief flash peaks at 0.30, the held scowl rises to 1.',
     x: [-.1, 1.8], y: [0, 1.08], xticks: [0, .5, 1, 1.5], yticks: [0, .5, 1], xlabel: 'seconds after the scowl begins',
     marks: [{y: .5, text: 'accepted'}, {x: .8, text: 'mark appears'}],
-    series: [{name: 'Held', color: '#b93341', points: line(d.held), at: [.36, .9, 'start']},
-             {name: 'Flash, 0.2 s', color: '#2084a8', points: line(d.brief), at: [.42, .16, 'start']}]});
+    series: [{name: 'Held', color: '#b93341', points: line(d.held), at: [.45, .84, 'start']},
+             {name: 'Flash, 0.2 s', color: '#2084a8', points: line(d.brief), at: [.46, .25, 'start']}]});
 });
 near(document.getElementById('wf-springs'), () => {
   const response = (hz, zeta) => {

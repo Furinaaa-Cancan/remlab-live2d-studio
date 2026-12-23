@@ -15,8 +15,9 @@ parent folder `face.mp4`, `story.mp4`, `wind.mp4`, `readings.json`.
 `face.mp4` replays one recorded run of the face algorithm. The performer is a
 rendered GNM head, so no photograph of a person appears. Each frame shows the
 head with the 478 landmarks MediaPipe found on it, the head rebuilt from the
-solved actions, and Sandrone. `readings.json` holds the values the algorithm
-produced on the same frames.
+solved actions, and Sandrone. `readings.json` holds the 22 readings and the
+emotions of the same run, the solver steps of one frame, and the anger readings
+for a flash and a held scowl.
 """
 
 import json
