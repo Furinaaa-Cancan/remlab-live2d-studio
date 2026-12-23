@@ -11,6 +11,7 @@ const pages = {
   'columbina/index.html': ['id="wf-hands"', 'data-character="columbina"'],
   'layers/index.html': [],
   'layers/Columbina.html': [],
+  '404.html': ['href="https://furinaaa-cancan.github.io/remlab-live2d-studio/"'],
 };
 
 test('both players and both layer viewers are present', () => {
@@ -21,12 +22,25 @@ test('both players and both layer viewers are present', () => {
   }
 });
 
+test('every page has a title and an icon, and both players have a share picture that ships', () => {
+  for (const name of Object.keys(pages)) {
+    const html = fs.readFileSync(path.join(dist, name), 'utf8');
+    assert.match(html, /<title>[^<]*REM Lab[^<]*<\/title>/, name);
+    const icon = html.match(/<link rel="icon" type="image\/png" href="([^"]+)">/)[1];
+    assert.ok(fs.existsSync(path.join(dist, path.basename(icon))), name + ' icon');
+    if (!name.endsWith('index.html') || name.startsWith('layers')) continue;
+    const share = html.match(/<meta property="og:image" content="https:[^"]+\/([^/"]+)">/)[1];
+    assert.ok(fs.existsSync(path.join(dist, share)), name + ' share picture');
+  }
+});
+
 test('only the expected Pages assets ship and each hash matches its bytes', () => {
   const expected = [
     'scene.bin', 'expression.bin', 'columbina.bin', 'bundle.bin', 'loader.bin', 'face.bin',
     ...Array(3).fill('hand.bin'), ...Array(3).fill('pose.bin'), ...Array(4).fill('wasm.bin'),
     'line0.m4a', 'line1.m4a', 'line2.m4a',
     'nine.webp', 'nine.jpg', 'nine.mp4',
+    'icon.png', 'share-sandrone.jpg', 'share-columbina.jpg',
     'wf-columbina.webp', 'wf-figures.webp', 'wf-layers.webp',
     'study-track.json', 'study-joint.mp4',
     ...['arm', 'finger', 'fist', 'lift0', 'lift1',

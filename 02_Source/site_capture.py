@@ -24,6 +24,8 @@ LIVE = ROOT / "01_Player/Live.html"
 COLUMBINA = ROOT / "01_Player/Columbina.html"
 POSTER = LIVE.with_suffix(".webp")
 MODEL = '<script id="model" type="application/json">'
+SITE = "https://furinaaa-cancan.github.io/remlab-live2d-studio/"
+ART = ROOT / "03_Assets/Workflow"
 VISION = re.compile(
     r'<script id="mp-([a-z]+)" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>'
 )
@@ -32,6 +34,55 @@ ROSTER = {
     LIVE: ("桑多涅", "Sandrone", "", (240, 225, 560, 545)),
     COLUMBINA: ("哥伦比娅", "Columbina", "columbina/", (240, 200, 700, 660)),
 }
+
+
+def head_tags(page, root, write, title, summary, path="", card=None):
+    """Name the page, and give browsers an icon and shared links a picture."""
+    name = re.compile(r"<title>[^<]*</title>")
+    if len(name.findall(page)) != 1:
+        raise ValueError("Expected one page title")
+    icon = root + write("icon", (ART / "icon.png").read_bytes(), "png")
+    tags = (f'<title>{title}</title>\n<meta name="description" content="{summary}">\n'
+            f'<link rel="icon" type="image/png" href="{icon}"><link rel="apple-touch-icon" href="{icon}">\n')
+    if card:
+        picture = SITE + write(f"share-{card}", (ART / f"share-{card}.jpg").read_bytes(), "jpg")
+        tags += (f'<link rel="canonical" href="{SITE}{path}">\n<meta property="og:type" content="website">\n'
+                 f'<meta property="og:site_name" content="REM Lab">\n<meta property="og:title" content="{title}">\n'
+                 f'<meta property="og:description" content="{summary}">\n<meta property="og:url" content="{SITE}{path}">\n'
+                 f'<meta property="og:image" content="{picture}">\n<meta property="og:image:width" content="1200">\n'
+                 f'<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n')
+    return name.sub(lambda _: tags, page, count=1)
+
+
+def missing_page(root, write):
+    """GitHub Pages serves this for any unknown address, so links are absolute."""
+    page = """<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title></title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#0f1723;color:#fff;font:16px/1.7 system-ui,"PingFang SC",sans-serif;text-align:center}
+b{color:#e9bd62}h1{font-size:30px;line-height:1.3;margin:10px 0 6px}p{margin:0 0 26px;color:#b8c3cf}
+nav{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}a{color:#fff;text-decoration:none;border:1px solid #ffffff40;border-radius:6px;padding:10px 18px}
+a:hover,a:focus-visible{background:#b93341;border-color:#b93341}</style></head>
+<body><main><b>REM Lab</b><h1>这一页不在了</h1><p>This page has moved or never existed.</p>
+<nav><a href="ROOT">桑多涅 Sandrone</a><a href="ROOTcolumbina/">哥伦比娅 Columbina</a><a href="ROOT#workflow">制作流程 Poster</a><a href="ROOTlayers/">分层浏览 Layers</a></nav></main></body></html>
+"""
+    return head_tags(page.replace("ROOT", root), root, write, "找不到页面 · REM Lab", "这一页不在了。")
+
+
+def layer_viewer(viewer):
+    """Swap the embedded PNG parts for lossless WebP, a third smaller."""
+    from io import BytesIO
+    from PIL import Image
+
+    def shrink(match):
+        before = Image.open(BytesIO(b64decode(match[1])))
+        f = BytesIO()
+        before.convert("RGBA").save(f, "WEBP", lossless=True, exact=True, method=4)
+        if Image.open(f).convert("RGBA").tobytes() != before.convert("RGBA").tobytes():
+            raise ValueError("Layer pixels must survive unchanged")
+        return "data:image/webp;base64," + b64encode(f.getvalue()).decode()
+
+    return re.sub(r"data:image/png;base64,([A-Za-z0-9+/=]+)", shrink, viewer)
 
 
 def roster_html(current, root):
@@ -507,15 +558,12 @@ def player_page(player, write, workflow, mood):
         f'<link rel="preload" href="{assets["scene"][0][0]}" as="fetch" '
         'crossorigin fetchpriority="high">'
     )
-    css = preload + """<link rel="icon" href="data:,"><style>
-.live-links{display:flex;align-items:center;gap:14px;padding:14px var(--gutter);flex-wrap:wrap}
-.live-links a{color:var(--muted);font-size:12px;text-decoration:none;line-height:2}
-.live-links a:hover,.live-links a:focus-visible{color:var(--accent);text-decoration:underline}
-</style>"""
+    css = preload
+    # Below the scrolling controls, so the way to the poster is always in view.
     footer = "  </div>\n </aside>"
     if page.count(footer) != 1:
         raise ValueError("Missing controls footer")
-    page = page.replace(footer, links + "\n" + footer).replace(
+    page = page.replace(footer, "  </div>\n" + links + "\n </aside>").replace(
         "</head>", css + "</head>"
     )
     if page.count("</main>") != 1:
@@ -547,17 +595,23 @@ def publish(dest, mood=None):
         return filename
 
     workflow = workflow_section(lambda *args: "./" + write(*args))
-    for player, (_, _, path, _) in ROSTER.items():
+    for player, (name, en, path, _) in ROSTER.items():
         target = dest / path
         target.mkdir(exist_ok=True)
         page = player_page(player, write, workflow, mood)
+        page = head_tags(page, "../" if path else "./", write, f"{name} · REM Lab Live2D",
+                         f"{name}（{en}）：一张立绘拆成 103 个部件，在浏览器里跟着你的脸、手和上半身动。识别只在本机进行。",
+                         path, player.stem.lower().replace("live", "sandrone"))
         (target / "index.html").write_text(page, encoding="utf-8", newline="\n")
     (dest / "layers").mkdir()
-    for file, page in (("Layers.html", "index.html"), ("Columbina.html", "Columbina.html")):
-        viewer = (ROOT / "05_Artwork" / file).read_bytes()
-        if b"data:audio/" in viewer or b"<audio" in viewer:
+    for file, page, name in (("Layers.html", "index.html", "桑多涅"), ("Columbina.html", "Columbina.html", "哥伦比娅")):
+        viewer = (ROOT / "05_Artwork" / file).read_text(encoding="utf-8")
+        if "data:audio/" in viewer or "<audio" in viewer:
             raise ValueError("Unexpected audio in layer viewer")
-        (dest / "layers" / page).write_bytes(viewer.replace(b'href="./Layers.html"', b'href="./"'))
+        viewer = head_tags(layer_viewer(viewer), "../", write, f"{name} · 分层浏览 · REM Lab",
+                           f"逐层查看{name}的 103 个透明部件和背景。")
+        (dest / "layers" / page).write_text(viewer.replace('href="./Layers.html"', 'href="./"'), encoding="utf-8", newline="\n")
+    (dest / "404.html").write_text(missing_page(SITE, write), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -213,7 +213,7 @@ def workflow_section(write):
    <div class="corner tl wf-hero-t"><span class="big" id="wf-hero-n">1</span><div><b id="wf-hero-name">Source illustration</b><p id="wf-hero-d"></p></div></div>
    <button class="wf-btn wf-play" type="button" id="wf-hero-play" aria-pressed="true">Autoplay</button>
    <div class="corner tr wf-legend" id="wf-legend"></div>
-   <div class="corner br wf-above" id="wf-hero-note">Drag to rotate · hover over a part to identify it</div>
+   <div class="corner br wf-above" id="wf-hero-note">Drag to rotate · point to a part to identify it</div>
    <div class="wf-scrub" id="wf-hero-scrub" role="group" aria-label="Stage"></div>
   </div>
   <p class="wf-cap" id="wf-hero-caption"><b>Figure 2.</b>Exploded view of Sandrone, rendered in real time with WebGL 2. Each textured quad is an original first-version layer positioned by its canvas coordinates. The eight stages show the source image; the five layers of the initial Flow extraction; twelve layers after seven scissor operations; fifteen layers after the second eye split; twenty-eight refined layers; the 103 parts separated by group; all parts arranged in PSD order, each linked to its position on the character; and the recomposited 104 layers. A gold scan line marks each layer at the moment it is separated from its parent.</p>
@@ -346,10 +346,10 @@ def workflow_section(write):
   <p class="wf-p"><b>15 → 28:</b> Transparent connected components separate left from right and upper from lower parts; small semi-transparent pixels are assigned to the nearest component by distance, and canvas coordinates are preserved. The difference over all 1,152,000 pixels is 0. <b>28 → 103:</b> Split curves follow partings, curls and overlap boundaries; hair roots remain fixed; the crown and the area behind the ears, which are covered by upper layers, are extended so that a lifted strand still reveals matching texture beneath it. After merging, the name, visibility, position, size and RGBA data of every part are read back and verified.</p>
   <figure class="wf-fig wf-sankey"><div id="wf-sankey"></div>
    <figcaption class="wf-cap"><b>Figure 12.</b>Distribution of Sandrone’s layers across stages. Band widths are proportional to part counts, and colours denote the four final groups. The face and features group grows from 17 parts (10 eye parts and 7 other features) to 33.</figcaption></figure>
-  <figure class="wf-fig wf-gap"><div class="wf-sub"><b>a</b><span id="wf-parts-title">All 103 parts</span><i>hover or select to open in Figure 14</i></div>
+  <figure class="wf-fig wf-gap"><div class="wf-sub"><b>a</b><span id="wf-parts-title">All 103 parts</span><i>select a tile to open it in Figure 14</i></div>
    <div class="wf-ptools"><div class="wf-filter" id="wf-filter" role="group" aria-label="Filter by group"></div>""" + mini + """</div>
    <div class="wf-ptable" id="wf-ptable"></div>
-   <p class="wf-pinfo" id="wf-pinfo" aria-live="polite">Hover over a tile to identify the part.</p>
+   <p class="wf-pinfo" id="wf-pinfo" aria-live="polite">Point to a tile to identify the part.</p>
    <figcaption class="wf-cap"><b>Figure 13.</b>All parts of the PSD in layer order. Hatched tiles denote replacement parts that are hidden by default (4 for the closed eyes, 5 for the open mouth); 94 parts are visible in the frontal view, together with one background layer.</figcaption></figure>""", "wf-s8", "wf-s6")
 
     explorer = """<section class="wf-sec wf-rise wf-cont" id="wf-s6b" style="--tone:var(--t-cos)" aria-label="Split explorer">
@@ -362,7 +362,7 @@ def workflow_section(write):
     <div class="wf-box wf-stage" id="wf-split">
      <div class="corner tl wf-hero-t"><span class="big" id="wf-split-n">31</span><div><b id="wf-split-name"></b><p id="wf-split-d"></p></div></div>
      <div class="corner br">Gold: refined layer · lines link each part to its position · drag to rotate</div></div>
-    <div class="wf-info" id="wf-info"><p>Hover over a part to see its position and origin.</p></div>
+    <div class="wf-info" id="wf-info"><p>Point to a part to see its position and origin.</p></div>
     <figcaption class="wf-cap" id="wf-split-caption"><b>Figure 14.</b>Decomposition of each of the 27 refined layers into the parts derived from it; “+” collects the 12 parts that were synthesised by NB3 or Flow rather than cut. The refined layer is highlighted in gold on a faint silhouette of the character, and each part is numbered, framed and linked to its position. Without user input, the view cycles through the costume (31 parts), the bangs (12), the headdress (11), the synthesised parts, the face base and a back ribbon.</figcaption></figure>
   </div>
  </section>"""

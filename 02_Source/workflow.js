@@ -302,7 +302,7 @@ const sandStages = [
   {n: '15', short: 'Eyes', name: 'Second eye split', d: 'The transparent eye layer is processed again by Flow and returns as lash lines, highlights, iris and sclera.', list: list15, mode: 'stack'},
   {n: '28', short: 'Refine', name: 'Python refinement', d: 'Connected components separate left from right and upper from lower parts; the frontal composite is unchanged (0 px).', list: list28, mode: 'stack'},
   {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Segmentation along partings, curls and overlaps yields 103 independently articulated parts, shown here separated by group.', list: partsList(M), mode: 'bands'},
-  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'All 103 parts in PSD order, numbered and framed by group, including the 9 hidden replacement parts. Hovering over a part indicates its position on the character.', list: partsList(M, true), mode: 'grid'},
+  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'All 103 parts in PSD order, numbered and framed by group, including the 9 hidden replacement parts. Pointing to a part shows its position on the character.', list: partsList(M, true), mode: 'grid'},
   {n: '104', short: 'Assembled', name: 'Recomposited', d: 'All 104 layers recomposited, with a difference of 0 px from the 15-layer frontal reference.', list: partsList(M), mode: 'flat'},
 ];
 const sandPipe = [
@@ -344,7 +344,7 @@ const colStages = [
   {n: '20', short: 'Detail', name: 'Flow layers', d: 'Separate extractions refine the features, back hair, shoulders and dress.', list: colLayers('flow20'), mode:'stack'},
   {n: '22', short: 'NB3', name: 'Occlusion repairs', d: 'Two patches supply the neck and hair revealed by motion.', list: colLayers('patched22'), mode:'stack'},
   {n: '103+1', short: 'Parts', name: '103 parts + background', d: 'Four groups show 94 visible parts. Nine replacements are reserved for the eyes and mouth.', list: partsList(C), mode:'bands'},
-  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'Hover over any of the 103 parts to locate it on the character.', list: partsList(C,true), mode:'grid'},
+  {n: '103', short: 'Catalogue', name: 'Catalogue of all parts', d: 'Point to any of the 103 parts to locate it on the character.', list: partsList(C,true), mode:'grid'},
   {n: '104', short: 'Assembled', name: 'Recomposited', d: 'The default pose combines 94 visible parts over the original background.', list: partsList(C), mode:'flat'},
 ];
 const colPipe = [

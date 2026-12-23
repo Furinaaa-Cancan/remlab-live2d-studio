@@ -242,7 +242,7 @@ P = C + a\,(H - C) + b\,(V - C) + ab\,(D - H - V + C)
 
 头发物理、表情、口型和骨骼动作都作用在这 103 个部件上，由 WebGL 2 在浏览器中实时渲染，并打包成单个 HTML 文件。在线页面顶部的控制面板就是最终应用：跟随识别完全在本机运行，摄像头画面不会上传。
 
-<p align="center"><a href="Studio.jpg"><img src="Studio.jpg" width="100%" alt="在线控制面板：左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a></p>
+<p align="center"><a href="Figures/Studio.jpg"><img src="Figures/Studio.jpg" width="100%" alt="在线控制面板：左侧是可拖动的立绘，右侧为风动、头部、面部、动作和表情面板"></a></p>
 
 **图 16　在线控制面板。** 左侧为可拖动的立绘，右侧为风动、头部、面部、动作和表情面板；手机竖屏时面板在人物下方。
 
@@ -299,7 +299,7 @@ P = C + a\,(H - C) + b\,(V - C) + ab\,(D - H - V + C)
 
 [spoken.py](../02_Source/spoken.py) 内嵌录音，[visemes.py](../02_Source/visemes.py) 调 FFmpeg 解码为 16 kHz 单声道。每个 40 ms 窗做频谱分析，按音量、底噪和各频段能量估算开口、圆唇、展唇，每秒保存 60 个采样点。[speech.js](../02_Source/speech.js) 以音频实际播放时间插值，[expressions.js](../02_Source/expressions.js) 将结果混入表情。切到舞蹈、拖动人物或隐藏页面会中断台词。试听只由点击触发，每点一次播放一句。停止或播放结束后，不会自动续播。
 
-[查看语音与字幕画面](Voice.jpg)。口型由声学特征估算，逐字对齐仍需试听确认。
+[查看语音与字幕画面](Figures/Voice.jpg)。口型由声学特征估算，逐字对齐仍需试听确认。
 
 </details>
 
