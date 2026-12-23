@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>桑多涅 · Live2D 嘴形 v03</title>
+<style>
+:root{--ink:#32262b;--sub:#766864;--paper:#faf7f3;--red:#963c4d;--border:#ddcfc7;--cream:#f1e9e3}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:14px -apple-system,"PingFang SC","Hiragino Sans GB",sans-serif}
+h1,figure,p{margin:0}main{width:min(1040px,94vw,max(680px,calc(151svh - 485px)));margin:auto;padding:21px 0}
+h1{font-size:24px;letter-spacing:.04em}header,.bar,.panel,.row,.buttons,.set,.left,.gain{display:flex;align-items:center;gap:10px}header,.panel,.bar,.row{justify-content:space-between}
+header{margin-bottom:15px}.topline{color:var(--sub);font-size:13px;margin-top:6px}
+button,select{cursor:pointer;white-space:nowrap;font:inherit;color:inherit;background:none;border:1px solid var(--border);padding:7px 11px;border-radius:9px}
+button:hover{border-color:var(--red);color:var(--red)}button:focus-visible,input:focus-visible{outline:2px solid #e28e8a;outline-offset:2px}
+button[aria-pressed=true]{background:#f7e4e4;border-color:#e7c0c2;color:var(--red)}button[aria-pressed=false]{color:#857875}
+.left{background:var(--cream);padding:4px;gap:0;border-radius:12px;flex-shrink:0}
+.left button{border:0;font-size:13px;background:transparent;color:var(--sub)}
+.left button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px #5d372914}
+.panel{gap:12px}
+figure{overflow:hidden;border:1px solid var(--border);border-radius:14px;width:calc(50% - 6px);position:relative}
+figcaption{position:absolute;left:13px;top:13px;padding:6px 10px 6px 6px;display:flex;gap:8px;align-items:center;background:#fffbf6f2;border-radius:8px;font-weight:600}
+figcaption b{display:grid;place-items:center;font:600 13px ui-monospace,monospace;background:#645859;color:white;width:24px;height:24px;border-radius:5px}
+figure+figure b{background:var(--red)}
+canvas{display:block;width:100%;height:auto}canvas+canvas{border-top:3px solid var(--paper)}#stage{position:fixed;left:-2250px;top:0;pointer-events:none;opacity:0}
+.bar{padding:15px 0;border-bottom:1px solid var(--border)}
+.buttons{gap:5px}#clip{color:var(--red);font-size:13px;margin-right:5px}.buttons button{min-width:36px;font-weight:500;padding:6px 8px;height:35px}
+.buttons #playback{background:var(--red);color:white;border-color:var(--red);width:64px}
+input[type=range]{margin:0;min-width:0;accent-color:var(--red);cursor:pointer}#seektime{flex:1}
+#time,#percent{font:13px ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}#percent{min-width:34px;color:var(--red)}
+select{padding:6px 1px;font-weight:600;border:0}
+.row{flex-wrap:wrap;margin-top:13px;font-size:13px}.set{gap:6px;flex-wrap:wrap}.gain{gap:7px}#scale{width:110px}
+small{color:var(--sub);font-size:12px}.set span{color:var(--sub);padding-right:4px}
+footer{font-size:12px;line-height:1.6;margin-top:14px;color:var(--sub)}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper)}#load[hidden]{display:none}
+@media(max-width:760px){
+main{width:95vw;padding:14px 0}h1{font-size:19px}header{flex-wrap:wrap;margin-bottom:10px}.topline{font-size:12px}.panel{gap:5px}
+figure{width:calc(50% - 2.5px);border-radius:8px}figcaption{top:5px;left:5px;font-size:11px;gap:4px;padding:3px 5px}figcaption b{width:15px;height:15px;font-size:10px}
+button{padding:6px 8px}.bar{flex-wrap:wrap;gap:7px}.buttons{gap:3px}#seektime{flex-basis:100%;order:-1}.gain{width:100%}#scale{flex:1}.set{gap:5px}.set button{padding:6px 7px}#time{font-size:12px}
+}
+</style></head><body>
+<main>
+<header>
+ <div><h1>桑多涅 · 跟着三维头做表情</h1><p class="topline">左边三维头做什么，右边由量出来的眉、眼、嘴、舌、腮自动得到，没有按表情名写死。「情绪表演」「随机组合」「鼓气」是合成动作，不是真人视频。</p></div>
+ <div class="left"><button id="old" aria-pressed="true">上一版 v02</button><button id="input" aria-pressed="false">GNM 三维头</button></div>
+</header>
+<div class="panel">
+ <figure><canvas width="960" height="960" id="a"></canvas><canvas id="mouthA" width="960" height="300"></canvas><figcaption><b>A</b><span id="source">v02 描真人唇形</span></figcaption></figure>
+ <figure><canvas width="960" height="960" id="b"></canvas><canvas id="mouthB" width="960" height="300"></canvas><figcaption><b>B</b>桑多涅 v03</figcaption></figure>
+</div>
+<div class="bar"><div class="buttons">
+ <select id="clip" hidden aria-label="选择动作来源"><option value="0">表情变化</option><option value="1">听与说</option><option value="2">大声说话</option><option value="3">鼓气（合成动作）</option><option value="4">情绪表演</option><option value="5">随机组合</option></select><button id="prev" aria-label="上一帧">‹</button><button id="playback">播放</button><button id="next" aria-label="下一帧">›</button></div>
+ <input aria-label="回放位置" type="range" id="seektime" min="0" step="any" value="0"><output id="time"></output>
+ <select aria-label="播放速度" id="pace"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select></div>
+<div class="row">
+ <div class="set" id="focus"><span>重点帧</span></div>
+ <div class="gain"><label for="scale">夸张程度</label><input type="range" min="60" max="140" value="100" id="scale"><output id="percent">100%</output></div>
+</div>
+<div class="row">
+ <div class="set" id="regions"><span>联动</span><button aria-pressed="true">头部和头发</button><button aria-pressed="true">眉眼</button><button aria-pressed="true">鼻颊</button><button aria-pressed="true">下巴</button><button aria-pressed="true">漫画符号</button></div>
+ <small id="reading"></small>
+</div>
+<footer>本地离线回放。用空格播放或暂停，用方向键逐帧查看。</footer>
+</main>
+<div id="load">正在加载模型…</div>
+<!--PLAYER-->
+<script>
+(async()=>{
+const $=id=>document.getElementById(id), clips=/*DATA*/;
+/*HEAD_JS*/
+let data,frames,n;
+try{
+ await window.Sand.ready;
+ const ctxA=$('a').getContext('2d'),ctxB=$('b').getContext('2d');
+ const enabled=[1,1,1,1,1];      // 头部头发、眉眼、鼻颊、下巴、漫画符号
+ const zoneSwitch={0:1,1:2,3:3};
+ let ix=0,at=0,t0=0,f0=0,running=false,geometry=false,raf=0;
+ const ma=$('mouthA').getContext('2d'),mb=$('mouthB').getContext('2d');
+ const head3d=gnmHead(/*HEAD*/);
+ // 放大镜跟着头走，取鼻尖位置再往下移，嘴自己的开合不会让画面跟着晃。
+ function magnify(ctx,src){
+   const [nx,ny]=window.noseAt?.()??[480,612];
+   ctx.drawImage(src,nx-192,ny+38,384,120,0,0,960,300);
+ }
+ const lerp=(a,b,t)=>a+(b-a)*t;
+ // 相邻数据帧之间按三次曲线取值，屏幕有多少刷新就画多少张，慢放也不跳格。
+ function curve(get,i,t){
+   const p=k=>get(frames[Math.max(0,Math.min(n-1,i+k))]);
+   if(!t)return p(0);
+   const a=p(-1),b=p(0),c=p(1),d=p(2);
+   return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+ }
+ const lim=(v,a,b)=>Math.min(b,Math.max(a,v));
+ function mouth(i,t,g){
+   const q={};for(const k in frames[0].lip)q[k]=curve(f=>f.lip[k],i,t);
+   q.w=43+(q.w-43)*g;q.sag*=g;q.k*=g;q.h=lim(q.h*(.3+.7*g),0,28.5);q.t=lim(q.t*(.3+.7*g),0,.45*q.h+.2);
+   q.fl=Math.min(1.45,q.fl*g);q.fr=Math.min(1.45,q.fr*g);q.w=lim(q.w,18,62);for(const k of ['r','c','g','p'])q[k]=lim(q[k],0,1);
+   if(q.h<.35)q.h=0;
+   return q;
+ }
+ const pose=(v,h,dt)=>window.exportFace({yaw:h[0],pitch:h[1],roll:h[2],gazeX:-1.1*h[0],gazeY:.8*h[1],face:v},dt);
+ let clock=0;
+ function draw(when,g=+$('scale').value/100,dt=0){
+   at=((when%n)+n)%n;ix=Math.floor(at);const t=ix===n-1?0:at-ix;
+   const F=frames[ix],E=frames[Math.min(n-1,ix+1)];clock+=dt;
+   const base={};for(const k in F.a)base[k]=lerp(F.a[k],E.a[k],t);
+   const b={...base,clock};
+   for(const k in F.d){
+     const on=enabled[zoneSwitch[data.zone[k]]]?1:0,v=curve(f=>f.d[k],ix,t)*on*lerp(1,g,.6);
+     const m=data.limit[k]||Infinity;
+     b[k]=k in base?lim(base[k]+v,0,1):lim(v,-m,m);
+   }
+   b.shapeOn=1;b.l2d=mouth(ix,t,g);
+   // 鼓气连着整张脸：腮帮是三维的肉，往前往外成球；下眼睑被顶起来，腮红变深，眉头压低一点
+   const {fl,fr}=b.l2d,f=lim(Math.max(fl,fr),0,1);
+   if(enabled[2]){b.flesh={l:fl,r:fr,c:F.flesh.map((_,j)=>g*curve(f=>f.flesh[j],ix,t))};b.cheek=lim(b.cheek+.36*f,0,1)}
+   if(enabled[1]){b.browYL=(b.browYL||0)+1.6*f;b.browYR=(b.browYR||0)+1.6*f;b.browSlopeL=(b.browSlopeL||0)+.07*f;b.browSlopeR=(b.browSlopeR||0)-.07*f}
+   b.fx={};for(const k in F.fx){let v=curve(f=>f.fx[k],ix,t);const sym=['vein','steam','tear','gt','spiral','sweat','red','blue','flush'].includes(k);b.fx[k]=/^((gt|joy)[LR]|beam)$/.test(k)?(enabled[1]?lim(v,0,1):0):k[0]==='i'&&k[1]==='s'?v:sym?(enabled[4]?lim(v,0,1.15):0):(k[0]==='e'?v:v*lerp(1,g,.6))}
+   if(!enabled[1])for(const s of 'LR'){b.fx['ex'+s]=b.fx['ey'+s]=0;b.fx['is'+s]=1}
+   b.l2d.tg=b.fx.tg;b.l2d.line=F.line&&E.line?Array.from({length:7},(_,i)=>[0,1,2].map(j=>curve(f=>(f.line||F.line)[3*i+j],ix,t))):F.line||E.line?(l=>Array.from({length:7},(_,i)=>l.slice(3*i,3*i+3)))(F.line||E.line):null;b.l2d.yaw=0;b.l2d.tx=b.fx.tx;b.l2d.wv=Math.max(b.fx.tear,.9*b.fx.spiral,.8*Math.min(b.fx.gtL,b.fx.gtR));b.l2d.clock=clock;b.cheek=lim((b.cheek||0)+.8*b.fx.flush,0,1);
+   const h=enabled[0]?[0,1,2].map(j=>curve(f=>f.head[j],ix,t)):[0,0,0];
+   b.l2d.yaw=h[0];
+   if(geometry||!data.v02){
+     const m=head3d(F.gnm.map((_,j)=>curve(f=>f.gnm[j],ix,t)),h,F.eye&&F.eye.map((_,j)=>curve(f=>f.eye[j],ix,t)),F.oral&&F.oral.map((_,j)=>curve(f=>f.oral[j],ix,t)));
+     ctxA.drawImage(m,0,0,960,960);ma.drawImage(m,288,500,384,120,0,0,960,300);
+   }
+   else{
+     // v02 那一路按它自己的数据画，头姿和物理与右边完全相同
+     const o=data.v02.frames[ix],e={...o.a,clock,shapeOn:1};
+     for(const k in o.d){const m=data.v02.limit[k]||Infinity;e[k]=k in o.a?lim(o.a[k]+o.d[k],0,1):lim(o.d[k],-m,m)}
+     e.dense={...o.lip,gain:1};
+     ctxA.drawImage(pose(e,h,dt),0,0,960,960);magnify(ma,ctxA.canvas);dt=0;
+   }
+   ctxB.drawImage(pose(b,h,dt),0,0,960,960);
+   drawFx(ctxB,b.fx,h[2],at/30);magnify(mb,ctxB.canvas);
+   $('seektime').value=at;$('time').textContent=(at/30).toFixed(2)+' / '+(n/30).toFixed(2)+' s';
+   $('percent').textContent=Math.round(100*g)+'%';
+   const q=b.l2d;$('reading').textContent=`张口 ${q.h.toFixed(0)}　嘴角 ${q.sag>=0?'+':''}${q.sag.toFixed(1)}　嘴宽 ${q.w.toFixed(0)}　收圆 ${(q.r*100).toFixed(0)}%　露齿 ${(q.c*100).toFixed(0)}%${f>.02?`　鼓气 ${(fl*100).toFixed(0)}/${(fr*100).toFixed(0)}%`:''}`;
+ }
+ let before=0;
+ function reset(){f0=at;t0=before=performance.now()}
+ function pause(){running=false;cancelAnimationFrame(raf);$('playback').textContent='播放'}
+ function seek(i){pause();draw(i)}
+ function tick(t){
+   if(!running)return;
+   const speed=Number($('pace').value),dt=Math.min(.1,Math.max(0,t-before)/1000);before=t;
+   draw(f0+Math.max(0,t-t0)*.03*speed,undefined,dt*speed);raf=requestAnimationFrame(tick)
+ }
+ function view(on){
+   geometry=on;$('old').setAttribute('aria-pressed',!on);$('input').setAttribute('aria-pressed',on);
+   $('source').textContent=on?'GNM 三维头（输入）':'v02 描真人唇形';draw(at)
+ }
+ $('old').onclick=()=>view(false);$('input').onclick=()=>view(true);
+ $('playback').onclick=()=>{if(running)return pause();running=true;reset();raf=requestAnimationFrame(tick);$('playback').textContent='暂停'};
+ $('pace').onchange=reset;$('seektime').oninput=()=>seek(+$('seektime').value);
+ $('scale').oninput=()=>draw(at);
+ $('prev').onclick=()=>seek(ix-1);$('next').onclick=()=>seek(ix+1);
+ function loadClip(index){
+   pause();data=clips[index];frames=data.frames;n=frames.length;$('old').disabled=!data.v02;
+   $('clip').value=index;$('seektime').max=n-1;
+   $('focus').querySelectorAll('button').forEach(el=>el.remove());
+   for(const [name,i]of data.marks){const el=document.createElement('button');el.textContent=name;el.onclick=()=>seek(i);$('focus').append(el)}
+   seek((data.marks.find(m=>m[0]==='鼓气')||(index===0?data.marks[0]:[0,0]))[1]);
+ }
+ $('clip').hidden=clips.length===1;
+ for(const o of [...$('clip').options])if(+o.value>=clips.length)o.remove();
+ $('clip').onchange=()=>loadClip(+$('clip').value);
+ Array.from($('regions').querySelectorAll('button')).forEach((el,j)=>el.onclick=()=>{
+   enabled[j]=1-enabled[j];el.setAttribute('aria-pressed',!!enabled[j]);draw(at)
+ });
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()});
+ addEventListener('keydown',e=>{
+   if(e.target.tagName==='SELECT')return;
+   if(e.key===' '){e.preventDefault();$('playback').click()}
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(ix+(e.key==='ArrowRight'?1:-1))}
+ });
+ window.trial={draw,view,seek,loadClip,get markers(){return data.marks},get length(){return n},get at(){return at}};
+ loadClip(clips.length>4?4:0);view(true);$('load').hidden=true;
+}catch(e){$('load').textContent='载入失败，请用支持 WebGL 2 的浏览器打开。'+e.message;console.error(e)}
+})();
+</script>
+</body></html>

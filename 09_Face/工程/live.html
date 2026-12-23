@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>桑多涅 · 跟着你的脸动</title>
+<style>
+:root{--ink:#32262b;--sub:#7a6a66;--paper:#faf7f3;--red:#963c4d;--line:#e6dad3;--pink:#f7e4e4;--card:#fffdfb;--dark:#2e2528;--l:264px;--r:336px}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:13px/1.5 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+h1,h2,p,figure{margin:0}[hidden]{display:none!important}
+main{--b:max(420px,min(100svh - 82px,100vw - var(--l) - var(--r) - 68px));width:calc(var(--b) + var(--l) + var(--r) + 28px);margin:auto;padding:14px 0 16px;min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+header{display:flex;align-items:center;gap:10px;height:38px;margin-bottom:12px}h1{font-size:18px;letter-spacing:.03em;white-space:nowrap}
+#status{display:flex;align-items:center;gap:8px;min-width:0;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}#status::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#c9bbb4}#status[data-s=wait]::before{background:#d9a24c}#status[data-s=on]::before{background:#5f9d6c}#status b{color:var(--ink);font-size:13px}#status span{overflow:hidden;text-overflow:ellipsis}
+.grow{flex:1}
+button{cursor:pointer;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);padding:6px 12px;border-radius:9px;white-space:nowrap;transition:background .15s,border-color .15s,color .15s}
+button:hover:not(:disabled){border-color:var(--red);color:var(--red)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #e28e8a;outline-offset:2px}
+.board{display:grid;grid-template-columns:var(--l) var(--b) var(--r);gap:14px;height:var(--b)}
+figure{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#f4ede6}canvas,video{display:block;width:100%;height:100%}
+.left{display:grid;grid-template-rows:auto auto 1fr;gap:10px;min-height:0}.left figure{aspect-ratio:4/3;max-height:calc(var(--b)*.3);width:100%}.left canvas{position:absolute;inset:0;object-fit:cover}#cam{background:var(--dark)}#headbox canvas{object-fit:contain}
+figcaption{position:absolute;left:9px;top:9px;padding:2px 8px;background:#fffbf6e8;border-radius:7px;font-weight:600;font-size:12px}
+#cam p{position:absolute;inset:0;display:grid;place-content:center;color:#b7a69f;font-size:12px}
+#hero{border-radius:18px}
+/* 盖在她画面上的提示：开始、记住平常脸、教表情 */
+.over{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);width:min(430px,calc(100% - 32px));padding:18px 22px;border-radius:16px;background:#fffbf7f2;box-shadow:0 10px 36px #4b2a3024;text-align:center}
+#hint{display:grid;justify-items:center;gap:10px}#hint p{color:var(--sub)}.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:600;font-size:15px;padding:10px 26px}.main:hover:not(:disabled){background:#853242;color:#fff}
+#cal,#cue{font-size:16px;font-weight:600;padding:14px 22px 16px}#cal small,#cue small{display:block;font-weight:400;font-size:12px;color:var(--sub)}.over i{display:block;height:5px;border-radius:5px;margin-top:10px;background:#efe2dc;overflow:hidden}.over i b{display:block;height:100%;width:0;background:var(--red)}
+#exit{position:absolute;right:14px;top:14px;opacity:0;transition:opacity .2s}
+/* 她听懂了什么 */
+#know{min-height:0;overflow:auto;padding:2px 2px 0}#mood{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;font-size:12px;color:var(--sub)}#mood strong{grid-column:1/-1;font-size:22px;line-height:1.35;color:var(--red);letter-spacing:.04em}#mood strong.calm{color:var(--ink)}
+.meter{display:flex;align-items:center;gap:7px}.meter span{flex:none;width:4.1em;white-space:nowrap}.meter i{flex:1;height:4px;border-radius:4px;background:#efe6e0;overflow:hidden}.meter b{display:block;height:100%;width:0;background:#cf8790}
+#read{display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;font-size:11.5px;color:var(--sub);margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+/* 右边：一块面板，分四段 */
+aside{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--card);scrollbar-width:thin}section{padding:12px 14px}section+section{border-top:1px solid var(--line)}
+h2{display:flex;align-items:baseline;gap:8px;font-size:13px;margin-bottom:8px}h2 small{font-weight:400;color:var(--sub);font-size:11.5px}h2 button{margin-left:auto;padding:0;border:0;background:none;color:var(--sub);font-size:11.5px;font-weight:400}
+.slide{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:0 10px}.slide+.slide{margin-top:10px}.slide strong{font-size:13px}.slide output{color:var(--red);font-weight:600;font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}.slide input{accent-color:var(--red);width:100%;margin:0}.slide small{grid-column:1/-1;color:var(--sub);font-size:11.5px}
+.switches{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;margin-top:10px}.switches button{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border:0;background:none}.switches button::after{content:'';width:30px;height:18px;border-radius:9px;background:radial-gradient(circle at 9px 9px,#fff 6.5px,#0000 7px) #d5c8c1;transition:background-position .15s,background-color .15s}.switches button[aria-pressed=true]::after{background:radial-gradient(circle at 21px 9px,#fff 6.5px,#0000 7px) var(--red)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#teach{grid-template-columns:repeat(5,1fr)}#teach button{padding:6px 0}.grid button{position:relative;overflow:hidden;padding:6px 2px;font-size:12.5px;text-align:center}.grid i{position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--red)}
+.grid .done{background:#f1f6ef;border-color:#c9dcc8}.grid .done::after{content:attr(data-n);position:absolute;right:5px;top:1px;font-size:9px;color:#4d7d57;letter-spacing:1px}.grid .now,.grid .on{background:var(--red);border-color:var(--red);color:#fff}.grid .now:hover:not(:disabled),.grid .on:hover:not(:disabled){color:#fff}
+.tip{color:var(--sub);font-size:11.5px;margin-top:7px;min-height:17px}.puff{display:grid;grid-template-columns:auto repeat(3,1fr);align-items:center;gap:6px}.puff button{padding:5px 4px;font-size:12.5px}.puff button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}#cheek{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:9px;font-size:11.5px;color:var(--sub)}#cheek span{width:auto}#cheek b{background:#dcc7bd;transition:background .15s}#cheek .on b{background:var(--red)}
+#stage{position:fixed;left:-2250px;top:0;pointer-events:none;opacity:0}#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--paper);z-index:9}
+@media(min-height:840px) and (min-width:1081px){section{padding:18px 16px}.grid{gap:8px}.grid button{padding:9px 2px}.puff button{padding:8px 4px}.switches{margin-top:14px;row-gap:6px}.slide+.slide{margin-top:16px}#know{padding-top:6px}#mood{row-gap:7px}#read{row-gap:7px;margin-top:14px;padding-top:14px}}
+@media(max-height:760px) and (min-width:1081px){.left{gap:8px}.left figure{max-height:calc(var(--b)*.275)}#read{margin-top:7px;padding-top:7px;gap:2px 14px;line-height:1.42}#mood strong{font-size:20px}}
+@media(min-width:1700px){:root{--l:320px;--r:380px}}
+/* 只看她 */
+.solo header,.solo .left,.solo aside{display:none}.solo main{width:auto;padding:0;display:block}.solo .board{display:block;height:100svh}.solo #hero{border:0;border-radius:0;height:100svh;background:#faf7f3}.solo #hero canvas{object-fit:contain}.solo #hero figcaption{display:none}.solo #hero:hover #exit,.solo #exit:focus-visible{opacity:1}body:not(.solo) #exit{display:none}
+@media(max-width:1080px){main{--b:min(100vw - var(--r) - 46px,100svh - 82px);width:calc(var(--b) + var(--r) + 14px)}.board{grid-template-columns:var(--b) var(--r);height:auto}#hero{order:-2;height:var(--b)}aside{order:-1;height:var(--b)}.left{grid-column:1/-1;grid-template:auto/220px 220px 1fr}.left figure{max-height:none}}
+@media(max-width:820px){main{--b:calc(100vw - 24px);width:var(--b);padding:10px 0 20px;display:block}header{flex-wrap:wrap;height:auto;gap:8px}h1{font-size:17px;width:100%}#status{width:100%}header .grow{display:none}header button{flex:1;padding:7px 4px}.board{grid-template-columns:1fr;gap:10px}aside{height:auto;order:2;overflow:visible}.left{grid-template:auto auto/1fr 1fr;gap:8px}#know{grid-column:1/-1}.over{bottom:12px;padding:12px 14px}#hint p{font-size:12px}}
+</style></head><body>
+<main>
+<header><h1>桑多涅 · 跟着你的脸动</h1><div id="status">摄像头未开启</div><span class="grow"></span>
+ <button id="solo" title="只留下她，方便录屏或直播，按 Esc 回来">只看她</button><button id="again" disabled title="记不准的时候，看着屏幕放松一下再点">重新校准</button><button id="stop" disabled>关闭摄像头</button></header>
+<div class="board">
+ <div class="left">
+  <figure id="cam"><video id="video" playsinline muted hidden></video><canvas id="view" width="640" height="480"></canvas><p id="off">摄像头未开启</p><figcaption>你</figcaption></figure>
+  <figure id="headbox"><canvas id="a" width="960" height="720"></canvas><figcaption>三维头</figcaption></figure>
+  <div id="know"><div id="mood"><strong class="calm">—</strong></div><div id="read"></div></div>
+ </div>
+ <figure id="hero"><canvas id="b" width="960" height="960"></canvas>
+  <div id="hint" class="over"><button class="main" id="start">开启摄像头</button><p id="note">先看着屏幕，闭上嘴，放松 1.5 秒，她会记住你平时的样子。画面和声音只在这台电脑里处理，不上传也不保存。</p></div>
+  <div id="cal" class="over" hidden>看着屏幕，闭上嘴，放松<small>正在记住你平时的样子</small><i><b></b></i></div>
+  <div id="cue" class="over" hidden><span></span><small></small><i><b></b></i></div>
+  <button id="exit">退出（Esc）</button></figure>
+ <aside>
+  <section>
+   <label class="slide"><strong>灵敏度</strong><input type="range" id="sense" min="0" max="100" step="5" value="40"><output id="senseText"></output><small id="senseTip"></small></label>
+   <label class="slide"><strong>夸张度</strong><input type="range" id="gain" min="60" max="150" value="110"><output id="percent">110%</output></label>
+   <div class="switches"><button id="marks" aria-pressed="true">漫画符号</button><button id="emo" aria-pressed="true">情绪识别</button><button id="dots" aria-pressed="true">识别线</button><button id="mic" aria-pressed="false">听声音</button></div>
+  </section>
+  <section><h2>教她认你的表情<button id="forget">全部忘掉</button></h2><div id="teach" class="grid"></div><p class="tip" id="lesson"></p></section>
+  <section><h2>试试这些<small>她做出来时会亮</small></h2><div id="try" class="grid"></div><p class="tip" id="how"></p></section>
+  <section><div class="puff"><strong>鼓腮帮</strong><button data-puff="L">左边</button><button data-puff="LR">两边</button><button data-puff="R">右边</button></div><div id="cheek"><div class="meter"><span>左边</span><i><b></b></i></div><div class="meter"><span>右边</span><i><b></b></i></div></div><p class="tip">正对镜头，闭着嘴鼓满气、停一下，她就跟着鼓。认不出先放松脸点「重新校准」，还不行就教一次「鼓腮」。</p></section>
+ </aside>
+</div>
+</main>
+<div id="load">正在加载模型…</div>
+<!--ASSETS-->
+<!--PLAYER-->
+<!--EMOTION-->
+<script>
+/*ENGINE*/
+/*LIVE*/
+/*FUSE*/
+/*TONGUE*/
+/*PUFF*/
+/*FACE*/
+(async()=>{
+const $=id=>document.getElementById(id);
+/*HEAD_JS*/
+try{
+ await window.Sand.ready;
+ const {model,mesh}=/*MODEL*/,L=makeLiveFace(model),head3d=gnmHead(mesh),ctxA=$('a').getContext('2d'),ctxB=$('b').getContext('2d'),view=$('view').getContext('2d'),video=$('video');
+ const bytes=async id=>Uint8Array.from(atob($(id).textContent.trim()),c=>c.charCodeAt(0)).buffer;
+ let hold=false,engine=null,stream=null,      // hold：检查时改由外面一帧一帧推着走
+     run=0,marks=true,dots=true,last=null,seen={n:0,t:0,fps:0},shown={n:0,t:0,fps:0},before=0,F=null,error=null;
+ const say=(t,more='',state='')=>{const e=$('status');if(e.dataset.t===t+more)return;e.dataset.t=t+more;e.dataset.s=state;e.innerHTML='<b></b><span></span>';e.firstChild.textContent=t;e.lastChild.textContent=more};say('摄像头未开启');
+ // 滑杆和开关记在这个浏览器里，下次打开还是你调好的样子
+ const SAVE='sandrone-live',set=(()=>{try{return JSON.parse(localStorage.getItem(SAVE))||{}}catch{return {}}})(),keep=(k,v)=>{set[k]=v;try{localStorage.setItem(SAVE,JSON.stringify(set))}catch{}};
+
+ // ── 情绪：脸形、整张脸的样子、声音、教过的表情一起判断
+ const E=makeEmotionFuse({names:L.names,order:EmotionEngine.names}),voice=VoiceSense.create(),KEEP='sandrone-taught';const TNET=/*TONGUE_NET*/,TG=makeTongueRead(TNET),KEEP2='sandrone-tongue',PR=makePuffRead(/*PUFF_NET*/),KEEP3='sandrone-puff';L.tongue=TG;L.puff=PR;L.whole=makeFaceRead(/*FACE_NET*/);let emo=null,emoOn=true,emoAt=0,emoNew=null,emoBusy=false,sound=null,soundAt=0;L.emotion=E;
+ try{const v=localStorage.getItem(KEEP);if(v)E.load(v);const u=localStorage.getItem(KEEP2);if(u)TG.load(u);const w=localStorage.getItem(KEEP3);if(w)PR.load(w)}catch{}
+ const packed=async id=>new Response(new Blob([await bytes(id)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+ const soft=y=>{const m=Math.max(...y),e=y.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)};
+ async function loadEmotion(){if(emo||emoBusy)return;emoBusy=true;try{const e=EmotionEngine.create({lib:()=>packed('ort-lib'),wasm:async()=>new Uint8Array(await packed('ort-wasm')),model:async()=>new Uint8Array(await packed('emo-model'))});await e.load();emo=e}catch(x){console.error(x);emoOn=false;$('emo').setAttribute('aria-pressed',false);$('emo').disabled=true;$('emo').title='情绪模型没有启动：'+x.message}finally{emoBusy=false}}
+ // 每秒最多 10 次；上一张没算完就跳过，不排队。关掉「情绪识别」也照样算：鼓腮、抿嘴、吐舌头要靠它看整张脸
+ function feel(r,t){
+   if(emo&&r&&!emo.busy&&t-emoAt>95){emoAt=t;emo.run(video,r.pts,video.videoWidth,video.videoHeight,t).then(d=>{if(d&&stream)emoNew={p:soft(d.y.slice(0,8)),va:d.y.slice(8,10),emb:d.emb}})}
+   if(voice.on&&t-soundAt>45){soundAt=t;const v=voice.read(t/1000);if(v)sound={db:v.db,bright:v.bright,cry:v.cry,shout:v.shout}}
+ }
+
+ // ── 画
+ ctxA.fillStyle='#f4ede6';const HD=model.head,coef=w=>HD.a.map((v,k)=>v+w.reduce((s,x,j)=>s+(x?x*HD.d[j][k]:0),0));
+ function paint(dt){
+   if(!stream||run<2)L.rest(dt);
+   F=L.frame(dt,+$('gain').value/100,marks);
+   const h=F.head,k=window.exportFace({yaw:h[0],pitch:h[1],roll:h[2],gazeX:-1.1*h[0],gazeY:.8*h[1],face:F.face},dt);
+   ctxB.drawImage(k,0,0,960,960);drawFx(ctxB,F.face.fx,h[2],F.face.clock);
+   ctxA.fillRect(0,0,960,720);ctxA.drawImage(head3d(coef(F.actions),h,F.eye,F.oral),105,-15,750,750);
+ }
+ const LINE=[[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109,10],[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246,33],[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466,263],[70,63,105,66,107],[336,296,334,293,300],[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185,61],[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191,78],[168,6,197,195,5,4]];
+ function preview(){
+   const W=640,H=480;view.save();view.fillStyle='#2e2528';view.fillRect(0,0,W,H);
+   if(stream&&video.videoWidth){
+     const k=Math.max(W/video.videoWidth,H/video.videoHeight),w=video.videoWidth*k,h=video.videoHeight*k,x=(W-w)/2,y=(H-h)/2;view.translate(W,0);view.scale(-1,1);view.drawImage(video,x,y,w,h);
+     if(dots&&last){view.strokeStyle='#ffd9d2';view.lineWidth=1.4;view.globalAlpha=.9;for(const l of LINE){view.beginPath();l.forEach((i,n)=>view[n?'lineTo':'moveTo'](x+last.pts[3*i]*w,y+last.pts[3*i+1]*h));view.stroke()}}
+   }
+   view.restore();
+ }
+ const TRY=[['怒筋','皱紧眉头，嘴角往下撇',f=>f.fx.vein],['吓一跳','眼睛瞪大、眉毛抬高、张嘴',f=>f.fx.blue],['掉眼泪','眉心往上提、眯眼、撇嘴',f=>f.fx.tear],['笑眯眼','咧嘴笑，闭上眼睛',f=>Math.min(f.fx.joyL,f.fx.joyR)],['挤眼 ><','皱着眉头用力挤眼睛',f=>Math.min(f.fx.gtL,f.fx.gtR)],['单眨眼','只闭一只，另一只睁大',f=>Math.max(0,Math.abs(f.blinkLeft-f.blinkRight)*1.2-.1)],['吐舌头','舌头伸长一点，盖过下嘴唇',f=>f.fx.tg*1.3],['翻白眼','眼睛睁着往上翻',f=>Math.max(0,(-f.fx.eyL-16)/8)],['转晕','眼珠快速绕圈',f=>f.fx.spiral],['大笑','张大嘴笑',f=>f.l2d.h>14&&f.l2d.sag>4?1:0],['嘟嘴','嘴唇往前噘',f=>f.l2d.p*(1-Math.max(f.l2d.fl,f.l2d.fr))*1.4],['冒汗','闭嘴撇下来，眼睛瞟一边',f=>f.fx.sweat]];
+ const chips=TRY.map(([a,b])=>{const d=document.createElement('button');d.textContent=a;d.onmouseenter=d.onfocus=d.onclick=()=>$('how').textContent=a+'：'+b;$('try').append(d);return d}),until=TRY.map(()=>0);$('how').textContent='点一个看怎么做。';
+ const ROW=['眉压','眉挑','眉内扬','闭眼','瞪眼','下睑','嘴角扬','嘴角撇','大张口','收圆','噘嘴','扯嘴','皱鼻','吐舌'],LABEL=['皱眉','挑眉','眉心上提','闭眼','瞪眼','眯眼','嘴角上扬','嘴角下撇','张嘴','收圆','噘嘴','咧嘴','皱鼻','吐舌'];
+ const rows=ROW.map((k,i)=>{const d=document.createElement('div');d.className='meter';d.innerHTML='<span></span><i><b></b></i>';d.firstChild.textContent=LABEL[i];$('read').append(d);return d.querySelector('b')});
+ let panel=0;
+ function readout(t){
+   {const q=stream&&run>1?L.info.puff:null;[...$('cheek').children].forEach((d,i)=>{const v=q?q.raw[1-i]*(q.ok>.3?1:0):0;d.querySelector('b').style.width=100*Math.min(1,Math.max(0,v/.6))+'%';d.classList.toggle('on',!!q&&q['LR'[i]]>.3)})}
+   TRY.forEach(([,,f],i)=>{if(stream&&run>1&&f(F.face)>.5)until[i]=t+500;chips[i].classList.toggle('on',t<until[i])});
+   if(t-panel<80)return;panel=t;lesson(t);mood(L.feeling);const live=stream&&run>1,A=L.actions;ROW.forEach((k,i)=>{const v=live?Math.max(A[k]||0,A[k+'L']||0,A[k+'R']||0):0;rows[i].style.width=Math.round(100*Math.min(1,v))+'%'});
+ }
+ function tick(t){
+   const dt=Math.min(.1,Math.max(0,(t-before)/1000));before=t;shown.n++;if(t-shown.t>1000){shown.fps=shown.n*1000/(t-shown.t);shown.n=0;shown.t=t}
+   requestAnimationFrame(tick);if(hold)return;paint(dt);preview();readout(t);
+ }
+
+ // ── 认
+ async function detect(id){
+   let busy=false,stamp=-1;seen={n:0,t:performance.now(),fps:0};
+   const again=()=>{if(id!==token)return;video.requestVideoFrameCallback?video.requestVideoFrameCallback(step):requestAnimationFrame(step)};
+   async function step(){
+     again();if(busy||document.hidden||video.readyState<2||video.currentTime===stamp)return;busy=true;stamp=video.currentTime;
+     try{
+       const t=performance.now(),r=await engine.detect(video,t);if(id!==token)return;
+       last=r;feel(r,t);const s=L.observe(r,t/1000,{emo:emoOn?emoNew:null,emb:emoNew&&emoNew.emb,sound});emoNew=sound=null;if(s.ready)run=2;
+       seen.n++;const n=performance.now();if(n-seen.t>1000){seen.fps=seen.n*1000/(n-seen.t);seen.n=0;seen.t=n}
+       $('cal').hidden=s.ready||!r;$('off').hidden=true;$('cal').querySelector('b').style.width=100*s.progress+'%';
+       !r&&!s.face?say('没看到脸','请正对摄像头，光线亮一点','wait'):!s.ready?say('正在记住你平时的样子','','wait'):say('跟随中',`识别 ${engine.stats.ms.toFixed(0)} 毫秒 · 每秒 ${seen.fps.toFixed(0)} 次 · ${engine.stats.delegate} · 画面 ${shown.fps.toFixed(0)} 帧`,'on');
+     }catch(e){console.error(e);if(id===token)stop('识别中断了：'+e.message)}finally{busy=false}
+   }
+   again();
+ }
+ let token=0;
+ const WHY={NotAllowedError:'没有拿到摄像头权限。请点地址栏左边的图标，允许使用摄像头；macOS 还要在「系统设置 › 隐私与安全性 › 摄像头」里勾选浏览器。',NotFoundError:'没找到摄像头。请接上摄像头再试。',NotReadableError:'摄像头正被别的软件占用。请先关掉它再试。',NotSupportedError:'这个浏览器没有给摄像头。请改用 Chrome，或双击同一文件夹里的「打开实时识别.command」。',OverconstrainedError:'这个摄像头不支持需要的画面。'};
+ async function start(){
+   const id=++token;$('start').disabled=true;$('note').textContent='正在请求摄像头…';
+   try{
+     if(!navigator.mediaDevices?.getUserMedia)throw Object.assign(Error('这个浏览器打开本地文件时不给用摄像头。请改用 Chrome，或双击同一文件夹里的「打开实时识别.command」。'),{plain:true});
+     const s=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30},facingMode:'user'}});
+     if(id!==token){s.getTracks().forEach(t=>t.stop());return}
+     stream=s;video.srcObject=s;s.getVideoTracks()[0].onended=()=>stop('摄像头断开了。');await video.play();$('hint').hidden=true;$('stop').disabled=false;
+     if(!engine){say('正在载入识别模型…','','wait');const e=LiveEngine.create({bytes,tongue:`()=>(${makeTongueRead})(${JSON.stringify(TNET)})`});await e.load();engine=e}
+     if(id!==token)return;L.reset();L.calibrate();E.calibrate();run=1;$('again').disabled=false;detect(id);loadEmotion();
+   }catch(e){if(id===token){error=e;stop(WHY[e.name]||(e.plain?e.message:'摄像头没有打开：'+e.message))}}
+ }
+ function stop(why){
+   token++;stream?.getTracks().forEach(t=>{t.onended=null;t.stop()});stream=null;video.srcObject=null;last=null;run=0;L.reset();E.calibrate();emoNew=sound=null;soon=null;
+   $('hint').hidden=$('off').hidden=false;$('cue').hidden=true;$('start').disabled=false;$('cal').hidden=true;$('stop').disabled=$('again').disabled=true;$('note').textContent=typeof why==='string'?why:'摄像头已关闭。';say('摄像头未开启');
+ }
+ $('start').onclick=start;$('stop').onclick=()=>stop();$('again').onclick=()=>{L.calibrate();E.calibrate();$('cal').hidden=false};
+ if(set.marks===false)marks=false;if(set.dots===false)dots=false;if(set.emo===false)emoOn=false;for(const [k,v] of [['marks',marks],['dots',dots],['emo',emoOn]])$(k).setAttribute('aria-pressed',v);
+ $('marks').onclick=()=>{marks=!marks;keep('marks',marks);$('marks').setAttribute('aria-pressed',marks)};$('dots').onclick=()=>{dots=!dots;keep('dots',dots);$('dots').setAttribute('aria-pressed',dots)};
+ const gain=()=>$('percent').textContent=$('gain').value+'%',sense=()=>{const v=+$('sense').value;L.sense=v/100;$('senseText').textContent=v<25?'沉稳':v<60?'适中':v<85?'灵敏':'很灵敏';$('senseTip').textContent=v<25?'表情做得很明显、停住了才出符号':v<60?'平常说话不触发，认真做表情才出符号':v<85?'轻一点的表情也会触发，偶尔误闪':'稍微一动就触发，说话时容易误闪'};
+ if(set.gain)$('gain').value=set.gain;if(set.sense!=null)$('sense').value=set.sense;gain();sense();$('gain').oninput=()=>{gain();keep('gain',+$('gain').value)};$('sense').oninput=()=>{sense();keep('sense',+$('sense').value)};
+ const solo=v=>{document.body.classList.toggle('solo',v);dispatchEvent(new Event('resize'))};$('solo').onclick=()=>solo(true);$('exit').onclick=()=>solo(false);addEventListener('keydown',e=>{if(e.key==='Escape')solo(false)});
+ for(const b of document.querySelectorAll('[data-puff]')){const set=v=>{for(const s of b.dataset.puff)L.hand[s]=v;b.setAttribute('aria-pressed',!!v)};b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);set(1)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>set(0);b.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat)set(1)};b.onkeyup=b.onblur=()=>set(0)}
+ $('emo').onclick=()=>{emoOn=!emoOn;keep('emo',emoOn);$('emo').setAttribute('aria-pressed',emoOn);emoNew=null;if(emoOn&&stream)loadEmotion()};
+ $('mic').onclick=async()=>{const b=$('mic');if(voice.on){voice.stop();sound=null;b.setAttribute('aria-pressed',false);return}b.disabled=true;try{await voice.start();b.setAttribute('aria-pressed',true);b.title=''}catch(e){$('lesson').textContent=e.name==='NotAllowedError'?'没有拿到麦克风权限，先不听声音，表情照常能用。':'麦克风没有打开：'+e.message}finally{b.disabled=false}};
+ // ── 教
+ const LESSON=[['anger','生气','皱眉、绷着嘴'],['sad','想哭','眉心往上、嘴角往下'],['shock','吓一跳','瞪眼、抬眉'],['fear','害怕','眉心上提、嘴往两边扯'],['disgust','嫌弃','皱鼻子、撇嘴'],['joy','开心','平时怎么笑就怎么笑'],['smug','得意','翘一边嘴角'],['shy','害羞','抿嘴笑、眼睛往下看'],['tongue','吐舌头','舌头伸长，盖过下嘴唇'],['puff','鼓腮','闭着嘴，两边都鼓满气']],OWN={tongue:[TG,KEEP2,'记住你吐舌头的样子了。'],puff:[PR,KEEP3,'记住你鼓腮的样子了。']},CN=Object.fromEntries(LESSON.map(([k,n])=>[k,n]));let soon=null;
+ const cards=LESSON.map(([k,n,h])=>{const b=document.createElement('button');b.innerHTML='<span></span><i></i>';b.firstChild.textContent=n;b.title=h;$('teach').append(b);b.onclick=()=>{if(!stream||run<2||soon||E.teaching||TG.teaching||PR.teaching)return void($('lesson').textContent=stream?run<2?'等她记住你平时的样子，再教。':'一个一个来。':'先开启摄像头。');soon={k,n,h,t:performance.now()+1500}};return b});
+ const kept=()=>{const n={...E.taught(),...(TG.taught?{tongue:1}:{}),...(PR.taught?{puff:1}:{})};cards.forEach((b,i)=>{const k=n[LESSON[i][0]]||0;b.classList.toggle('done',!!k);b.dataset.n='●'.repeat(k)});$('forget').hidden=!Object.keys(n).length;$('lesson').textContent=Object.keys(n).length?'每种最多教三个样子，绿点是已经教过的次数。':'点一个，做出你自己的样子，保持 2 秒。建议先教「生气」和「想哭」。'};kept();
+ $('forget').onclick=()=>{for(const [k] of LESSON)OWN[k]?OWN[k][0].forget():E.forget(k);try{for(const k of [KEEP,KEEP2,KEEP3])localStorage.removeItem(k)}catch{}kept();$('lesson').textContent='已经全部忘掉。'};
+ let had=null;const hadT={};function lesson(t){
+   const cue=$('cue');if(soon&&t>=soon.t){OWN[soon.k]?OWN[soon.k][0].teach(2):E.teach(soon.k,2);soon=null}
+   const g=E.teaching||TG.teaching&&{name:'tongue',...TG.teaching}||PR.teaching&&{name:'puff',...PR.teaching},L0=soon||g&&LESSON.find(([k])=>k===g.name);cue.hidden=!L0||run<2;if(L0){cue.children[0].textContent=soon?`准备做「${soon.n}」`:`保持住「${CN[g.name]}」`;cue.children[1].textContent=soon?soon.h:'她正在记';cue.querySelector('b').style.width=(soon?0:100*g.progress)+'%'}
+   cards.forEach((b,i)=>{const on=(g&&g.name===LESSON[i][0])||(soon&&soon.k===LESSON[i][0]);b.classList.toggle('now',!!on);b.lastChild.style.width=on&&g?100*g.progress+'%':0});
+   if(E.lesson&&E.lesson!==had){had=E.lesson;kept();$('lesson').textContent=had.ok?had.why==='记住了'?`记住你「${CN[had.name]}」的样子了。`:`记住了。不过它和你教的「${CN[(had.why.match(/「(.+?)」/)||[])[1]]||'另一种'}」很像，可能会认混。`:`这次没记住：${had.why}`;if(had.ok)try{localStorage.setItem(KEEP,E.save())}catch{}}
+   for(const k in OWN){const [who,key,yes]=OWN[k],now=who.lesson;if(now&&now!==hadT[k]){hadT[k]=now;kept();$('lesson').textContent=now.ok?yes:'这次没记住：'+now.why;if(now.ok)try{localStorage.setItem(key,who.save())}catch{}}}
+ }
+ const MOOD=$('mood'),SRC=[['geo','脸形'],['emo','整张脸'],['audio','声音'],['taught','教过的']].map(([k,n])=>{const d=document.createElement('div');d.className='meter';d.innerHTML='<span></span><i><b></b></i>';d.firstChild.textContent=n;MOOD.append(d);return [k,d,d.querySelector('b')]}),NAME={...CN,sad:'难过',rage:'大发脾气',sob:'大哭'};
+ let held=null,heldAt=0,shownMood=null;
+ function mood(q){const live=stream&&run>1&&q,raw=live&&q.top&&q[q.top]*Math.max(L.support(q.top),q.why.taught)>.62-.35*L.sense?q.top:null,now=performance.now();if(raw!==held){held=raw;heldAt=now}if(now-heldAt>(raw?120+500*(1-L.sense):250))shownMood=held;const f=F.face.fx,sign=!live?null:f.vein>.5?'anger':f.tear>.5?'sad':f.blue>.5?(q.fear>q.shock?'fear':'shock'):null,hit=live?sign||shownMood:null,big=hit==='anger'&&(q.rage>.5||f.steam>.5)?'rage':hit==='sad'&&q.sob>.5?'sob':hit;MOOD.firstChild.textContent=!live?'—':big?NAME[big]:'平静';MOOD.firstChild.className=big?'':'calm';for(const [k,d,b] of SRC){d.style.opacity=k==='audio'&&!voice.on||k==='emo'&&!(emoOn&&emo)?.35:1;b.style.width=live&&hit?100*Math.max(0,q.why[k]||0)+'%':0}}
+ addEventListener('pagehide',()=>{stream?.getTracks().forEach(t=>t.stop());voice.stop()});
+ window.live={bench(){hold=true;stream={getTracks:()=>[]};run=1;L.reset();L.calibrate()},step(r,t,more){last=r;if(L.observe(r,t,more).ready)run=2;paint(1/60);paint(1/60)},L,E,voice,start,stop,get emo(){return emo},get engine(){return engine},get frame(){return F},get error(){return error},get fps(){return [seen.fps,shown.fps]},get run(){return run}};
+ paint(0);before=performance.now();requestAnimationFrame(tick);$('load').hidden=true;
+}catch(e){$('load').textContent='载入失败，请用支持 WebGL 2 的浏览器打开。'+e.message;console.error(e)}
+})();
+</script>
+</body></html>
