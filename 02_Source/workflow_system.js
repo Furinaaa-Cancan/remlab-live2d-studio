@@ -146,7 +146,7 @@ near(solve, async () => {
   const gaps = node(svg, 'path', {class: 'gap'});
   node(svg, 'path', {d: path(data.target), class: 'goal'});
   const now = node(svg, 'path', {class: 'now'});
-  const names = solve.querySelector('.top'), error = solve.querySelector('.err b');
+  const names = solve.querySelector('.mix'), error = solve.querySelector('.err b');
   const bars = Array.from({length: 5}, () => { const e = document.createElement('div'); e.innerHTML = '<span></span><i><b></b></i>'; names.appendChild(e); return e; });
   const last = data.steps.length - 1;
   const order = data.weights[last].map((w, i) => [w, i]).sort((a, b) => b[0] - a[0]).slice(0, 5).map(a => a[1]);
@@ -194,7 +194,7 @@ function chart(box, o) {
     node(svg, 'text', {x: m.y != null ? W - R : X(m.x) + 6, y: m.y != null ? Y(m.y) - 6 : T + 10, 'text-anchor': m.y != null ? 'end' : 'start', class: 'note'}, m.text);
   }
   for (const s of o.series) {
-    node(svg, 'path', {d: s.points.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(''), class: 'line', style: `--c:${s.color}`});
+    node(svg, 'path', {d: s.points.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(''), class: 'curve', style: `--c:${s.color}`});
     const [x, y, anchor] = s.at;
     node(svg, 'circle', {cx: X(x) + (anchor === 'end' ? 4 : -4), cy: Y(y) - 4, r: 4, fill: s.color});
     node(svg, 'text', {x: X(x) + (anchor === 'end' ? -5 : 5), y: Y(y), 'text-anchor': anchor, class: 'name'}, s.name);

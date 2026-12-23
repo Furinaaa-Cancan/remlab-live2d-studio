@@ -205,7 +205,7 @@ def face(asset, section, readings):
    <figure class="wf-fig" id="wf-solve"><div class="wf-sub"><b>a</b>Solving for the actions<i>35 real solver steps</i></div>
     <div class="wf-solve wf-frame"><svg viewBox="0 0 330 330" role="img" aria-label="Target face outline and current solution"></svg>
      <div><p class="wf-formula">min ‖<span class="c">P w</span> − <span class="x">d</span>‖² + λ‖w‖², &nbsp;w ≥ 0</p>
-      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="top"></div></div></div>
+      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="mix"></div></div></div>
     <div class="wf-hand-controls"><button type="button" class="wf-btn">Replay</button><input type="range" min="0" max="34" value="34" aria-label="Solver step"><output>34 / 34</output></div>
     <figcaption class="wf-cap"><b>Figure 21.</b><span class="wf-dot" style="--c:var(--gold)"></span>d is the measured displacement in millimetres after head turn and distance are removed. <span class="wf-dot" style="--c:var(--red)"></span>P w is the face the current actions produce. Actions change one at a time and never run backwards, and λ favours small answers. The error falls from 13.8 to 1.5 mm.</figcaption></figure>
    <div>
