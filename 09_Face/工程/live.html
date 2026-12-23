@@ -81,6 +81,7 @@ h2{display:flex;align-items:baseline;gap:8px;font-size:13px;margin-bottom:8px}h2
 /*TONGUE*/
 /*PUFF*/
 /*FACE*/
+/*REAL*/
 (async()=>{
 const $=id=>document.getElementById(id);
 /*HEAD_JS*/
@@ -95,14 +96,14 @@ try{
  const SAVE='sandrone-live',set=(()=>{try{return JSON.parse(localStorage.getItem(SAVE))||{}}catch{return {}}})(),keep=(k,v)=>{set[k]=v;try{localStorage.setItem(SAVE,JSON.stringify(set))}catch{}};
 
  // ── 情绪：脸形、整张脸的样子、声音、教过的表情一起判断
- const E=makeEmotionFuse({names:L.names,order:EmotionEngine.names}),voice=VoiceSense.create(),KEEP='sandrone-taught';const TNET=/*TONGUE_NET*/,TG=makeTongueRead(TNET),KEEP2='sandrone-tongue',PR=makePuffRead(/*PUFF_NET*/),KEEP3='sandrone-puff';L.tongue=TG;L.puff=PR;L.whole=makeFaceRead(/*FACE_NET*/);let emo=null,emoOn=true,emoAt=0,emoNew=null,emoBusy=false,sound=null,soundAt=0;L.emotion=E;
+ const E=makeEmotionFuse({names:L.names,order:EmotionEngine.names}),voice=VoiceSense.create(),KEEP='sandrone-taught';const TNET=/*TONGUE_NET*/,TG=makeTongueRead(TNET),KEEP2='sandrone-tongue',PR=makePuffRead(/*PUFF_NET*/),KEEP3='sandrone-puff';L.tongue=TG;L.puff=PR;L.whole=makeFaceRead(/*FACE_NET*/);L.real=makeRealRead(/*REAL_NET*/);let emo=null,emoOn=true,emoAt=0,emoNew=null,emoBusy=false,sound=null,soundAt=0;L.emotion=E;
  try{const v=localStorage.getItem(KEEP);if(v)E.load(v);const u=localStorage.getItem(KEEP2);if(u)TG.load(u);const w=localStorage.getItem(KEEP3);if(w)PR.load(w)}catch{}
  const packed=async id=>new Response(new Blob([await bytes(id)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
  const soft=y=>{const m=Math.max(...y),e=y.map(v=>Math.exp(v-m)),s=e.reduce((a,b)=>a+b,0);return e.map(v=>v/s)};
- async function loadEmotion(){if(emo||emoBusy)return;emoBusy=true;try{const e=EmotionEngine.create({lib:()=>packed('ort-lib'),wasm:async()=>new Uint8Array(await packed('ort-wasm')),model:async()=>new Uint8Array(await packed('emo-model'))});await e.load();emo=e}catch(x){console.error(x);emoOn=false;$('emo').setAttribute('aria-pressed',false);$('emo').disabled=true;$('emo').title='情绪模型没有启动：'+x.message}finally{emoBusy=false}}
+ async function loadEmotion(){if(emo||emoBusy)return;emoBusy=true;try{const e=EmotionEngine.create({lib:()=>packed('ort-lib'),wasm:async()=>new Uint8Array(await packed('ort-wasm')),model:async()=>new Uint8Array(await packed('emo-model')),glr:async()=>({a:JSON.parse(new TextDecoder().decode(await packed('glr-a'))),b:await packed('glr-b'),c:new Uint8Array(await packed('glr-c'))})});await e.load();emo=e}catch(x){console.error(x);emoOn=false;$('emo').setAttribute('aria-pressed',false);$('emo').disabled=true;$('emo').title='情绪模型没有启动：'+x.message}finally{emoBusy=false}}
  // 每秒最多 10 次；上一张没算完就跳过，不排队。关掉「情绪识别」也照样算：鼓腮、抿嘴、吐舌头要靠它看整张脸
  function feel(r,t){
-   if(emo&&r&&!emo.busy&&t-emoAt>95){emoAt=t;emo.run(video,r.pts,video.videoWidth,video.videoHeight,t).then(d=>{if(d&&stream)emoNew={p:soft(d.y.slice(0,8)),va:d.y.slice(8,10),emb:d.emb}})}
+   if(emo&&r&&!emo.busy&&t-emoAt>95){emoAt=t;emo.run(video,r.pts,video.videoWidth,video.videoHeight,t).then(d=>{if(d&&stream)emoNew={p:soft(d.y.slice(0,8)),va:d.y.slice(8,10),emb:d.emb,glr:d.glr||null,at:d.t/1000}})}
    if(voice.on&&t-soundAt>45){soundAt=t;const v=voice.read(t/1000);if(v)sound={db:v.db,bright:v.bright,cry:v.cry,shout:v.shout}}
  }
 
@@ -147,10 +148,10 @@ try{
      again();if(busy||document.hidden||video.readyState<2||video.currentTime===stamp)return;busy=true;stamp=video.currentTime;
      try{
        const t=performance.now(),r=await engine.detect(video,t);if(id!==token)return;
-       last=r;feel(r,t);const s=L.observe(r,t/1000,{emo:emoOn?emoNew:null,emb:emoNew&&emoNew.emb,sound});emoNew=sound=null;if(s.ready)run=2;
+       last=r;feel(r,t);const s=L.observe(r,t/1000,{emo:emoOn?emoNew:null,emb:emoNew&&emoNew.emb,glr:emoNew&&emoNew.glr,embAt:emoNew?emoNew.at:undefined,sound});emoNew=sound=null;if(s.ready)run=2;
        seen.n++;const n=performance.now();if(n-seen.t>1000){seen.fps=seen.n*1000/(n-seen.t);seen.n=0;seen.t=n}
        $('cal').hidden=s.ready||!r;$('off').hidden=true;$('cal').querySelector('b').style.width=100*s.progress+'%';
-       !r&&!s.face?say('没看到脸','请正对摄像头，光线亮一点','wait'):!s.ready?say('正在记住你平时的样子','','wait'):say('跟随中',`识别 ${engine.stats.ms.toFixed(0)} 毫秒 · 每秒 ${seen.fps.toFixed(0)} 次 · ${engine.stats.delegate} · 画面 ${shown.fps.toFixed(0)} 帧`,'on');
+       !r&&!s.face?say('没看到脸','请正对摄像头，光线亮一点','wait'):!s.ready?say('正在记住你平时的样子','','wait'):say('跟随中',`识别 ${engine.stats.ms.toFixed(0)} 毫秒 · 每秒 ${seen.fps.toFixed(0)} 次 · ${engine.stats.delegate}${emo?` · 细看 ${emo.ms.toFixed(0)} 毫秒${emo.gpu?'':'（没有显卡，用简版）'}`:''} · 画面 ${shown.fps.toFixed(0)} 帧`,'on');
      }catch(e){console.error(e);if(id===token)stop('识别中断了：'+e.message)}finally{busy=false}
    }
    again();
