@@ -270,7 +270,7 @@ def evaluation(section):
     <tr><td><strong>EmotiEffLib, EfficientNet-B0</strong></td><td>Savchenko et al.</td><td>VGGFace2, AffectNet</td><td>Eight emotions, 1,280 features</td><td>Apache-2.0, AffectNet for research only</td></tr>
     <tr><td><strong>GNM Head v4</strong></td><td>Google</td><td>High-resolution 3D head scans</td><td>3D head, 26 actions defined by us</td><td>Apache-2.0</td></tr>
     <tr><td><strong>Three small networks</strong></td><td>REM Lab</td><td>The first three rows</td><td>Tongue, puffed cheeks, pressed lips</td><td>Noncommercial</td></tr></tbody></table></div>
-   <p class="wf-cap"><b>Table 7.</b>Everything the face algorithm was trained on or calls at run time. The photographs were used on one computer only. They are neither shown here nor included in the repository. <a href="{REPO}/pull/16" target="_blank" rel="noopener">Source code and tests ↗</a></p></div>""", "", "wf-results")
+   <p class="wf-cap"><b>Table 7.</b>Everything the face algorithm was trained on or calls at run time. The photographs were used on one computer only. They are neither shown here nor included in the repository. <a href="{REPO}/tree/main/09_Face" target="_blank" rel="noopener">Source code and tests ↗</a></p></div>""", "", "wf-results")
 
 
 SCRIPT = (
