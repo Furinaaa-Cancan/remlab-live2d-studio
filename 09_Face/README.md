@@ -11,7 +11,8 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 | 步骤 | 做什么 | 代码 |
 | --- | --- | --- |
 | 找五官 | MediaPipe 给 478 个点，转正头，减掉你平常的脸 | [live_engine.js](工程/live_engine.js) |
-| 倒着算 | 求出 Google GNM 三维头的 26 个动作各做了几成 | [live.js](工程/live.js)、[live_model.py](工程/live_model.py) |
+| 量毫米 | 读出眉、眼、嘴、鼻、腮、下巴共 22 项各动了几毫米。每帧先给一版，每秒约 10 次再用 GLR 小模型和整张脸的特征细看、校正 | [real_read.js](工程/real_read.js)、[glr_gpu.js](工程/glr_gpu.js) |
+| 倒着算 | 求出 Google GNM 三维头的动作各做了几成，让她脸上动的毫米数对得上 | [live.js](工程/live.js)、[live_model.py](工程/live_model.py) |
 | 猜心情 | 脸形、整张脸、声音、教过的样子，四路打分合起来，持续一会儿才算数 | [emotion_fuse.js](工程/emotion_fuse.js)、[emotion_engine.js](工程/emotion_engine.js)、[voice.js](工程/voice.js) |
 | 补盲区 | 吐舌头、鼓腮、抿嘴由自己训练的小权重认 | [tongue_read.js](工程/tongue_read.js)、[puff_read.js](工程/puff_read.js)、[face_read.js](工程/face_read.js) |
 | 画出来 | 毫米读数连续变成眉、眼、嘴、腮的形状，每个部位各有一根弹簧 | [motion.py](工程/motion.py)、[live2d_mouth.js](工程/live2d_mouth.js)、[mesh.js](工程/mesh.js)、[平涂](平涂/) |
@@ -28,26 +29,32 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 
 ## 成绩
 
-真人照片 763 张、10 个人，考谁就不让权重学过谁。
+真人照片 2,756 张、10 个人、65 种表情，每张配着多相机重建的真实三维脸当标准答案。考谁就不让权重学过谁。
 
-| 真人在做什么 | 加真人照片之前 | 现在 |
-| --- | --- | --- |
-| 鼓腮，134 张 | 认出 49 | 认出 125 |
-| 吐舌头，79 张 | 认出 61 | 认出 73 |
-| 抿嘴、把嘴唇藏起来，61 张 | 误伸舌头 6 | 误伸舌头 0 |
-| 使劲噘嘴，20 张 | 误鼓 0 | 误鼓 7（变差） |
+| 她脸上最后做出来的 | 改之前 | 现在 |
+| --- | ---: | ---: |
+| 22 项平均误差（毫米） | 2.14 | 1.18 |
+| 同上，转头约 21 度 | 2.22 | 1.25 |
+| 嘴明显歪向一边时，她也歪对了 | 24% | 56% |
+| 半闭的眼睛差几成 | 0.36 | 0.17 |
+| 说话时误冒怒筋、眼泪、吓青（369 张里） | 92 | 17 |
+| 真鼓腮认出来 | 90% | 89% |
+| 别的表情误当成鼓腮（2,489 张里） | 75 | 51 |
 
-- 门槛是看着这批成绩定的，实际用起来可能略低。
-- 面部识别一次约 11 毫秒，情绪约 35 毫秒，在一台 Apple 芯片的 Mac 上量的。
-- 三段真人说话素材，换 14 个时刻校准，共 198 秒，没有误触发眼泪、怒筋这类符号。
+只比单张照片的读数，同样校准后，这一版平均差 0.91 毫米，GLR-Small 1.02，MediaPipe 点位 1.12。谷歌 1.6 GB 的 GLR-Large 是 0.84，仍比这一版准，但网页里跑不了。没有上过公开排行榜。
 
-和谷歌 GLR-Small 的对比、完整成绩和评测脚本见 [GLR对比_20261222](GLR对比_20261222/README.md)。
+- 一些门槛是看着这批成绩定的，照片又都是摄影棚灯光，实际用起来会略低。
+- 找五官一次约 15 毫秒。细看一次约 65–84 毫秒；没有显卡时自动用简版，约 35 毫秒，误差 1.25 毫米。都在一台 Apple 芯片的 Mac 上量的。
+- 真人说话素材共 199 秒，没有误触发眼泪、怒筋这类符号。
+
+完整成绩和脚本见 [真人标准_20261223](真人标准_20261223/README.md)。吐舌头、抿嘴和更早的对比见 [GLR对比_20261222](GLR对比_20261222/README.md)。
 
 **还差的**
 
 - 没有请真人对着摄像头正式测过生气和哭。
 - 难过有时被当成生气，害怕和惊讶会混。
-- 眼皮开合、一边嘴角、真人眉毛不如 GLR-Small 准。
+- 嘴歪、下巴歪、腮帮子最弱；一边嘴角常常跟得偏轻。
+- 眉头比真人抖，约 2.5 倍。
 - 侧脸太多、光线暗、头发挡住眉毛时会变差。
 
 ## 文件夹
@@ -59,6 +66,7 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 | [基础](基础/) | 前一版留下、现在还在用的 5 个模块 |
 | [平涂](平涂/) | 闭眼、眼泪和漫画符号的画法，接进播放器 |
 | [GLR对比_20261222](GLR对比_20261222/README.md) | 和 GLR-Small 的对比，一边嘴角和鼓腮是怎么学出来的 |
+| [真人标准_20261223](真人标准_20261223/README.md) | 用真人三维脸校准：量法、学习、考试 |
 | [延伸_剧情演出](延伸_剧情演出/README.md) | 不开摄像头，写剧本让她演 |
 
 ## 还缺什么
@@ -70,6 +78,7 @@ REM Lab 做的一套表情算法。摄像头、视频或一段文字剧本先变
 | GNM、GMR、Mapper 权重 | `基础/_运行/weights/` | 谷歌发布，自行获取。文件校验值在 [predict.py](基础/predict.py) |
 | `播放器.html` | `基础/_运行/` | 2026-12-13 本地打包的桑多涅播放器，git 历史里没有。仓库现在的播放器后来改过，接上会提示「内嵌表情模块已变化」，需要重新对接 |
 | 情绪模型和 onnxruntime-web | `_运行/情绪模型/` | EmotiEffLib 的 `enet_b0_8_va_mtl`，下载后运行 [emotion_model.py](工程/emotion_model.py) |
+| GLR 小模型的两半 | `_运行/情绪模型/` | 谷歌发布，自行获取 `model.tflite`，再依次运行 [转网页.py](真人标准_20261223/工程/转网页.py) 和 [拆两半.py](真人标准_20261223/工程/拆两半.py)，得到 `glr_a.json`、`glr_a.bin`、`glr_b.onnx`。要留下的 240 个点在 [real_net.json](工程/real_net.json) 的 `glr.ix` |
 | 14 张手绘分件 | `平涂/NB3分件/` | 眼泪、怒筋等小图，属于素材 |
 | 动作库用到的片段 | `_运行/表情变化/` 等 | 来自真人视频，不公开 |
 
@@ -86,8 +95,9 @@ python3 -B 工程/live.py         # 生成实时识别网页
 
 程序和脚本采用 [PolyForm Noncommercial 1.0.0](../LICENSES/PolyForm-Noncommercial-1.0.0.txt)，**仅限非商用**，见 [LICENSE.md](../LICENSE.md)。权重不在这份代码许可里，来源如下。
 
-- **真人照片**：[puff_net.json](工程/puff_net.json) 和 [face_net.json](工程/face_net.json) 学过 Multiface（Meta，[CC BY-NC 4.0](https://github.com/facebookresearch/multiface)）里 10 个人的照片，只能非商用。照片不在仓库里。
+- **真人照片**：[puff_net.json](工程/puff_net.json)、[face_net.json](工程/face_net.json) 和 [real_net.json](工程/real_net.json) 学过 Multiface（Meta，[CC BY-NC 4.0](https://github.com/facebookresearch/multiface)）里 10 个人的照片和三维脸，只能非商用。照片和三维脸不在仓库里。
 - **舌头网络**：[tongue_net.json](工程/tongue_net.json) 只用三维头造的图训练，没有用真人照片。
 - **情绪模型**：[EmotiEffLib](https://github.com/sb-ai-lab/EmotiEffLib)。代码是 Apache-2.0，权重用 AffectNet 训练，那个照片集只允许做研究。
 - **三维头**：[Google GNM](https://github.com/google/GNM)，按它自己的许可使用。
+- **GLR、GMR**：谷歌，Apache-2.0。模型文件不在仓库里。
 - **面部点**：[MediaPipe](https://github.com/google-ai-edge/mediapipe) Face Landmarker。

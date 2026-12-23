@@ -13,21 +13,43 @@ def pack(a):
     a=np.asarray(a,float);s=max(float(np.abs(a).max())/32000,1e-9);return dict(shape=list(a.shape),s=s,b=base64.b64encode(np.round(a/s).astype('<i2').tobytes()).decode())
 def units(base,A,names):
     """OpenXR 的几个肌肉读数随动作怎么变。原来由一个小网络算，这里在动作库附近拟合成二次式。"""
-    r=np.random.default_rng(3);n=5000;w=np.zeros((n,len(A)));face=len(names)
+    r=np.random.default_rng(3);n=5000;w=np.zeros((n,len(A)));face=sum(k[0]!='微' for k in names)
     for i in range(n):
         for j in r.choice(face,r.integers(0,6),replace=False):
-            v=r.uniform(0,1.15);w[i,j]=v*(r.choice([-1,1]) if names[j] in('歪嘴','舌偏') else 1)
+            v=r.uniform(0,1.15);w[i,j]=v*(r.choice([-1,1]) if names[j] in('歪嘴','舌偏','颌歪') else 1)
             if names[j][-1] in 'LR' and r.random()<.6:w[i,names.index(names[j][:-1]+('R' if names[j][-1]=='L' else 'L'))]=v
     predict.W=shared.ORIGINAL/'weights';M=predict.Interpreter(model_path=predict.check('mapper'),num_threads=4);d=M.get_input_details()[0]['index'];M.resize_tensor_input(d,[1,383]);M.allocate_tensors();o=M.get_output_details()[0]['index']
     keys=json.loads((predict.W/'mapper.json').read_text())['output_expression_names'];X=[];ix=[[i for i,k in enumerate(keys) if k.startswith(a)] for a in AUS]
     for c in base+w@A:M.set_tensor(d,c[None].astype(np.float32));M.invoke();v=M.get_tensor(o)[0];X.append([v[i].mean() for i in ix])
-    X=np.array(X);w=w[:,:face];mouth=[j for j,k in enumerate(names) if k[0] not in '眉瞪下闭舌'];q=w[:,mouth]
+    X=np.array(X);w=w[:,:face];mouth=[j for j,k in enumerate(names) if k[0] not in '眉瞪下闭舌微'];q=w[:,mouth]
     F=lambda q:np.concatenate([np.ones((len(q),1)),q,q*q,np.maximum(0,q-.5)]+[q[:,[i]]*q[:,i+1:] for i in range(len(mouth)-1)],1)
     Z=F(q);tr=np.arange(n)<4000;C=np.linalg.solve(Z[tr].T@Z[tr]+2*np.eye(Z.shape[1]),Z[tr].T@X[tr]);E=np.clip(Z@C,0,1)
     for a,k in enumerate(AUS):print('  ',k,'留出集吻合度',round(float(np.corrcoef(E[~tr,a],X[~tr,a])[0,1]),3),'平均误差',round(float(abs(E-X)[~tr,a].mean()),3),'范围',X[:,a].min().round(2),X[:,a].max().round(2))
     return dict(mouth=mouth,coef=pack(C))
+def more():
+    """真人会做、原来 26 个动作里没有的 6 个：上下唇分开动、嘴唇往前送、下颌左右、抿嘴、下巴往上顶。只给实时版用"""
+    up=[50,51,52,61,62,63];lo=[56,57,58,65,66,67];S=GP.solve
+    d={'唇上抬':S({**{a:(0,-5,.5) for a in up},49:(0,-2.5,0),53:(0,-2.5,0),31:(0,-1.,0),35:(0,-1.,0)},ridge=.1),
+     '唇下压':S({**{a:(0,5,.5) for a in lo},55:(0,3,0),59:(0,3,0)},ridge=.1),
+     '唇前送':S({**{a:(0,0,6) for a in up+lo},48:(1,0,3),54:(-1,0,3),60:(1,0,3),64:(-1,0,3)},ridge=.1),
+     '颌歪':S({**{a:(6,0,0) for a in(7,8,9)},6:(5,0,0),10:(5,0,0),57:(4.5,0,0),66:(4,0,0),51:(1,0,0)},ridge=.1),
+     '抿嘴':S({51:(0,1.6,-1.5),50:(0,1.3,-1),52:(0,1.3,-1),57:(0,-1.8,-1.5),56:(0,-1.5,-1),58:(0,-1.5,-1),62:(0,.5,-1),66:(0,-.5,-1),48:(1.2,.3,0),54:(-1.2,.3,0)},ridge=.2),
+     '翘下巴':S({57:(0,-3.,1.5),56:(0,-2.6,1.2),58:(0,-2.6,1.2),66:(0,-1.8,.5),65:(0,-1.6,.5),67:(0,-1.6,.5),51:(0,-1.3,.8),50:(0,-1.1,.5),52:(0,-1.1,.5),62:(0,-1.6,.5),61:(0,-1.4,.5),63:(0,-1.4,.5),8:(0,-1.8,1.),7:(0,-1.2,.5),9:(0,-1.2,.5)},ridge=.2)}
+    for v in d.values():v[:200]=0                                # 嘴的动作不带眼睛
+    return d
+FINE=['嘴角高 右','嘴角高 左','嘴宽','唇前后','嘴歪','上唇','下唇','下睑 右','下睑 左','鼻翼 右','鼻翼 左']
+def measure(A):
+    """三维头上 22 个读数各走几毫米（和真人那套标准答案同名同向）。A：动作 × 表情系数"""
+    L=np.einsum('ae,ejk->ajk',A,GP.LB);Y=lambda i:L[:,i,1].mean(1);X=lambda i:L[:,i,0].mean(1);Z=lambda i:L[:,i,2].mean(1);pf=A@puff.patch()
+    return {'眉头 右':-Y([20,21]),'眉头 左':-Y([22,23]),'眉尾 右':-Y([17,18]),'眉尾 左':-Y([25,26]),'睁眼 右':Y([40,41])-Y([37,38]),'睁眼 左':Y([46,47])-Y([43,44]),'嘴角高 右':-Y([48]),'嘴角高 左':-Y([54]),'嘴宽':X([48])-X([54]),'张嘴':Y([65,66,67])-Y([61,62,63]),'唇前后':Z([50,51,52,56,57,58]),'嘴歪':-X([48,54]),'腮鼓 右':pf[:,1],'腮鼓 左':pf[:,0],'下睑 右':-Y([40,41]),'下睑 左':-Y([46,47]),'上唇':-Y([61,62,63]),'下唇':-Y([65,66,67]),'鼻翼 右':-Y([31]),'鼻翼 左':-Y([35]),'下巴歪':-X([8]),'下巴落':Y([8])}
+def fine(size=3.):
+    """微调：每个只让一处走 3 毫米，其余 21 处尽量不动，用最小的力气做到。大动作凑不准的那一点零头交给它们，可正可负"""
+    n=GP.LB.shape[0];R=measure(np.eye(n));names=list(R);M=np.array([R[k] for k in names]);d={}
+    for k in FINE:
+        eye=k[:2]=='下睑';u=np.arange(n)<200 if eye else np.arange(n)>=200;Q=M*u;y=np.array([float(a==k) for a in names]);y[names.index('张嘴')]=dict(上唇=1,下唇=-1).get(k,0);c=Q.T@np.linalg.solve(Q@Q.T+.004*np.trace(Q@Q.T)/len(names)*np.eye(len(names)),size*y);d['微'+k]=c
+    return d
 def main():
-    base,lib=GP.library();names=list(lib)
+    base,lib=GP.library();lib.update(more());lib.update(fine());names=list(lib)
     # 张口、收圆、噘嘴取自真人片段，顺带有眼睛的动作。实时版眼睛单独认，这里把管眼睛的 200 个系数去掉
     for k in('大张口','收圆','噘嘴'):lib[k][:200]=0
     A=np.stack([*lib.values(),*GP.SEAL,GP.GUM]);J=len(A)          # 26 个动作 + 闭唇 3 + 盖牙龈 1
