@@ -1,0 +1,383 @@
+"""The parts of the poster that describe the whole system.
+
+site_workflow.py documents how one drawing becomes 103 parts. This module adds
+the overview, the four part dividers, tracking, the adaptive face and emotion
+algorithm, scripted acting, the second character, the desktop app and the
+batch workshop. Pictures and recorded readings come from workflow_system.py.
+"""
+
+import json
+from html import escape
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "03_Assets/Workflow"
+REPO = "https://github.com/Furinaaa-Cancan/remlab-live2d-studio"
+
+PARTS = (
+    ("I", "Parts", "From drawing to parts", "red",
+     "A drawing hides whatever lies behind the front layer. We cut the illustration apart in the cloud, paint in the hidden areas, and refine the result until every part can move without leaving a hole.",
+     (("wf-s1", "1 Source"), ("wf-s2", "2 Extraction"), ("wf-s3", "3 Eyes"), ("wf-s4", "4 Neck"), ("wf-s5", "5 Hidden areas"), ("wf-s6", "6 Refinement"))),
+    ("II", "Motion", "From parts to motion", "hair",
+     "The head turns between nine sampled poses. Hair, ribbons and cloth follow on springs. Each hand is a skinned mesh carried by a two-segment arm.",
+     (("wf-s7", "7 Nine views"), ("wf-s8", "8 Hair and cloth"), ("wf-hands", "9 Hands and arms"))),
+    ("III", "Performance", "From person to performance", "flow",
+     "The performance can come from a webcam, a recorded clip or a written script. All three end in the same numbers, and those numbers move the drawing.",
+     (("vision", "10 Tracking"), ("wf-face", "11 Face and emotion"), ("wf-results", "12 Evaluation"), ("wf-script", "13 Script"))),
+    ("IV", "Delivery", "From one character to a studio", "cos",
+     "A second character runs on the same rig and the same control panel. The player opens in a browser or stands on the desktop, and a batch workshop prepares the next drawing.",
+     (("wf-two", "14 Two characters"), ("wf-desktop", "15 Desktop"), ("wf-batch", "16 Batch workshop"))),
+)
+
+
+class Assets:
+    """Publish each picture once and hand out its address."""
+
+    def __init__(self, write):
+        self.write, self.seen = write, {}
+
+    def __call__(self, name, extension="webp"):
+        key = (name, extension)
+        if key not in self.seen:
+            self.seen[key] = self.write("sys-" + name.removeprefix("sys-"), (DATA / f"{name}.{extension}").read_bytes(), extension)
+        return self.seen[key]
+
+
+def image(asset, name, width, height, alt, cls="wf-img wf-frame"):
+    return (f'<img class="{cls}" loading="lazy" decoding="async" width="{width}" height="{height}" '
+            f'data-src="{asset(name)}" alt="{escape(alt)}">')
+
+
+def navigation():
+    items = "".join(f'<a href="#wf-part-{i}"><b>{no}</b>{short}</a>' for i, (no, short, *_) in enumerate(PARTS, 1))
+    return (f'<nav class="wf-nav" aria-label="Poster parts"><a href="#wf-overview"><b>◆</b>Overview</a>{items}'
+            f'<a href="#wf-findings"><b>◇</b>Findings</a></nav>')
+
+
+def divider(index):
+    no, _, title, tone, lead, links = PARTS[index - 1]
+    items = "".join(f'<a href="#{anchor}">{label}</a>' for anchor, label in links)
+    return f"""<header class="wf-part" id="wf-part-{index}" style="--tone:var(--t-{tone})">
+  <span class="rn" aria-hidden="true">{no}</span>
+  <div><h3><span class="wf-sr">Part {no}. </span>{title}</h3><p>{lead}</p></div>
+  <nav aria-label="Sections in part {no}">{items}</nav>
+ </header>"""
+
+
+def overview(asset):
+    """Figure 1: the whole route from the drawing to the desktop."""
+    stages = (
+        ("1", "Drawing", "One front view, 1122 × 1402", "1", "image", "red",
+         "The source illustration of Sandrone"),
+        ("1", "Parts", "Cut in the cloud, painted where hidden, refined in Python", "103", "parts + background", "red",
+         "The same illustration pulled apart into layers in depth"),
+        ("2", "Motion", "Nine head poses, springs for hair and cloth, skinned hands", "9", "sampled views", "hair",
+         "Nine renders of the head looking in nine directions"),
+        ("3", "Performance", "A camera, a clip or a script drives the face, body and hands", "26", "face actions", "flow",
+         "Half a rendered test head under a landmark mesh, half Sandrone, both laughing"),
+        ("4", "Delivery", "Two characters in the browser and on the desktop", "2", "characters", "cos",
+         "Sandrone standing on a macOS desktop beside her toolbar"),
+    )
+    cards = "".join(f"""
+   <li style="--tone:var(--t-{tone})"><a href="#wf-part-{part}">
+    <img decoding="async" width="640" height="640" data-src="{asset('sys-' + str(n))}" alt="{alt}">
+    <span class="txt"><b>{title}</b><small>{text}</small></span><span class="num">{number}<i>{unit}</i></span></a></li>"""
+                    for n, (part, title, text, number, unit, tone, alt) in enumerate(stages, 1))
+    return f"""<section class="wf-sec" id="wf-overview" aria-label="Figure 1, system overview">
+  <ol class="wf-route">{cards}
+  </ol>
+  <p class="wf-cap"><b>Figure 1.</b>The system from left to right. Every picture is output of the project. The fourth card joins one frame of the face algorithm’s input, a rendered test head with 478 landmarks, to the frame of Sandrone it produced. Select a stage to jump to its part of the poster.</p>
+ </section>"""
+
+
+ABSTRACT = """<section class="wf-sec wf-s7 wf-rise" aria-label="Abstract">
+  <div class="wf-abs"><h4>ABSTRACT</h4>
+   <p>We turn one front-facing illustration into a character that performs with the person in front of a webcam. The drawing is separated into <b>103 parts and a background</b>. Google Flow cuts the layers, Nano Banana 3 paints the areas that only appear once a part moves, and Python refines the parts while checking the frontal view against the source. Nine sampled head poses, spring-driven hair and cloth, and skinned hands give the parts their motion. The <b>adaptive face and emotion algorithm</b> records the resting face, solves 26 actions on a 3D head, weighs four cues for the emotion, and passes the result to the drawing through one spring per feature. Two characters share the hand rig, the arm solver and the control panel. The player runs in a browser and as a desktop app, and recognition stays on the device.</p></div>
+ </section>"""
+
+CONTRIBUTIONS = """<section class="wf-sec wf-s5 wf-rise" aria-label="Contributions">
+  <div class="wf-key wf-contrib"><h4>CONTRIBUTIONS</h4><ol>
+   <li><b>Parts that survive motion.</b> Generated pixels are kept only inside the gaps that motion exposes, and each replacement is checked against the frontal view.</li>
+   <li><b>Sampled corners.</b> Diagonal head poses are measured and blended. Adding a horizontal and a vertical turn does not reproduce them.</li>
+   <li><b>A face algorithm that adapts to the person.</b> It learns the resting face, the range of each movement and the trigger thresholds while in use.</li>
+   <li><b>One rig, two characters.</b> Gloves and bare hands share the same joints, solver and panel, on the web and on the desktop.</li></ol></div>
+ </section>"""
+
+KPIS = """<section class="wf-sec wf-kpis wf-rise" aria-label="Key numbers">
+  <div class="wf-stats" role="list">
+   <div role="listitem"><b>103<small style="font-size:.5em">+1</small></b><span>layers per character, 94 parts visible at rest</span></div>
+   <div role="listitem"><b>9</b><span>sampled head poses with corner correction</span></div>
+   <div role="listitem"><b>2,847</b><span>skinned vertices in each hand</span></div>
+   <div role="listitem"><b>26</b><span>face actions solved from 478 landmarks</span></div>
+   <div role="listitem"><b>93%</b><span>of 134 puffed-cheek photographs recognised, people held out</span></div>
+   <div role="listitem"><b>11<small style="font-size:.5em"> ms</small></b><span>per face reading on an Apple silicon Mac</span></div>
+  </div>
+ </section>"""
+
+
+def timeline():
+    entries = (
+        ("27 Nov", "Hand motion", "21 landmarks per hand estimated again with WiLoR", "wf-hands", "§9"),
+        ("12 Dec", "Sandrone", "103 parts, nine views and the browser player", "wf-part-1", "§1–8"),
+        ("13 Dec", "Live tracking", "Face, hands and upper body from one camera", "vision", "§10"),
+        ("15 Dec", "Columbina", "Second character on the same hand rig", "wf-two", "§14"),
+        ("16 Dec", "One panel", "Shared controls, elbow jumps removed", "wf-hands", "§9"),
+        ("20 Dec", "macOS app", "The character stands on the desktop", "wf-desktop", "§15"),
+        ("21 Dec", "Windows build", "Same source, tested with real mouse input", "wf-desktop", "§15"),
+        ("22 Dec", "Face and emotion", "Adaptive algorithm, scripted acting, batch workshop", "wf-face", "§11–16"),
+    )
+    items = "".join(f'<li><a href="#{anchor}"><time>{day}</time><b>{title}</b><span>{text}</span><i>{ref}</i></a></li>'
+                    for day, title, text, anchor, ref in entries)
+    return f"""<section class="wf-sec wf-rise wf-timeline" aria-label="Development timeline, 2026">
+  <div class="wf-sub"><b>2026</b>Development<i>27 November to 22 December</i></div>
+  <ol>{items}</ol>
+ </section>"""
+
+
+def cloth(asset, section):
+    return section("8", "Hair, ribbons and cloth", "SPRING CHAINS · WIND", ["JavaScript", "WebGL 2"], "neck", f"""
+  <p class="wf-p">Every strand, ribbon and hem is a chain of damped oscillators in head space, and each joint hangs from the one before it. The solver advances at a fixed <b>120 Hz</b>, so the same drag gives the same swing at any frame rate. Wind crosses the body as travelling gusts whose phase changes with depth, which keeps neighbouring strands from moving together. The brooch and the pendant stay with the torso.</p>
+  <figure class="wf-fig"><div class="wf-twin wf-frame"><video class="wf-img wf-loop" data-src="{asset('wind', 'mp4')}" data-poster="{asset('wind-0')}" width="1500" height="600" muted loop playsinline preload="none" aria-label="The same dance frames without wind on the left and at 150 percent wind on the right"></video>
+    <span class="l">Wind 0%</span><span class="r">Wind 150%</span></div>
+   <figcaption class="wf-cap"><b>Figure 17.</b>One recorded dance, rendered twice. Both halves show the same frame with the same rebound setting. Sliders in the player set the wind, the rebound and the swing of hair, ribbons and cloth.</figcaption></figure>""", "wf-s7", "wf-s8")
+
+
+def tracking(asset, section, notes):
+    text = {key: (title, body) for key, title, body in notes}
+
+    def strip(key, height, alt):
+        title, body = text[key]
+        return (f'<figure class="wf-fig"><div class="wf-sub"><b>{key}</b>{title}</div>'
+                f'{image(asset, "track-" + key, 1400, height, alt)}<figcaption class="wf-cap">{body}</figcaption></figure>')
+
+    chart = """<figure class="wf-fig"><div class="wf-sub"><b>a</b>Tracking pipeline<i>all on the device</i></div>
+    <div class="wf-pipeline" role="img" aria-label="The camera feeds a face, a hand and a pose model. Each result is calibrated or retargeted, and all three drive the WebGL 2 character.">
+     <div class="end"><b>Camera</b><span>frames stay in the browser</span></div>
+     <div class="mid">
+      <div><b>Face Landmarker</b><span>478 points · 30 Hz</span></div><i></i><div><b>Calibration, filtering</b><span>personal range, One Euro</span></div>
+      <div><b>Hand Landmarker</b><span>21 points per hand · 30 Hz</span></div><i></i><div><b>Retargeting</b><span>arm and finger joints</span></div>
+      <div><b>Pose Landmarker</b><span>upper body · 29 Hz</span></div><i></i><div><b>Layering, contact</b><span>hair, sleeves, cheek</span></div>
+     </div>
+     <div class="end"><b>WebGL 2</b><span>103 parts · 60 fps</span></div></div>
+    <figcaption class="wf-cap">Rates were measured on an M4 Pro with a simulated 720p camera at 30 fps.</figcaption></figure>"""
+    return section("10", "One camera for the face, hands and body", "TRACKING · ON DEVICE", ["MediaPipe", "WebGL 2"], "flow", f"""
+  <p class="wf-p">The public player runs three MediaPipe models in the browser. After a short calibration, the landmarks drive the same parts that the control panel moves. Camera frames never leave the device.</p>
+  <div class="wf-hgrid">
+   {chart}
+   {strip('b', 276, 'Four expressions replayed from recorded landmarks: mapped points, open mouth, closed eyes and a smile')}
+   {strip('c', 283, 'The glove while the index finger bends and releases')}
+   {strip('d', 311, 'A fingertip on the cheek, a tap on the nose, a hand behind the head and palms together')}
+   {strip('e', 307, 'The upper body fixed and following, in two poses')}
+   {strip('f', 338, 'Arm over the head, arms down and arm lowering, with sleeves and hair changing order')}
+  </div>
+  <p class="wf-cap"><b>Figure 19.</b>From camera landmarks to the character. Panels b to f replay recorded landmarks through the player, with no real person on screen. <a href="{REPO}/blob/main/00_Start/HandTracking.md" target="_blank" rel="noopener">Tracking notes ↗</a></p>""", "", "vision")
+
+
+RUN = (("Angry", 45), ("Furious", 98), ("Crying", 155), ("Shocked", 206), ("Tongue out", 313),
+       ("Grimace", 371), ("Smug", 424), ("Disgust", 470), ("Shy", 516), ("Laughing", 565))
+
+
+def face(asset, section, readings):
+    """Section 11. `readings` is the address of the recorded values, or the
+    values themselves when the poster is exported as one file."""
+    chips = "".join(f'<button type="button" class="wf-btn" data-frame="{f}">{name}</button>' for name, f in RUN)
+    inline = "" if readings["url"] else readings["text"]
+    return section("11", "Adaptive face and emotion", "478 POINTS · 26 ACTIONS · FOUR CUES", ["MediaPipe", "GNM Head", "EmotiEffLib", "WebGL 2"], "flow", f"""
+  <p class="wf-p wf-lead">The seven channels of Section 10 follow the eyes, brows and mouth. They cannot tell crying from a squint. This algorithm reads the whole face and has <b>no stored poses for anger or surprise</b>. It measures how far each point has moved from the person’s own resting face, explains that movement with actions on a 3D head, and draws the same movement on Sandrone. It currently runs in a test build of her player.</p>
+  <script type="application/json" id="wf-readings" data-src="{readings['url']}">{inline}</script>
+  <figure class="wf-fig wf-run" id="wf-run" data-take="{asset('face', 'mp4')}">
+   <div class="wf-box">
+    <div class="views">
+     <figure><img data-src="{asset('face-1')}" width="520" height="520" alt="A rendered test head laughing under a mesh of 478 landmarks"><canvas width="520" height="520"></canvas><figcaption><b>1</b>Find the face<i>478 landmarks</i></figcaption></figure>
+     <figure><img data-src="{asset('face-2')}" width="520" height="520" alt="The 3D head rebuilt from the solved actions"><canvas width="520" height="520"></canvas><figcaption><b>2</b>Solve the actions<i>26 on a 3D head</i></figcaption></figure>
+     <figure><img data-src="{asset('face-3')}" width="520" height="520" alt="Sandrone laughing with the same expression"><canvas width="520" height="520"></canvas><figcaption><b>4</b>Draw the movement<i>one spring per feature</i></figcaption></figure>
+    </div>
+    <div class="reads">
+     <div class="acts"><h4>2 · Actions<i>share of full range</i></h4><div class="rows"></div></div>
+     <div class="emos"><h4><span>3 · Weigh the emotion</span><i>accepted reading</i></h4><div class="rows"></div></div>
+    </div>
+    <div class="ctl"><button type="button" class="wf-btn play" aria-pressed="false">Play</button><input type="range" min="0" max="619" value="545" aria-label="Recorded frame"><output>0.0 s</output></div>
+   </div>
+   <div class="wf-hand-controls chips" role="group" aria-label="Jump to an expression">{chips}</div>
+   <figcaption class="wf-cap"><b>Figure 20.</b>One recorded run of 21 seconds. The performer is a rendered head that acts out a list of expressions, so the input is known and no photograph is shown. View 1 is that head with the landmarks MediaPipe found on it. View 2 is a head rebuilt from the solved actions alone. View 4 is Sandrone. The bars are the values the algorithm produced on that frame, with left and right merged. The reading is not always right: the eye roll at 8 s and the squeezed eyes at the end both count as sadness.</figcaption>
+  </figure>
+  <div class="wf-hgrid wf-gap">
+   <figure class="wf-fig" id="wf-solve"><div class="wf-sub"><b>a</b>Solving for the actions<i>35 real solver steps</i></div>
+    <div class="wf-solve wf-frame"><svg viewBox="0 0 330 330" role="img" aria-label="Target face outline and current solution"></svg>
+     <div><p class="wf-formula">min ‖<span class="c">P w</span> − <span class="x">d</span>‖² + λ‖w‖², &nbsp;w ≥ 0</p>
+      <div class="err"><b>13.8</b><span>mm average error around the mouth</span></div><div class="top"></div></div></div>
+    <div class="wf-hand-controls"><button type="button" class="wf-btn">Replay</button><input type="range" min="0" max="34" value="34" aria-label="Solver step"><output>34 / 34</output></div>
+    <figcaption class="wf-cap"><b>Figure 21.</b><span class="wf-dot" style="--c:var(--gold)"></span>d is the measured displacement in millimetres after head turn and distance are removed. <span class="wf-dot" style="--c:var(--red)"></span>P w is the face the current actions produce. Actions change one at a time and never run backwards, and λ favours small answers. The error falls from 13.8 to 1.5 mm.</figcaption></figure>
+   <div>
+    <div class="wf-sub"><b>b</b>What adapts to the person</div>
+    <table class="wf-table wf-roomy"><thead><tr><th>Learned</th><th>When</th><th>Effect</th></tr></thead><tbody>
+     <tr><td><strong>Resting face</strong></td><td>First 1.5 s, then slowly</td><td>Subtracted from every frame, so naturally raised corners or wide eyes are not read as an expression</td></tr>
+     <tr><td><strong>Range</strong></td><td>While in use, with a cap</td><td>A small smile and a broad one can both reach the full pose. Noise at rest is not amplified</td></tr>
+     <tr><td><strong>Threshold</strong></td><td>While in use</td><td>A face that moves a lot in conversation needs a clearer signal before a symbol appears</td></tr></tbody></table>
+    <p class="wf-cap"><b>Table 4.</b>Quantities that change during use. The network weights and the rules for combining the emotion cues stay fixed.</p>
+    <div class="wf-key" style="--tone:var(--t-flow)"><h4>FOUR CUES, ONE EMOTION</h4>
+     <ul><li><b>Face shape.</b> Which actions are active, relative to the resting face.</li>
+     <li><b>Whole face.</b> EmotiEffLib scores eight emotions from the image, minus the person’s usual scores.</li>
+     <li><b>Voice.</b> Loudness, pitch and brightness, only when the microphone is on.</li>
+     <li><b>Taught examples.</b> The user can record up to three of their own per emotion.</li></ul></div>
+   </div>
+   <figure class="wf-fig"><div class="wf-sub"><b>c</b>A flash is ignored, a held expression counts</div>
+    <div class="wf-chart wf-frame" id="wf-hold"></div>
+    <figcaption class="wf-cap"><b>Figure 22.</b>Accepted anger for the same scowl shown for 0.2 s and held. The flash reaches 0.22 and falls back. The held scowl passes 0.5 after about 0.2 s, and the anger mark appears 0.8 s after the scowl begins.</figcaption></figure>
+   <figure class="wf-fig"><div class="wf-sub"><b>d</b>One spring per feature</div>
+    <div class="wf-chart wf-frame" id="wf-springs"></div>
+    <figcaption class="wf-cap"><b>Figure 23.</b>Step responses computed from the parameters in use. The mouth settles at once, the eyelid overshoots slightly, and the cheek wobbles twice. All features use the same equation with their own frequency and damping.</figcaption></figure>
+  </div>""", "", "wf-face")
+
+
+def bar(value, total, best=False, bad=False):
+    share = 100 * value / total
+    cls = " best" if best else " bad" if bad else ""
+    return (f'<span class="wf-share{cls}"><i style="width:{share:.0f}%"></i></span>'
+            f'<span class="wf-n">{value}</span>')
+
+
+def evaluation(section):
+    held = "".join(f'<tr><td><strong>{name}</strong></td><td class="r">{n}</td><td>{goal}</td><td>{bar(a, n, bad=False)}</td><td>{bar(b, n, best=good, bad=not good)}</td></tr>'
+                   for name, n, goal, a, b, good in (
+                       ("Cheeks puffed", 134, "Recognised ↑", 49, 125, True),
+                       ("Tongue out", 79, "Recognised ↑", 61, 73, True),
+                       ("Lips pressed or hidden", 61, "False tongue ↓", 6, 0, True),
+                       ("Smile, laugh, open mouth", 40, "False trigger ↓", 0, 0, True),
+                       ("Lips pushed forward hard", 20, "False puff ↓", 0, 7, False)))
+    return section("12", "Evaluation", "HELD-OUT PEOPLE · SECOND BASELINE", ["Multiface", "GLR-Small"], "flow", f"""
+  <div class="wf-hgrid">
+   <div><div class="wf-sub"><b>a</b>Photographs of people the weights had not seen</div>
+    <table class="wf-table wf-roomy wf-held"><thead><tr><th>Performed</th><th class="r">Photos</th><th>Counted</th><th>3D faces only</th><th>With photographs</th></tr></thead><tbody>{held}</tbody></table>
+    <p class="wf-cap"><b>Table 5.</b>Ten people from Multiface, tested one at a time with weights trained on the other nine, in 763 photographs. Arrows give the better direction. A hard pout is now mistaken for puffed cheeks in 7 of 20 photographs. Thresholds were chosen on these results, so live use may score slightly lower.</p></div>
+   <div><div class="wf-sub"><b>b</b>Against Google GLR-Small</div>
+    <table class="wf-table wf-roomy"><thead><tr><th>Measure</th><th class="r">Ours</th><th class="r">GLR-Small</th></tr></thead><tbody>
+     <tr><td>One raised mouth corner, correlation ↑</td><td class="r">0.84</td><td class="r"><b>0.95</b></td></tr>
+     <tr><td>Eyelid opening, error ↓</td><td class="r">0.93 mm</td><td class="r"><b>0.40 mm</b></td></tr>
+     <tr><td>Jaw opening, error ↓</td><td class="r"><b>0.49 mm</b></td><td class="r">0.53 mm</td></tr>
+     <tr><td>One raised brow, correlation ↑</td><td class="r"><b>0.91</b></td><td class="r">0.58</td></tr>
+     <tr><td>Puffed cheeks, five faces, correlation ↑</td><td class="r"><b>0.85–0.94</b></td><td class="r">0.73–0.93</td></tr>
+     <tr><td>Clear tongue-out clips found ↑</td><td class="r"><b>6 / 6</b></td><td class="r">1 / 6</td></tr>
+     <tr><td>Landmark model per frame in the browser ↓</td><td class="r"><b>7 ms</b></td><td class="r">169 ms, CPU</td></tr></tbody></table>
+    <p class="wf-cap"><b>Table 6.</b>About 12,000 rendered frames with known answers. The test faces come from Google’s own head model, which favours GLR-Small. We kept MediaPipe and recovered the raised corner and the puffed cheeks from its raw points and from the emotion network’s features.</p></div>
+  </div>
+  <div class="wf-gap"><div class="wf-sub"><b>c</b>Data and models</div>
+   <div class="wf-scroll"><table class="wf-table wf-roomy wf-sources"><thead><tr><th>Source</th><th>Provider</th><th>Size or training data</th><th>Use here</th><th>Licence</th></tr></thead><tbody>
+    <tr><td><strong>Rendered mouth patches</strong></td><td>REM Lab, from GNM Head</td><td>78 faces, about 20,000 images</td><td>Train the tongue network</td><td>Own work</td></tr>
+    <tr><td><strong>Rendered expression clips</strong></td><td>REM Lab, from GNM Head</td><td>37 clips, about 39,000 frames with known motion</td><td>Train and test mouth corners and cheeks</td><td>Own work</td></tr>
+    <tr><td><strong>Multiface photographs</strong></td><td>Meta</td><td>10 of 13 people, 763 photographs</td><td>Train and test cheeks, pressed lips, tongue</td><td>CC BY-NC 4.0</td></tr>
+    <tr class="sep"><td><strong>MediaPipe Face Landmarker</strong></td><td>Google</td><td>Phone photographs, scanned heads</td><td>478 points, 52 readings</td><td>Apache-2.0</td></tr>
+    <tr><td><strong>EmotiEffLib, EfficientNet-B0</strong></td><td>Savchenko et al.</td><td>VGGFace2, AffectNet</td><td>Eight emotions, 1,280 features</td><td>Apache-2.0, AffectNet for research only</td></tr>
+    <tr><td><strong>GNM Head v4</strong></td><td>Google</td><td>High-resolution 3D head scans</td><td>3D head, 26 actions defined by us</td><td>Apache-2.0</td></tr>
+    <tr><td><strong>Three small networks</strong></td><td>REM Lab</td><td>The first three rows</td><td>Tongue, puffed cheeks, pressed lips</td><td>Noncommercial</td></tr></tbody></table></div>
+   <p class="wf-cap"><b>Table 7.</b>Everything the face algorithm was trained on or calls at run time. The photographs were used on one computer only. They are neither shown here nor included in the repository. <a href="{REPO}/tree/main/09_Face" target="_blank" rel="noopener">Source code and tests ↗</a></p></div>""", "", "wf-results")
+
+
+SCRIPT = (
+    (0.0, "Opening", (("emotion", "smile 0.7"), ("line", "No one has to stand in front of the camera. Give me a script and I will act it out."), ("emotion", "smirk 0.8"))),
+    (4.25, "Not interested", (("emotion", "cold 1"), ("gaze", "up left 15°"), ("line", "A gift? Not interested."))),
+    (6.45, "A sideways look", (("gaze", "down right 25°"), ("action", "raise right brow 1.1"), ("gaze", "up left 15°, blink"))),
+    (8.25, "Delight", (("emotion", "delight 1"), ("head", "turn 8°, pitch −2°, roll 5°"), ("line", "For me?"))),
+    (10.05, "Reading the name", (("emotion", "frozen 0.7, eyes and brows only"), ("line", "For… Columbina."), ("emotion", "let down 1.1, mouth last"))),
+    (12.15, "Holding it in", (("emotion", "hurt 1, eyes and brows only"), ("emotion", "forced smile 0.9, mouth only"), ("line", "I, I did not want it anyway!"), ("symbol", "tears 0.4"))),
+    (14.75, "Writing on the back", (("gaze", "down right 24°, blink twice"), ("line", "Eh?"))),
+    (16.35, "Shy", (("emotion", "shy 1.1"), ("gaze", "down left 32°"), ("line", "…Hmph."))),
+    (18.05, "Smug", (("emotion", "smug 1"), ("head", "turn 4°, pitch 11°, roll −6°"), ("line", "You do have good taste."))),
+)
+
+LINES = ((0.35, 4.2, "No one has to stand in front of the camera. Give me a script and I will act it out."),
+         (4.6, 6.6, "A gift? Not interested."), (8.9, 10.0, "For me?"), (10.45, 12.15, "For… Columbina."),
+         (12.7, 14.7, "I, I did not want it anyway!"), (15.7, 16.3, "Eh?"), (16.95, 18.0, "…Hmph."),
+         (18.5, 20.7, "You do have good taste."))
+
+
+def script(asset, section):
+    beats = "".join(
+        f'<li data-at="{at}"><button type="button"><time>{at:05.2f}</time><b>{name}</b></button><dl>'
+        + "".join(f"<dt>{k}</dt><dd>{escape(v)}</dd>" for k, v in lines) + "</dl></li>"
+        for at, name, lines in SCRIPT)
+    return section("13", "Acting from a script", "NO CAMERA · TIMED BEATS", ["Python", "GNM Head"], "flow", f"""
+  <div class="wf-act" id="wf-act" data-take="{asset('story', 'mp4')}">
+   <ol class="wf-beats" tabindex="0" aria-label="Script, translated from the Chinese source">{beats}</ol>
+   <figure class="wf-fig"><div class="stage wf-frame"><img data-src="{asset('story-0')}" width="1100" height="550" alt="The 3D head and Sandrone acting the same moment of the script"><video width="1100" height="550" muted playsinline loop preload="none" aria-label="The scripted scene, 3D head on the left and Sandrone on the right"></video><p data-lines='{escape(json.dumps(LINES), quote=False).replace("'", "&#39;")}'></p></div>
+    <div class="wf-hand-controls"><button type="button" class="wf-btn play" aria-pressed="false">Play</button><input type="range" min="0" max="20.7" step="0.01" value="0" aria-label="Scene time"><output>0.0 s</output></div>
+    <figcaption class="wf-cap"><b>Figure 24.</b>A 21-second scene written as text. Each line sets an emotion, a gaze, a head angle or a spoken sentence. The compiler turns it into motion on the 3D head, and the mapping of Section 11 draws Sandrone. The script never sets a parameter of the character. Mouth shapes are timed to the voice track.</figcaption></figure>
+   <div>
+    <table class="wf-table wf-roomy"><thead><tr><th>Written control</th><th class="r">Asked</th><th class="r">Measured</th></tr></thead><tbody>
+     <tr><td>Mouth later than the brows</td><td class="r">0.30 s</td><td class="r">0.30 s</td></tr>
+     <tr><td>Mouth earlier than the brows</td><td class="r">0.30 s</td><td class="r">0.29 s</td></tr></tbody></table>
+    <table class="wf-table wf-roomy wf-gap"><thead><tr><th>Largest error in strength</th><th class="r">Written directly</th><th class="r">Calibrated</th></tr></thead><tbody>
+     <tr><td>Puffed cheeks</td><td class="r">65%</td><td class="r"><b>4%</b></td></tr>
+     <tr><td>Tongue out</td><td class="r">51%</td><td class="r"><b>1%</b></td></tr>
+     <tr><td>Eyes closed</td><td class="r">30%</td><td class="r"><b>8%</b></td></tr></tbody></table>
+    <p class="wf-cap"><b>Table 8.</b>Control measured on the drawing. Some actions behave like switches, so a written 50% did not look like half. A lookup table corrects this. It was checked at five strengths that were not used to build it.</p></div>
+  </div>""", "", "wf-script")
+
+
+def characters(asset, section):
+    return section("14", "Two characters, one control panel", "SANDRONE · COLUMBINA", ["WebGL 2"], "cos", f"""
+  <div class="wf-hgrid">
+   <figure class="wf-fig">{image(asset, 'panel-sandrone', 1400, 875, 'Live page of Sandrone showing a V sign with both hands beside the control panel')}</figure>
+   <figure class="wf-fig">{image(asset, 'panel-columbina', 1400, 875, 'Live page of Columbina in the same pose with the same control panel')}</figure>
+  </div>
+  <p class="wf-cap"><b>Figure 25.</b>The two public pages with the same button pressed. Camera card, sliders, hand controls and status text sit in the same places.</p>
+  <div class="wf-scroll wf-gap"><table class="wf-table wf-roomy"><thead><tr><th></th><th>Shared by both</th><th>Sandrone</th><th>Columbina</th></tr></thead><tbody>
+   <tr><td><strong>Hands and arms</strong></td><td>21 joints per hand, two-segment arm solver, 6 arm poses, 8 hand shapes, control of each finger</td><td>White gloves, wide cuffs</td><td>Bare hands, wrist ribbons, removable sleeves</td></tr>
+   <tr><td><strong>Head and face</strong></td><td>9 directions, dragging, automatic blinking, 8 expression buttons</td><td>Adaptive face algorithm in a test build</td><td>Feathered wings on the head that beat when she nods</td></tr>
+   <tr><td><strong>Camera</strong></td><td>Face, body and hands, live readings, sliders that add to the camera</td><td>Three voice lines</td><td>Skeleton view, scripted demonstration</td></tr></tbody></table></div>
+  <p class="wf-cap"><b>Table 9.</b>What the characters share and where they differ.</p>""", "", "wf-two")
+
+
+def desktop(asset, section):
+    return section("15", "REM Lab Studio on the desktop", "MAC 0.3.1 · WINDOWS IN TESTING", ["Electron", "WebGL 2"], "cos", f"""
+  <figure class="wf-fig wf-desk"><div>{image(asset, 'desk-panel', 1400, 677, 'Sandrone standing on a macOS desktop beside the toolbar and the character list')}
+    {image(asset, 'desk-columbina', 1000, 654, 'Columbina on the desktop while the camera calibrates')}
+    {image(asset, 'desk-corner', 1200, 675, 'Sandrone waving in the corner of an empty desktop')}</div>
+   <figcaption class="wf-cap"><b>Figure 26.</b>The macOS app. The large picture shows the character list opened from the toolbar. The small ones show Columbina while the camera calibrates and Sandrone resting in a corner of the screen.</figcaption></figure>
+  <div class="wf-row wf-c3 wf-gap wf-facts">
+   <div><h4>On the desktop</h4><p>The window is transparent. Clicks beside the character reach the program underneath. Drag her by the head or the body, and hover to open the toolbar. The camera follows the face, body and hands with the player’s own code.</p></div>
+   <div><h4>macOS</h4><p>Version 0.3.1 is released for Apple silicon and macOS 12 or later. It has no Apple developer signature, so the first launch has to be approved in System Settings. <a href="{REPO}/releases" target="_blank" rel="noopener">Releases ↗</a></p></div>
+   <div><h4>Windows</h4><p>Windows 10 and 11 builds come from the same source. A hosted Windows machine tests installation, transparency, click-through, dragging and menus with real mouse input at 100, 125 and 150% scaling. Camera and frame rate still need a physical PC, so there is no public release yet.</p></div>
+  </div>""", "wf-s8", "wf-desktop")
+
+
+def batch(asset, section):
+    return section("16", "Batch workshop", "NEXT DRAWING", ["Python", "WebGL 2"], "cos", f"""
+  <p class="wf-p">A local workshop takes a new front-facing drawing and returns a PSD and a web page with head turns, blinking, wind and draggable head. One drawing alone gives a preview. Flow layers and repairs give a finer model.</p>
+  <figure class="wf-fig">{image(asset, 'batch-sheet', 1008, 756, 'Check sheet of an automatic job: nine head poses of an early Sandrone drawing')}
+   <figcaption class="wf-cap"><b>Figure 27.</b>Check sheet of an automatic job, from up left to down right. An early drawing became 33 layers in 35 seconds. The turn is smaller than in the finished model.</figcaption></figure>
+  <table class="wf-table wf-gap"><thead><tr><th>Reproduction 01</th><th class="r">Layers</th></tr></thead><tbody>
+   <tr><td>First extraction, then seven cuts</td><td class="r">5 → 12</td></tr><tr><td>Head separated again</td><td class="r">18</td></tr>
+   <tr><td>Hair, neck, eyes and mouth painted in, parts refined</td><td class="r"><b>109</b></td></tr></tbody></table>
+  <p class="wf-cap"><b>Table 10.</b>The full route repeated on a new drawing. Three rebuilds gave the same 118 files.</p>""", "wf-s4", "wf-batch")
+
+
+def findings(heading):
+    return f"""<footer class="wf-sec wf-foot wf-rise" id="wf-findings" style="--tone:var(--t-red)" aria-labelledby="wf-h17">
+  {heading("17", "Findings and limitations", "CONCLUSION")}
+  <div class="wf-foot-cols">
+   <div><h4>FINDINGS</h4><ol>
+    <li>Part quality decides whether a character can move. The headdress, bangs and side hair each keep a hidden underlayer, so lifting one part never exposes a hole.</li>
+    <li>Generated pixels belong inside the gap and nowhere else. The layer that owns a line has to be checked together with its neighbours.</li>
+    <li>Corner poses have to be sampled. Horizontal and vertical offsets do not add up to a diagonal view.</li>
+    <li>Rendered faces are not enough to teach a face reader. With rendered faces alone, 37% of the puffed cheeks in photographs were recognised. Adding photographs of other people raised this to 93%.</li></ol></div>
+   <div><h4>LIMITATIONS</h4><ul>
+    <li>The face algorithm has run on one character. It has not been tested with live volunteers, and sadness can still be read as anger, or fear as surprise.</li>
+    <li>Eyelid opening and one-sided smiles are less accurate than GLR-Small. Strong side views, dim light and hair over the brows lower the quality.</li>
+    <li>A single camera only estimates depth, so a hand in front of the face may count as touching it.</li>
+    <li>The first version kept no reproducible prompt or random seed for the illustration.</li>
+    <li>The characters run in our own WebGL 2 player. No Cubism file is exported.</li></ul></div>
+   <div><h4>IN PROGRESS</h4><p>Nine views derived from a single face without manual measurement, a public player with the adaptive face algorithm, a Windows release, and the same algorithm on Columbina.</p>
+    <h4 class="wf-gap">USE</h4><p>Code, artwork and weights are for noncommercial use. The weights trained on Multiface follow CC BY-NC 4.0, and the emotion network was trained on AffectNet, which allows research only.</p></div>
+  </div>
+  <nav aria-label="Continue"><a class="wf-cta" href="#">Back to the control panel ↑</a><a id="wf-browse" class="wf-cta" href="./layers/" target="_blank" rel="noopener">Browse all 103 + 1 layers ↗</a>
+   <a href="{REPO}/blob/main/00_Start/Writeup.en.md" target="_blank" rel="noopener">Full write-up on GitHub ↗</a><a href="{REPO}/blob/main/LICENSE.md" target="_blank" rel="noopener">Noncommercial use only ↗</a></nav>
+ </footer>"""
+
+
+def readings_asset(write):
+    """Address of the recorded values, or the values when `write` embeds media."""
+    text = (DATA / "readings.json").read_text(encoding="utf-8").strip()
+    json.loads(text)
+    probe = write("sys-readings", text.encode("utf-8"), "json") if not getattr(write, "embeds", False) else ""
+    return {"url": probe, "text": "" if probe else text}

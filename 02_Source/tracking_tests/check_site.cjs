@@ -7,7 +7,7 @@ const {test} = require('node:test');
 const dist = path.resolve(process.argv[2]);
 
 const pages = {
-  'index.html': ['id="wf-columbina"', 'id="wf-hands"', 'data-character="sandrone"'],
+  'index.html': ['id="wf-columbina"', 'id="wf-hands"', 'id="wf-face"', 'data-character="sandrone"'],
   'columbina/index.html': ['id="wf-hands"', 'data-character="columbina"'],
   'layers/index.html': [],
   'layers/Columbina.html': [],
@@ -26,11 +26,15 @@ test('only the expected Pages assets ship and each hash matches its bytes', () =
     'scene.bin', 'columbina.bin', 'bundle.bin', 'loader.bin', 'face.bin',
     ...Array(3).fill('hand.bin'), ...Array(3).fill('pose.bin'), ...Array(4).fill('wasm.bin'),
     'line0.m4a', 'line1.m4a', 'line2.m4a',
-    'vision.webp', 'vision.jpg', 'nine.webp', 'nine.jpg', 'nine.mp4',
+    'nine.webp', 'nine.jpg', 'nine.mp4',
     'wf-columbina.webp', 'wf-figures.webp', 'wf-layers.webp',
     'study-track.json', 'study-joint.mp4',
-    ...['arm', 'down0', 'down1', 'finger', 'fist', 'lift0', 'lift1', 'poses',
+    ...['arm', 'finger', 'fist', 'lift0', 'lift1',
         's132', 's441', 's496', 'c132', 'c441', 'c496'].map(id => 'study-' + id + '.webp'),
+    'sys-readings.json', 'sys-face.mp4', 'sys-story.mp4', 'sys-wind.mp4',
+    ...['1', '2', '3', '4', '5', 'face-1', 'face-2', 'face-3', 'story-0', 'wind-0',
+        'track-b', 'track-c', 'track-d', 'track-e', 'track-f', 'panel-sandrone', 'panel-columbina',
+        'desk-panel', 'desk-columbina', 'desk-corner', 'batch-sheet'].map(id => 'sys-' + id + '.webp'),
   ];
   const assets = [];
   for (const name of fs.readdirSync(dist, {recursive: true})) {

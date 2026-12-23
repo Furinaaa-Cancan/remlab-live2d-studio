@@ -2,7 +2,7 @@
 
 <h1 align="center">REM Lab · Live2D · Write-up</h1>
 
-<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow"><img src="Poster/Banner.jpg" width="100%" alt="Poster title: From a Single Illustration to a 104-Layer Real-Time Character, © 2026 REM Lab"></a></p>
+<p align="center"><a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow"><img src="Poster/Banner.jpg" width="100%" alt="Poster title: From One Illustration to a Character That Performs With You, © 2026 REM Lab"></a></p>
 
 <p align="center"><b>From a Single Illustration to a 104-Layer Real-Time Character</b><br>Layer extraction in Google Flow operated by Tabbit · occlusion inpainting with Nano Banana 3 · refinement and reconstruction in Python · nine-view mesh with corner blending</p>
 
