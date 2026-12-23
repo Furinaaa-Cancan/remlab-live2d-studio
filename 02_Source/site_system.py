@@ -92,7 +92,7 @@ def overview(asset):
 
 ABSTRACT = """<section class="wf-sec wf-s7 wf-rise" aria-label="Abstract">
   <div class="wf-abs"><h4>ABSTRACT</h4>
-   <p>We turn one front-facing illustration into a character that performs with the person in front of a webcam. The drawing is separated into <b>103 parts and a background</b>. Google Flow cuts the layers, Nano Banana 3 paints the areas that only appear once a part moves, and Python refines the parts while checking the frontal view against the source. Nine sampled head poses, spring-driven hair and cloth, and skinned hands give the parts their motion. The <b>adaptive face and emotion algorithm</b> records the resting face, reads 22 displacements in millimetres, matches them with actions on a 3D head, weighs four cues for the emotion, and moves the drawing through one spring per feature. Calibration on photographs with reconstructed 3D faces lowered its mean error from 2.14 to 1.18 mm on people held out from training. Two characters share the hand rig, the arm solver and the control panel. The player runs in a browser and as a desktop app, and recognition stays on the device.</p></div>
+   <p>We turn one front-facing illustration into a character that performs with the person in front of a webcam. The drawing is separated into <b>103 parts and a background</b>. Google Flow cuts the layers, Nano Banana 3 paints the areas that only appear once a part moves, and Python refines the parts while checking the frontal view against the source. Nine sampled head poses, spring-driven hair and cloth, and skinned hands give the parts their motion. The <b>adaptive face and emotion algorithm</b> records the resting face, reads 22 displacements in millimetres, matches them with actions on a 3D head, weighs four cues for the emotion, and moves the drawing through one spring per feature. Calibration on photographs with reconstructed 3D faces lowered its mean error from 2.14 to 1.21 mm on people held out from training. Two characters share the hand rig, the arm solver and the control panel. The player runs in a browser and as a desktop app, and recognition stays on the device.</p></div>
  </section>"""
 
 CONTRIBUTIONS = """<section class="wf-sec wf-s5 wf-rise" aria-label="Contributions">
@@ -109,7 +109,7 @@ KPIS = """<section class="wf-sec wf-kpis wf-rise" aria-label="Key numbers">
    <div role="listitem"><b>9</b><span>sampled head poses with corner correction</span></div>
    <div role="listitem"><b>2,847</b><span>skinned vertices in each hand</span></div>
    <div role="listitem"><b>22</b><span>face readings in millimetres, from the brows to the jaw</span></div>
-   <div role="listitem"><b>1.18<small style="font-size:.5em"> mm</small></b><span>mean error of the motion sent to Sandrone, 2.14 mm before calibration</span></div>
+   <div role="listitem"><b>1.21<small style="font-size:.5em"> mm</small></b><span>mean error of the motion sent to Sandrone, 2.14 mm before calibration</span></div>
    <div role="listitem"><b>2,756</b><span>photographs with measured 3D faces in the test, people held out</span></div>
   </div>
  </section>"""
@@ -173,7 +173,7 @@ def tracking(asset, section, notes):
   <p class="wf-cap"><b>Figure 19.</b>From camera landmarks to the character. Panels b to f replay recorded landmarks through the player, with no real person on screen. <a href="{REPO}/blob/main/00_Start/HandTracking.md" target="_blank" rel="noopener">Tracking notes ↗</a></p>""", "", "vision")
 
 
-RUN = (("Angry", 45), ("Furious", 98), ("Crying", 155), ("Shocked", 206), ("Tongue out", 313),
+RUN = (("Angry", 45), ("Furious", 98), ("Crying", 172), ("Shocked", 206), ("Tongue out", 313),
        ("Grimace", 371), ("Smug", 424), ("Disgust", 470), ("Shy", 516), ("Laughing", 565))
 
 
@@ -183,7 +183,7 @@ def face(asset, section, readings):
     chips = "".join(f'<button type="button" class="wf-btn" data-frame="{f}">{name}</button>' for name, f in RUN)
     inline = "" if readings["url"] else readings["text"]
     return section("11", "Adaptive face and emotion", "478 POINTS · 22 READINGS · FOUR CUES", ["MediaPipe", "GLR-Small", "GNM Head", "EmotiEffLib", "WebGL 2"], "flow", f"""
-  <p class="wf-p wf-lead">The seven channels of Section 10 follow the eyes, brows and mouth. They cannot tell crying from a squint. This algorithm reads the whole face and has <b>no stored poses for anger or surprise</b>. It measures how far the brows, eyelids, mouth, nose, cheeks and jaw have moved from the person’s own resting face, as <b>22 readings in millimetres</b>. It finds the actions on a 3D head that produce the same readings, and draws that movement on Sandrone. It currently runs in a test build of her player.</p>
+  <p class="wf-p wf-lead">The seven channels of Section 10 follow the eyes, brows and mouth. They cannot tell crying from a squint. This algorithm reads the whole face and has <b>no stored poses for anger or surprise</b>. It measures how far the brows, eyelids, mouth, nose, cheeks and jaw have moved from the person’s own resting face, as <b>22 readings in millimetres</b>. It finds the actions on a 3D head that produce the same readings, and draws that movement on Sandrone. In her player it is a trial option, off by default and without the emotion network, whose licence allows research only.</p>
   <script type="application/json" id="wf-readings" data-src="{readings['url']}">{inline}</script>
   <figure class="wf-fig wf-run" id="wf-run" data-take="{asset('face', 'mp4')}">
    <div class="wf-box">
@@ -199,14 +199,14 @@ def face(asset, section, readings):
     <div class="ctl"><button type="button" class="wf-btn play" aria-pressed="false">Play</button><input type="range" min="0" max="619" value="545" aria-label="Recorded frame"><output>0.0 s</output></div>
    </div>
    <div class="wf-hand-controls chips" role="group" aria-label="Jump to an expression">{chips}</div>
-   <figcaption class="wf-cap"><b>Figure 20.</b>One recorded run of 21 seconds with the version measured in Section 12. The performer is a rendered head that acts out a list of expressions, so the input is known and no photograph is shown. View 1 is that head with the landmarks MediaPipe found on it. View 2 is a head rebuilt from the solved actions alone. View 4 is Sandrone. The bars on the left are the 22 readings on that frame, with left and right averaged and each row scaled to its largest value in the run. Several expressions are missed. The shout at 3 s is not accepted as anger, the crying at 5 s brings no tears, and the tongue at 10 s stays hidden. The eye roll at 8 s counts as sadness, and the squeezed eyes at the end count as disgust. The close look was learned from photographs of people, and this head has no eyebrows or skin texture. The same run without the close look shows the anger, the tears and the tongue.</figcaption>
+   <figcaption class="wf-cap"><b>Figure 20.</b>One recorded run of 21 seconds with the version measured in Section 12. The performer is a rendered head that acts out a list of expressions, so the input is known and no photograph is shown. View 1 is that head with the landmarks MediaPipe found on it. View 2 is a head rebuilt from the solved actions alone. View 4 is Sandrone. The bars on the left are the 22 readings on that frame, with left and right averaged and each row scaled to its largest value in the run. Every listed expression is drawn, and the tears start about half a second into the crying. The emotion labels are less certain. The eye roll at 8 s counts as sadness, and the squeezed eyes at the end count as disgust. A rendered head shows how the parts work together. Accuracy on people is measured in Section 12.</figcaption>
   </figure>
   <figure class="wf-fig wf-gap"><div class="wf-sub"><b>a</b>Reading the face twice<i>fast for timing, slow for accuracy</i></div>
    <div class="wf-pipeline wf-reading" role="img" aria-label="Every frame, MediaPipe gives a first estimate. About ten times a second, GLR-Small and the emotion network take a close look and correct it. The result is 22 readings in millimetres, which are matched by actions on a 3D head and then drawn on Sandrone.">
     <div class="end"><b>Camera frame</b><span>compared with the resting face</span></div>
     <div class="mid">
      <div><b>MediaPipe</b><span>478 points, 52 readings</span></div><i></i><div><b>First estimate, every frame</b><span>follows quick movement</span></div>
-     <div><b>GLR-Small and EmotiEffLib</b><span>240 points, 1,280 whole-face features</span></div><i></i><div><b>Close look, about 10 per second</b><span>corrects the estimate step by step</span></div>
+     <div><b>GLR-Small and EmotiEffLib</b><span>269 points, 1,280 whole-face features</span></div><i></i><div><b>Close look, about 10 per second</b><span>corrects the estimate step by step</span></div>
     </div>
     <div class="end"><b>22 readings in mm</b><span>4 brows, 4 eyelids, 8 mouth, 2 nose, 2 cheeks, 2 jaw</span></div>
     <div class="end"><b>3D head</b><span>actions that show the same readings</span></div>
@@ -228,14 +228,14 @@ def face(asset, section, readings):
      <tr><td><strong>Threshold</strong></td><td>While in use</td><td>A face that moves a lot in conversation needs a clearer signal before a symbol appears</td></tr></tbody></table>
     <p class="wf-cap"><b>Table 4.</b>Quantities that change during use. The network weights and the rules for combining the emotion cues stay fixed.</p>
     <div class="wf-key" style="--tone:var(--t-flow)"><h4>FOUR CUES, ONE EMOTION</h4>
-     <ul><li><b>Face shape.</b> Which actions are active, relative to the resting face.</li>
+     <ul><li><b>Face shape.</b> How far the brows, lower lids, nose and mouth corners moved, as a share of the strongest movement ten people made.</li>
      <li><b>Whole face.</b> EmotiEffLib scores eight emotions from the image, minus the person’s usual scores.</li>
      <li><b>Voice.</b> Loudness, pitch and brightness, only when the microphone is on.</li>
      <li><b>Taught examples.</b> The user can record up to three of their own per emotion.</li></ul></div>
    </div>
    <figure class="wf-fig"><div class="wf-sub"><b>d</b>A flash is ignored, a held expression counts</div>
     <div class="wf-chart wf-frame" id="wf-hold"></div>
-    <figcaption class="wf-cap"><b>Figure 23.</b>Accepted anger when one scowl from Figure 20 is shown for 0.2 s and when it is held. The flash reaches 0.30 and falls back. The held scowl passes 0.5 after about 0.3 s, and the anger mark begins to appear 0.8 s after the scowl starts.</figcaption></figure>
+    <figcaption class="wf-cap"><b>Figure 23.</b>Accepted anger when one scowl from Figure 20 is shown for 0.2 s and when it is held. The flash reaches 0.47, stays below the 0.5 needed to count, and falls back. The held scowl passes 0.5 after about 0.3 s, and the anger mark begins to appear about 0.7 s after the scowl starts.</figcaption></figure>
    <figure class="wf-fig"><div class="wf-sub"><b>e</b>One spring per feature</div>
     <div class="wf-chart wf-frame" id="wf-springs"></div>
     <figcaption class="wf-cap"><b>Figure 24.</b>Step responses computed from the parameters in use. The mouth settles at once, the eyelid overshoots slightly, and the cheek wobbles twice. All features use the same equation with their own frequency and damping.</figcaption></figure>
@@ -254,16 +254,17 @@ READING = (
 )
 # The last value says which column is better.
 DRAWN = (
-    ("Mean error over the 22 readings\u00a0↓", "2.14 mm", "1.18 mm", 1),
-    ("Mean error, head turned\u00a0↓", "2.22 mm", "1.25 mm", 1),
-    ("Mean error without a GPU\u00a0↓", "n/a", "1.25 mm", None),
+    ("Mean error over the 22 readings\u00a0↓", "2.14 mm", "1.21 mm", 1),
+    ("Mean error, head turned\u00a0↓", "2.22 mm", "1.27 mm", 1),
+    ("Mean error without a GPU\u00a0↓", "n/a", "1.31 mm", None),
     ("Mouth clearly pulled to one side, drawn on that side\u00a0↑", "24%", "56%", 1),
     ("The same, drawn on the wrong side, in 374 photographs\u00a0↓", "5", "0", 1),
     ("Half-closed eyes, error in the share of closure\u00a0↓", "0.36", "0.17", 1),
     ("Closed eyes, drawn at least 80% closed\u00a0↑", "93%", "97%", 1),
-    ("False anger, tear or shock mark while speaking, in 369 photographs\u00a0↓", "92", "17", 1),
-    ("Puffed cheeks recognised\u00a0↑", "90%", "89%", 0),
-    ("Other expression taken for puffed cheeks, in 2,489 photographs\u00a0↓", "75", "51", 1),
+    ("False anger, tear or shock mark while speaking, in 369 photographs\u00a0↓", "92", "19", 1),
+    ("Puffed cheeks recognised\u00a0↑", "90%", "94%", 1),
+    ("Other expression taken for puffed cheeks, in 2,489 photographs\u00a0↓", "75", "68", 1),
+    ("Tongue put out to one side and drawn, in 57 photographs\u00a0↑", "16%", "84%", 1),
 )
 
 
@@ -286,12 +287,12 @@ def evaluation(section):
     <p class="wf-cap"><b>Table 5.</b>Mean error over the 22 readings. Every method was calibrated on the same photographs with the same procedure. In the last column the resting face comes from a second camera about 21° away, which is equivalent to turning the head after calibration. GLR-Large is more accurate than this version and too large for the browser. None of these results come from a public benchmark.</p>
     <div class="wf-key" style="--tone:var(--t-flow)"><h4>WHAT REMAINS WEAK</h4>
      <ul><li><b>One side of the face.</b> A mouth or jaw pulled sideways and the cheeks have the largest errors relative to the movement. A raised corner that is missed is mostly drawn too weakly.</li>
-     <li><b>False marks.</b> Most of the remaining 17 are the shocked look on one person with narrow eyes.</li>
+     <li><b>False marks.</b> All 19 that remain are the shocked look on one person with narrow eyes. Raised brows with a stretched neck bring tears in 7 of 40 photographs.</li>
      <li><b>Inner brows.</b> They tremble more than the real ones.</li>
-     <li><b>Rendered test faces.</b> Single winks, the tongue and puffed cheeks did not improve there, and stray mouth movements became slightly more frequent. The run in Figure 20 also misses a shout and the tears.</li></ul></div></div>
+     <li><b>Rendered test faces.</b> In an older test on rendered heads, none of 23 puffed cheeks and none of 6 single winks were recognised. Real cheeks move differently, and the rules follow the real ones.</li></ul></div></div>
    <div><div class="wf-sub"><b>b</b>What reaches Sandrone</div>
     <table class="wf-table wf-roomy wf-drawn"><thead><tr><th>Measure</th><th class="r">Before</th><th class="r">Now</th></tr></thead><tbody>{drawn}</tbody></table>
-    <p class="wf-cap"><b>Table 6.</b>The code of the web page, with the emotion layer active, before and after calibration on the 3D faces. Errors are measured on the final actions that drive her, converted back to millimetres. Arrows give the better direction, and the better value is red. The mean error fell for all 65 expressions and all ten people. Puffed cheeks are recognised slightly less often than before. Some thresholds were chosen on these ten people in studio light, so live use may score lower.</p></div>
+    <p class="wf-cap"><b>Table 6.</b>The code of the web page, with the emotion layer active, before and after calibration on the 3D faces. Errors are measured on the final actions that drive her, converted back to millimetres. Arrows give the better direction, and the better value is red. The mean error fell for 62 of the 65 expressions and for all ten people. The other three are puffed cheeks, which are recognised more often now but drawn rounder than the real ones. Some thresholds were chosen on these ten people in studio light, so live use may score lower.</p></div>
   </div>
   <div class="wf-gap"><div class="wf-sub"><b>c</b>Data and models</div>
    <div class="wf-scroll"><table class="wf-table wf-roomy wf-sources"><thead><tr><th>Source</th><th>Provider</th><th>Size or training data</th><th>Use here</th><th>Licence</th></tr></thead><tbody>
@@ -299,7 +300,7 @@ def evaluation(section):
     <tr><td><strong>Rendered expression clips</strong></td><td>REM Lab, from GNM Head</td><td>37 clips, about 39,000 frames with known motion</td><td>Train and test mouth corners and cheeks</td><td>Own work</td></tr>
     <tr><td><strong>Multiface photographs and 3D faces</strong></td><td>Meta</td><td>10 of 13 people, 2,756 photographs</td><td>Train and test the 22 readings, cheeks, pressed lips, tongue</td><td>CC BY-NC 4.0</td></tr>
     <tr class="sep"><td><strong>MediaPipe Face Landmarker</strong></td><td>Google</td><td>Phone photographs, scanned heads</td><td>478 points, 52 readings, every frame</td><td>Apache-2.0</td></tr>
-    <tr><td><strong>GLR-Small</strong></td><td>Google</td><td>Trained with Google’s 3D head</td><td>240 points in the close look</td><td>Apache-2.0</td></tr>
+    <tr><td><strong>GLR-Small</strong></td><td>Google</td><td>Trained with Google’s 3D head</td><td>269 points in the close look, 29 of them on the tongue</td><td>Apache-2.0</td></tr>
     <tr><td><strong>EmotiEffLib, EfficientNet-B0</strong></td><td>Savchenko et al.</td><td>VGGFace2, AffectNet</td><td>Eight emotions, 1,280 features</td><td>Apache-2.0, AffectNet for research only</td></tr>
     <tr><td><strong>GNM Head v4</strong></td><td>Google</td><td>High-resolution 3D head scans</td><td>3D head, 43 actions defined by us</td><td>Apache-2.0</td></tr>
     <tr><td><strong>Our own weights</strong></td><td>REM Lab</td><td>The first three rows</td><td>22 readings, tongue, puffed cheeks, pressed lips</td><td>Noncommercial</td></tr></tbody></table></div>
@@ -356,7 +357,7 @@ def characters(asset, section):
   <p class="wf-cap"><b>Figure 26.</b>The two public pages with the same button pressed. Camera card, sliders, hand controls and status text sit in the same places.</p>
   <div class="wf-scroll wf-gap"><table class="wf-table wf-roomy"><thead><tr><th></th><th>Shared by both</th><th>Sandrone</th><th>Columbina</th></tr></thead><tbody>
    <tr><td><strong>Hands and arms</strong></td><td>21 joints per hand, two-segment arm solver, 6 arm poses, 8 hand shapes, control of each finger</td><td>White gloves, wide cuffs</td><td>Bare hands, wrist ribbons, removable sleeves</td></tr>
-   <tr><td><strong>Head and face</strong></td><td>9 directions, dragging, automatic blinking, 8 expression buttons</td><td>Adaptive face algorithm in a test build</td><td>Feathered wings on the head that beat when she nods</td></tr>
+   <tr><td><strong>Head and face</strong></td><td>9 directions, dragging, automatic blinking, 8 expression buttons</td><td>Adaptive face algorithm as a trial option</td><td>Feathered wings on the head that beat when she nods</td></tr>
    <tr><td><strong>Camera</strong></td><td>Face, body and hands, live readings, sliders that add to the camera</td><td>Three voice lines</td><td>Skeleton view, scripted demonstration</td></tr></tbody></table></div>
   <p class="wf-cap"><b>Table 9.</b>What the characters share and where they differ.</p>""", "", "wf-two")
 
@@ -393,7 +394,7 @@ def findings(heading):
     <li>Part quality decides whether a character can move. The headdress, bangs and side hair each keep a hidden underlayer, so lifting one part never exposes a hole.</li>
     <li>Generated pixels belong inside the gap and nowhere else. The layer that owns a line has to be checked together with its neighbours.</li>
     <li>Corner poses have to be sampled. Horizontal and vertical offsets do not add up to a diagonal view.</li>
-    <li>A face reader has to be calibrated on real faces with known geometry. Photographs paired with reconstructed 3D faces lowered the mean error of the motion sent to Sandrone from 2.14 to 1.18 mm.</li></ol></div>
+    <li>A face reader has to be calibrated on real faces with known geometry. Photographs paired with reconstructed 3D faces lowered the mean error of the motion sent to Sandrone from 2.14 to 1.21 mm.</li></ol></div>
    <div><h4>LIMITATIONS</h4><ul>
     <li>The face algorithm has run on one character. It has not been tested with live volunteers, and sadness can still be read as anger, or fear as surprise.</li>
     <li>A mouth pulled to one side is drawn on that side in 56% of the photographs. The jaw and the cheeks are weak as well, and GLR-Large still reads single photographs more accurately.</li>

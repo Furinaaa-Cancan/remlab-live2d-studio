@@ -244,11 +244,11 @@ near(document.getElementById('wf-hold'), async () => {
   const d = (await load()).hold;
   const line = a => a.map((v, i) => [i / 30 - d.start, v]);
   chart(document.getElementById('wf-hold'), {
-    label: 'Accepted anger over time. The brief flash peaks at 0.30, the held scowl rises to 1.',
+    label: 'Accepted anger over time. The brief flash peaks at 0.47, the held scowl rises to 1.',
     x: [-.1, 1.8], y: [0, 1.08], xticks: [0, .5, 1, 1.5], yticks: [0, .5, 1], xlabel: 'seconds after the scowl begins',
-    marks: [{y: .5, text: 'accepted'}, {x: .8, text: 'mark appears'}],
+    marks: [{y: .5, text: 'accepted'}, {x: .73, text: 'mark appears'}],
     series: [{name: 'Held', color: '#b93341', points: line(d.held), at: [.45, .84, 'start']},
-             {name: 'Flash, 0.2 s', color: '#2084a8', points: line(d.brief), at: [.46, .25, 'start']}]});
+             {name: 'Flash, 0.2 s', color: '#2084a8', points: line(d.brief), at: [.79, .25, 'start']}]});
 });
 near(document.getElementById('wf-springs'), () => {
   const response = (hz, zeta) => {
