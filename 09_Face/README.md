@@ -84,7 +84,7 @@ python3 -B 工程/live.py         # 生成实时识别网页
 
 ## 许可和来源
 
-代码沿用仓库的规矩，**仅限非商用**，见 [LICENSE.md](../LICENSE.md)。
+程序和脚本采用 [PolyForm Noncommercial 1.0.0](../LICENSES/PolyForm-Noncommercial-1.0.0.txt)，**仅限非商用**，见 [LICENSE.md](../LICENSE.md)。权重不在这份代码许可里，来源如下。
 
 - **真人照片**：[puff_net.json](工程/puff_net.json) 和 [face_net.json](工程/face_net.json) 学过 Multiface（Meta，[CC BY-NC 4.0](https://github.com/facebookresearch/multiface)）里 10 个人的照片，只能非商用。照片不在仓库里。
 - **舌头网络**：[tongue_net.json](工程/tongue_net.json) 只用三维头造的图训练，没有用真人照片。
