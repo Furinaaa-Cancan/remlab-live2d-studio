@@ -1,6 +1,6 @@
 # 重建与检查 · Build and checks
 
-[中文首页](../README.md)　·　[English home](../README.en.md)　·　[操作指南 / Controls](Controls.md)　·　[提交 PR 与本地检查 / Contributing](../CONTRIBUTING.md)
+[中文首页](../README.md)　·　[English home](../README.en.md)　·　[仓库地图 / Repository map](README.md)　·　[源码说明 / Source guide](../02_Source/README.md)　·　[操作指南 / Controls](Controls.md)　·　[提交 PR 与本地检查 / Contributing](../CONTRIBUTING.md)
 
 下列命令从仓库根目录执行。交互页面可以单独离线打开。修改代码或模板后才需要重新打包。以 Python 3.13 为例，分析角色语音和录制视频都需要系统能运行 FFmpeg。
 
@@ -154,6 +154,10 @@ Sandrone's 新表情 switch is off by default and downloads its 0.9 MB pack only
 网页导出时，两位角色共用面部、肩部和手部识别。手掌和手腕相符时可在首帧响应，证据不足时等待下一次观测。双手中有一只短暂漏检时，识别线程会在剩余时间允许的情况下，按上一对手掌的位置复查当前画面。两位角色各自保留服装、动作幅度和绘制方式。导出不会改写两份离线播放器。
 
 The web build shares face, shoulder and hand tracking. When one hand disappears briefly, the worker can search the current image near its last confirmed position. Each character keeps its own rig and clothing. The standalone input files stay unchanged.
+
+每页都写入标题、简介、图标和分享链接的预览图。角色预览图或桌面图标更换后，运行 `python3 02_Source/site_cards.py` 重新生成。打不开的地址会显示 `404.html`。分层浏览页里的部件从 PNG 转成无损 WebP，构建时逐像素核对，`05_Artwork` 里的原文件不变。
+
+Each page has a title, summary, icon and link preview. Run `python3 02_Source/site_cards.py` after changing a player's preview picture or the desktop icon. Unknown addresses show `404.html`. The layer viewers use lossless WebP, checked pixel by pixel against the PNG parts during the build.
 
 角色完全滚出视口后，页面暂停角色绘制和视频帧推理。返回时恢复当前姿势。浏览器切换页面时，原页面停止相机并释放识别线程，后退后需手动重新开启。海报中的三维图离屏 0.5 秒后释放图集纹理和屏幕尺寸的绘图缓冲区，保留图层选择和视角。哥伦比娅的手形在局部坐标下完全相同时复用着色结果，最终的位置和遮挡仍按当前帧计算。
 

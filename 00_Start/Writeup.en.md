@@ -242,7 +242,7 @@ After testing blinks and turns on the front view, we adapted geometric displacem
 
 Hair physics, expressions, mouth shapes and skeletal motion all operate on these 103 parts, which are rendered in real time by WebGL 2 in the browser and packaged as a single HTML file. The control panel at the top of the online page is the resulting application: tracking runs entirely on the local device, and camera frames are never uploaded.
 
-<p align="center"><a href="Studio.jpg"><img src="Studio.jpg" width="100%" alt="The online control panel: a draggable portrait with controls for wind, head, face, poses and expressions"></a></p>
+<p align="center"><a href="Figures/Studio.jpg"><img src="Figures/Studio.jpg" width="100%" alt="The online control panel: a draggable portrait with controls for wind, head, face, poses and expressions"></a></p>
 
 **Fig. 16　The online control panel.** A draggable portrait on the left, with panels for wind, head, face, poses and expressions on the right; on phones in portrait mode the controls sit below the character.
 
@@ -299,7 +299,7 @@ The [dialogue manifest](../03_Assets/Voice/lines.json) lists three Mandarin char
 
 [spoken.py](../02_Source/spoken.py) embeds the clips. [visemes.py](../02_Source/visemes.py) calls FFmpeg to decode 16 kHz mono audio. It analyzes 40 ms windows, using level, noise and frequency-band energy to estimate mouth opening, rounding and spreading at 60 samples per second. [speech.js](../02_Source/speech.js) interpolates these tracks at the audio playback time and [expressions.js](../02_Source/expressions.js) blends them into the face. Dancing, dragging or hiding the page interrupts speech. Each click plays one line. The player never starts another line on its own.
 
-[View the dialogue and caption sample](Voice.jpg). The mouth shapes are acoustic estimates. Listen to the results when judging precise syllable timing.
+[View the dialogue and caption sample](Figures/Voice.jpg). The mouth shapes are acoustic estimates. Listen to the results when judging precise syllable timing.
 
 </details>
 

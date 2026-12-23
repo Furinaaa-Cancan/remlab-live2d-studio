@@ -512,3 +512,22 @@ html{scroll-behavior:smooth}
   .wf-kpis .wf-stats div:nth-child(n+3){border-top:1px solid var(--line2)}
   .wf-kpis .wf-stats div{padding:12px 10px 10px}
 }
+
+/* Tablets and small laptops. One column of full-width figures made every
+   portrait taller than the screen, so figures share a row with their notes. */
+@media (min-width:721px) and (max-width:1100px){
+  .wf-grid>section.wf-s5[aria-label^="Figure 16"]{grid-column:span 5}
+  .wf-grid>#wf-s8{grid-column:span 7}
+  :is(#wf-hands,#wf-two) .wf-hgrid,.wf-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* Diagrams and wide tables need the whole row. */
+  #wf-results .wf-hgrid{grid-template-columns:minmax(0,1fr)}
+  #vision .wf-hgrid>figure:nth-child(-n+2){grid-column:1/-1}
+  .wf-flow .wf-box,.wf-term{min-height:470px}
+  #wf-s1>.wf-fig{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(18px,2.4vw,38px);align-items:end}
+  :is(#wf-s3,#wf-s5){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(18px,2.4vw,38px);align-items:start}
+  :is(#wf-s3,#wf-s5)>:is(header,.wf-p,.wf-eq){grid-column:1/-1}
+  :is(#wf-s3,#wf-s5)>.wf-gap{margin-top:0}
+  #workflow #wf-hands .wf-skinning{grid-template-columns:42% minmax(0,1fr)}
+  .wf-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 clamp(18px,2.4vw,38px);align-items:start}
+  .wf-side .wf-key{margin-top:14px}
+}
