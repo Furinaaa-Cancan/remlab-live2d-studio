@@ -116,13 +116,37 @@ def check_scroll_pause(page, camera):
     page.wait_for_function("a=>window.draws>a[0]&&" + read + ">a[1]", arg=before)
 
 
+def check_face_trial(page, parts, synthetic):
+    # 新表情 is off until asked for: the capture above must not have fetched it.
+    assert page.get_attribute("#trial-toggle", "aria-pressed") == "false"
+    assert not page.evaluate("FaceTrial.on") and page.evaluate("document.querySelector('#face-marks')===null")
+    page.click("#trial-toggle")
+    page.wait_for_timeout(200)
+    assert not any(name.startswith("expression-") for name in parts), "Fetched without a camera"
+    page.click("#cam-toggle")
+    # The test pattern has no face to learn, so it stops at the resting face.
+    page.wait_for_function("['learning','on','failed'].includes(FaceTrial.state)", timeout=90_000, polling=250)
+    if not synthetic:
+        page.wait_for_function("FaceTrial.state==='on'", timeout=30_000)
+        page.wait_for_function("FaceTrial.kit.view")
+    assert page.evaluate("FaceTrial.state") != "failed", page.inner_text("#trial-note")
+    assert sum(n for name, n in parts.items() if name.startswith("expression-")) == 1
+    page.click("#trial-toggle")
+    assert page.evaluate("[FaceTrial.state, document.querySelector('#face-marks').hidden]") == ["off", True]
+    frames = page.evaluate("Facecap.stats.frames")
+    page.wait_for_function("n=>Facecap.stats.frames>n+2", arg=frames, timeout=30_000)
+    assert page.evaluate("document.querySelector('#stage canvas').getContext('webgl2').getError()") == 0
+    page.click("#cam-toggle")
+    page.wait_for_function("!Facecap.running")
+
+
 def check(dist, *, synthetic=False):
     requests, parts = Counter(), Counter()
     panels = []
     # Fail one middle block after its neighbours have started downloading.
     broken = sorted(dist.glob("wasm-*.bin"))[1].name
     expected = {f.name: 2 if f.name == broken or f.name.startswith("face-") else 1
-                for f in dist.glob("*.bin") if not f.name.startswith("columbina-")}
+                for f in dist.glob("*.bin") if not f.name.startswith(("columbina-", "expression-"))}
     portrait, body = Event(), Event()
 
     class Handler(SimpleHTTPRequestHandler):
@@ -213,6 +237,7 @@ def check(dist, *, synthetic=False):
                     "!Facecap.running&&!Handcap.ready&&!document.querySelector('#cam-video').srcObject"
                 )
                 assert dict(parts) == expected, parts
+                check_face_trial(page, parts, synthetic)
                 assert not errors, errors
                 check_poster_links(page, url)
                 check_panel(page, panels)

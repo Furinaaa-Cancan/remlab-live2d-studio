@@ -14,6 +14,7 @@ from columbina_body import wire_body
 from columbina_gloves import wire_gloves
 from columbina_mouth import mend_smile, wire_mouth
 from live_capture import hand_layer, wire_columbina
+from live_face import face_pack, face_style, mood_files, wire_live_face
 from panel_unify import (columbina_layer, panel_script, panel_style, sand_poses,
                          wire_columbina_panel, wire_sandrone_panel)
 from site_workflow import workflow_section
@@ -401,22 +402,22 @@ def columbina_page(page):
     return re.sub(r"<script>.*?</script>", "", page, flags=re.S), "\n;\n".join(scripts), scene
 
 
-def player_page(player, write, workflow):
+def player_page(player, write, workflow, mood):
     root = "../" if player == COLUMBINA else "./"
     source = player.read_text(encoding="utf-8")
     assets = {}
+
+    def chunks(key, data, step=3 * 1024 * 1024):
+        blocks = [data[i:i + step] for i in range(0, len(data), step)]
+        return [[root + write(key, block), len(block)] for block in blocks]
 
     def external(match):
         key, encoded = match.groups()
         data = b64decode(encoded, validate=True)
         # Split only the three large binaries. The original bytes are joined
         # before worker transfer. HTTP compression stays the CDN's job.
-        step = 3 * 1024 * 1024 if key in ("wasm", "pose", "hand") else len(data)
-        parts = []
-        for i in range(0, len(data), step):
-            block = data[i:i + step]
-            parts.append([root + write(key, block), len(block)])
-        assets["mp-" + key] = parts
+        parts = assets["mp-" + key] = (
+            chunks(key, data) if key in ("wasm", "pose", "hand") else chunks(key, data, len(data)))
         return f'<script id="mp-{key}" type="application/octet-stream" data-src="{parts[0][0]}"></script>'
 
     # Both players embed identical MediaPipe resources. Publish one copy and
@@ -446,6 +447,9 @@ def player_page(player, write, workflow):
     else:
         live_model = json.loads(LIVE.read_text(encoding="utf-8").split(MODEL)[1].split("</script>", 1)[0])
         runtime = wire_sandrone_panel(runtime, sand_poses(COLUMBINA.read_text(encoding="utf-8"), live_model))
+        for name, data in {"expression": face_pack(runtime), **mood}.items():
+            assets[name] = chunks(name, data)
+        runtime = wire_live_face(runtime)
     assets["scene"] = [[root + write(key, scene), len(scene)]]
     # Match the studio controls before the standalone runtime builds its groups.
     # The camera / pose logic and slider event handlers still belong to each rig.
@@ -518,13 +522,20 @@ def player_page(player, write, workflow):
         raise ValueError("Missing player end")
     page = page.replace("</main>", "</main>\n" + workflow, 1)
     style = Path(__file__).with_name("capture_boot.css").read_text(encoding="utf-8")
+    if player != COLUMBINA:
+        style += face_style()
     page = page.replace("</head>", "<style>" + style + panel_style() + "</style></head>", 1)
     print(player.stem, len(page.encode()), "scene", len(scene), "bytes")
     return page
 
 
-def publish(dest):
-    """Keep the site separate from the local dance player and the media archive."""
+def publish(dest, mood=None):
+    """Keep the site separate from the local dance player and the media archive.
+
+    `mood` is a local folder with the mood model, for trying it out. Its terms
+    allow research only, so the public site is built without it.
+    """
+    mood = mood_files(mood) if mood else {}
     if dest.exists() and any(dest.iterdir()):
         raise ValueError("Use an empty destination")
     dest.mkdir(parents=True, exist_ok=True)
@@ -539,7 +550,7 @@ def publish(dest):
     for player, (_, _, path, _) in ROSTER.items():
         target = dest / path
         target.mkdir(exist_ok=True)
-        page = player_page(player, write, workflow)
+        page = player_page(player, write, workflow, mood)
         (target / "index.html").write_text(page, encoding="utf-8", newline="\n")
     (dest / "layers").mkdir()
     for file, page in (("Layers.html", "index.html"), ("Columbina.html", "Columbina.html")):
@@ -554,8 +565,9 @@ if __name__ == "__main__":
     options = parser.add_mutually_exclusive_group(required=True)
     options.add_argument("--export", action="store_true")
     options.add_argument("--dist", type=Path)
+    parser.add_argument("--mood", type=Path, help="Add the mood model from this folder. For local trials only.")
     args = parser.parse_args()
     if args.export:
         export()
     else:
-        publish(args.dist)
+        publish(args.dist, args.mood)

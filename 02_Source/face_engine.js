@@ -48,7 +48,8 @@ const FaceEngine=(()=>{
         return;
       }
       if(data.type==='frame'){
-        const {bitmap,ts,id}=data;
+        const {bitmap,ts,id,keep}=data;
+        let returned=false;
         try{
           const t0=performance.now();
           const r=lm.detectForVideo(bitmap,ts);
@@ -67,10 +68,23 @@ const FaceEngine=(()=>{
           const mat=m?Float32Array.from(m.data):null;
           const msg={type:'result',id,ms,face:true,pts,scores,mat};
           if(!sentNames&&cats.length){msg.names=cats.map(c=>c.categoryName);sentNames=true}
-          self.postMessage(msg,[pts.buffer,scores.buffer,...(mat?[mat.buffer]:[])]);
+          // The page wants this very frame back for its probe.
+          if(keep&&mat){msg.bitmap=bitmap;returned=true}
+          self.postMessage(msg,[pts.buffer,scores.buffer,...(mat?[mat.buffer]:[]),...(returned?[bitmap]:[])]);
         }catch(e){self.postMessage({type:'error',stage:'frame',id,message:String(e&&e.message||e)})}
-        finally{bitmap.close()}
+        finally{if(!returned)bitmap.close()}
       }
+    };
+  }
+  // Runs one extra measurement per frame beside the model, never ahead of it.
+  function probeMain(make){
+    const measure=make();
+    self.onmessage=({data})=>{
+      const {bitmap,pts,mat}=data;
+      let extra;
+      try{extra=measure(bitmap,pts,mat)}catch(e){extra={error:String(e&&e.message||e)}}
+      finally{bitmap.close()}
+      self.postMessage(extra);
     };
   }
 
@@ -80,7 +94,7 @@ const FaceEngine=(()=>{
     const modelId=pose?'mp-pose':'mp-face',config=pose?POSE_OPTIONS:OPTIONS;
     let landmarker=null,worker=null,video=null,onResult=null,running=false,lastStamp=-1;
     let session=0,inflight=null,busy=false,pending=false,lastTs=0,frameId=0,names=null,callback=null;
-    let loading=null,controller=null;
+    let loading=null,controller=null,prober=null;
     // ms: inference time (worker side in worker mode); rtt: capture → result back here.
     const emptyStats=()=>({frames:0,ms:0,rtt:0,fps:0,since:0,count:0,delegate:'',mode:''});
     const stats=emptyStats();
@@ -167,6 +181,7 @@ const FaceEngine=(()=>{
     function load(){return loading||begin(initialize)}
     function releaseWorker(){
       if(worker){worker.onmessage=worker.onerror=null;worker.terminate();worker=null}
+      if(inflight?.job)inflight.job.busy=false;
       inflight=null;busy=pending=false;
     }
     // A worker that breaks after starting: drop it and carry on in the main thread.
@@ -181,10 +196,42 @@ const FaceEngine=(()=>{
     }
     function onWorkerError(e){e.preventDefault?.();demote(e.message||e)}
 
+    // Optional extra measurements on frames the model saw. `source` is the text
+    // of a function returning (bitmap, points, matrix) => data, run in a worker
+    // of its own so it never delays tracking. It skips frames while busy; the
+    // newest data comes with each result as result.extra. null stops it.
+    function probe(source){
+      prober?.worker.terminate();prober=null;
+      if(!source)return;
+      const src=URL.createObjectURL(new Blob([`(${probeMain})(${source});`],{type:'text/javascript'}));
+      const job=prober={worker:new Worker(src),busy:false,extra:null,at:0};
+      URL.revokeObjectURL(src);
+      job.worker.onmessage=({data})=>{job.busy=false;job.extra=data;job.at=performance.now()};
+      job.worker.onerror=e=>{e.preventDefault?.();job.extra={error:e.message||'probe'};job.at=Infinity};
+    }
+    function measure(bitmap,result){
+      const L=result.faceLandmarks[0],pts=new Float32Array(L.length*3);
+      L.forEach((p,i)=>pts.set([p.x,p.y,p.z],3*i));
+      const mat=Float32Array.from(result.facialTransformationMatrixes[0].data);
+      prober.busy=true;
+      prober.worker.postMessage({bitmap,pts,mat},[bitmap,pts.buffer,mat.buffer]);
+    }
+    // No bitmap travels to a model on the main thread, so take one now.
+    async function measureVideo(result){
+      const job=prober;
+      if(!job||job.busy||!result.faceLandmarks?.[0]||!result.facialTransformationMatrixes?.[0])return;
+      job.busy=true;
+      try{
+        const bitmap=await createImageBitmap(video);
+        if(job===prober)measure(bitmap,result);else bitmap.close();
+      }catch(e){job.busy=false}
+    }
+
     // frame: the video's currentTime when the frame was captured. Other
     // trackers use it to pair their results from the same camera image.
     function consume(result,t,cost,frame){
       const now=performance.now();
+      if(prober)result.extra=now-prober.at<500||prober.extra?.error?prober.extra:null;
       stats.frames++;stats.ms+=.1*(cost-stats.ms);stats.count++;
       if(now-stats.since>1000){stats.fps=Math.round(stats.count*1000/(now-stats.since));stats.since=now;stats.count=0}
       onResult?.(result,t,cost,frame);
@@ -206,6 +253,7 @@ const FaceEngine=(()=>{
       const result=landmarker.detectForVideo(video,t0);
       const cost=performance.now()-t0;
       stats.rtt+=.1*(cost-stats.rtt);
+      if(prober)measureVideo(result);
       consume(result,t0,cost,lastStamp);
     }
     async function send(){
@@ -219,20 +267,24 @@ const FaceEngine=(()=>{
       if(sid!==session||w!==worker||!running){bitmap.close();if(w===worker)busy=false;return}
       inflight={id:++frameId,t,sid};
       inflight.frame=frame;
-      try{w.postMessage({type:'frame',bitmap,ts:t,id:frameId},[bitmap])}
+      const job=prober?.busy?null:prober;
+      if(job){job.busy=true;inflight.job=job}
+      try{w.postMessage({type:'frame',bitmap,ts:t,id:frameId,keep:!!job},[bitmap])}
       catch(e){bitmap.close();demote(e)}
     }
     function onWorkerMessage({data}){
-      const f=inflight;
-      if(!f||data.id!==f.id)return;
+      const f=inflight,{bitmap}=data;
+      if(!f||data.id!==f.id){bitmap?.close();return}
       inflight=null;busy=false;
+      if(f.job)f.job.busy=false;
       if(data.type==='error'){demote(data.message);return}
       // Names are sent once per worker, possibly with the last frame of a closed session.
       if(data.names)names=data.names;
-      if(f.sid!==session||!running)return;
-      const rtt=performance.now()-f.t;
+      if(f.sid!==session||!running){bitmap?.close();return}
+      const rtt=performance.now()-f.t,result=pose?data:rebuild(data);
       stats.rtt+=.1*(rtt-stats.rtt);
-      consume(pose?data:rebuild(data),f.t,data.ms,f.frame);
+      if(bitmap&&f.job===prober)measure(bitmap,result);else bitmap?.close();
+      consume(result,f.t,data.ms,f.frame);
       // A newer frame arrived while busy: take the current one right away.
       if(pending&&running&&worker){pending=false;step()}
     }
@@ -270,12 +322,12 @@ const FaceEngine=(()=>{
     }
     // stop() keeps the warm model for recalibration. Page suspension releases it.
     function close(){
-      stop();controller?.abort();controller=loading=null;
+      stop();probe(null);controller?.abort();controller=loading=null;
       releaseWorker();
       landmarker?.close();landmarker=null;names=null;lastTs=0;
       Object.assign(stats,emptyStats());
     }
-    return {load,start,stop,close,stats,get running(){return running},get mode(){return stats.mode}};
+    return {load,start,stop,close,probe,stats,get running(){return running},get mode(){return stats.mode}};
   }
 
   // Requests the front camera at up to 1280×720 / 30 fps.

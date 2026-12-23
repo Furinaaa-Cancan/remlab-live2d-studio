@@ -166,3 +166,62 @@ test('snapshot and transport latency spend the hand budget before optional infer
   assert.equal(closed,5);
   engine.close();
 });
+
+test('an extra probe gets the frame the model saw, never queues and never outlives its switch',async()=>{
+  let n=0;
+  const workers=[],callbacks=new Map(),seen=[],closed=[],LiveAssets={stageVisible:true};
+  const video={readyState:3,videoWidth:640,videoHeight:480,currentTime:1,
+    requestVideoFrameCallback(cb){callbacks.set(++n,cb);return n},
+    cancelVideoFrameCallback(id){callbacks.delete(id)}};
+  const tick=async t=>{
+    video.currentTime=t;
+    const [id,cb]=callbacks.entries().next().value;
+    callbacks.delete(id);cb();await flush();
+  };
+  class Worker{
+    constructor(){this.sent=[];workers.push(this)}
+    terminate(){this.dead=true}
+    postMessage(data){
+      if(data.type==='init')queueMicrotask(()=>this.onmessage({data:{type:'ready',delegate:'GPU'}}));
+      else this.sent.push(data);
+    }
+  }
+  let images=0;
+  const engine=vm.runInNewContext(read('face_engine')+';FaceEngine.create({bytes:async()=>new ArrayBuffer(1)})',{
+    Worker,URL,Blob,performance,LiveAssets,AbortController,setTimeout,clearTimeout,
+    createImageBitmap:async()=>{const id=++images;return {id,close(){closed.push(id)}}}
+  });
+  await engine.load();
+  const [face]=workers;
+  // The worker returns the bitmap only when the page asked to keep it.
+  const reply=()=>{
+    const {id,keep,bitmap}=face.sent.at(-1),names=face.sent.length===1?['jawOpen']:undefined;
+    if(!keep)bitmap.close();
+    face.onmessage({data:{type:'result',id,face:true,pts:new Float32Array(9),scores:[1],names,ms:5,
+      mat:new Float32Array(16),bitmap:keep?bitmap:undefined}});
+  };
+  engine.start(video,r=>seen.push(r.extra));
+  await tick(1);reply();
+  assert.deepEqual(seen,[undefined]);
+  assert.equal(workers.length,1);
+  engine.probe('()=>()=>1');
+  const probe=workers[1];
+  await tick(2);reply();
+  assert.equal(probe.sent.length,1);
+  assert.equal(probe.sent[0].bitmap.id,2);
+  // Busy: the next frame goes to the model alone and its image is released.
+  await tick(3);reply();
+  assert.equal(probe.sent.length,1);
+  assert.deepEqual(closed,[1,3]);
+  probe.onmessage({data:{px:[1]}});
+  await tick(4);reply();
+  assert.deepEqual(seen.at(-1),{px:[1]});
+  assert.equal(probe.sent.length,2);
+  // Switched off with a frame in flight: the image is released, not leaked.
+  probe.onmessage({data:{px:[2]}});
+  await tick(5);engine.probe(null);reply();
+  assert.ok(probe.dead);
+  assert.equal(seen.at(-1),undefined);
+  assert.deepEqual(closed,[1,3,5]);
+  engine.close();
+});
