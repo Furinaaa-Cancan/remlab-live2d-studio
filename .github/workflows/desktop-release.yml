@@ -47,11 +47,15 @@ jobs:
             /01_Player/templates/Handcap.part.html
             /01_Player/templates/Facecap.part.html
             /02_Source/
+            /03_Assets/Face/
             /03_Assets/Hands/
             /03_Assets/Workflow/
             /04_Media/HandJointCheck.mp4
             /05_Artwork/Layers.html
             /05_Artwork/Columbina.html
+            /09_Face/基础/
+            /09_Face/工程/
+            /09_Face/平涂/
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
