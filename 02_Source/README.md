@@ -65,14 +65,17 @@ Run every script from the repository root. The files share one folder because th
 | `face_calibration.js`、`face_profile.js`、`face_surface.js` | 个人校准、标准参数和面部曲面 · Calibration, profile and face surface |
 | `face_ui.js`、`face_ui.css`、`face_fit_ui.js`、`face_fit.css` | 捕捉设置和面部定位面板 · Settings and face positioning |
 | `hand_engine.js`、`hand_tracking.js`、`hand_input.js`、`hand_capture.js` | 双手识别、左右判定和转成角色动作 · Hand detection, handedness and retargeting |
-| `live_face.py`、`live_face.js`、`live_face_solver.js`、`live_face_kit.js`、`live_face.css` | 桑多涅的「新表情（试用）」：开关、按需下载、求解和绘制 · Sandrone's optional expressions: switch, download, solver and painter |
+| `live_face.py`、`live_face.js`、`live_face_solver.js`、`live_face_kit.js`、`live_face.css` | 「新表情（试用）」：开关、按需下载、求解和绘制 · Optional expressions: switch, download, solver and painter |
+| `live_face_columbina.js` | 新表情画到哥伦比娅脸上的部分 · The same expressions on Columbina's face |
+| `live_head3d.js`、`live_head3d_pack.js` | 卡片里跟着表情动的 GNM 三维脸 · The live GNM head in the camera card |
+| `camera_card.html`、`camera_card.css` | 两位角色共用的摄像头卡片 · The camera card both players share |
 | `torso_tracking.js` | 肩膀和身体跟随 · Shoulders and torso |
 | `face_kit.py`、`hand_test.py` | 生成独立面捕模块和手部检测页 · Standalone face module and hand test page |
 | `rtmw_arm.js`、`rtmw_player.py` | 离线手臂识别实验 · Offline arm tracking experiment |
 
-新的面部与情绪算法只有一份，在 [`09_Face`](../09_Face/README.md)。桑多涅的网页里有默认关闭的试用开关，由 `live_face.py` 打包，哥伦比娅还没有接。
+新的面部与情绪算法只有一份，在 [`09_Face`](../09_Face/README.md)。两位角色的网页里都有默认关闭的试用开关，由 `live_face.py` 打包。
 
-The newer face and emotion algorithm has one copy, in [`09_Face`](../09_Face/README.md). Sandrone's page offers it as a trial switch, off by default, packed by `live_face.py`. Columbina does not have it yet.
+The newer face and emotion algorithm has one copy, in [`09_Face`](../09_Face/README.md). Both players offer it as a trial switch, off by default, packed by `live_face.py`.
 
 ## 检查、对比和录制 · Checks, comparisons and recording
 

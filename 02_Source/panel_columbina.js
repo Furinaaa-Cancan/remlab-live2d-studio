@@ -8,7 +8,13 @@ window.Columbina.ready.then(()=>{
   const start=$('cap-start'),toggle=$('cam-toggle'),status=$('cam-status');
   const view=$('cam-view'),tools=$('cam-tools'),show=$('cam-show'),bodyBtn=$('body-toggle');
   const say=html=>{status.innerHTML=html};
-  view.append($('cap-dots'));
+  const dots=$('cap-dots');
+  view.append(dots);
+  // Draw the skeleton at the size it is shown, so the small inset stays crisp.
+  new ResizeObserver(()=>{
+    const k=1.6*Math.min(2,devicePixelRatio||1),w=Math.round(view.clientWidth*k),h=Math.round(view.clientHeight*k);
+    if(w&&h&&(dots.width!==w||dots.height!==h)){dots.width=w;dots.height=h}
+  }).observe(view);
   let stopped=false;
 
   const settings=FaceSettings.mount($('face-settings'),()=>cam.session?.faceTrack||null,true);
@@ -29,7 +35,7 @@ window.Columbina.ready.then(()=>{
     const s=cam.session,tracker=s?.faceTrack,stats=cam.stats;
     if(!s?.running||!tracker||!stats)return;
     const lost=!out||!out.present;
-    const state=tracker.calibrating?'<b>校准中</b>：正对屏幕、自然表情':lost?'<b>没看到脸</b>，保持后回正':'<b>跟随中</b>';
+    const state=tracker.calibrating?'<b>校准中</b>，正对屏幕':lost?'<b>没看到脸</b>，保持后回正':'<b>跟随中</b>';
     const seen=p=>p&&p.visibility>=.5;
     const shoulders=s.body&&performance.now()-s.times.p<420&&seen(s.body[11])&&seen(s.body[12]);
     const body=!cam.bodyOn?'':s.bodyError?' · 身体识别不可用':!s.bodyReady?' · 身体加载中':
@@ -68,7 +74,7 @@ window.Columbina.ready.then(()=>{
     const text=$('cap-status').textContent;
     if(steps[text])say(steps[text]);
     else if(text.startsWith('校准中，请正视镜头并露出双肩')){
-      say(!recal?'<b>校准中</b>：正对屏幕、自然表情':
+      say(!recal?'<b>校准中</b>，正对屏幕':
         cam.bodyOn?'<b>校准中</b>，正对屏幕，双肩自然放松':'<b>校准中</b>，正对屏幕，保持自然表情');
       recal=false;
     }

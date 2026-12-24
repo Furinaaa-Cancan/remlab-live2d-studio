@@ -3,9 +3,15 @@ const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),
 const {test}=require('node:test');
 const dist=path.resolve(process.argv[2]);
 const page=fs.readFileSync(path.join(dist,'index.html'),'utf8');
-const files=JSON.parse(page.match(/const files=(\{[^\n]+\});/)[1]);
-const raw=zlib.gunzipSync(Buffer.concat(files.expression.map(([url])=>fs.readFileSync(path.join(dist,url)))));
-const cut=4+raw.readUInt32LE(0),pack=JSON.parse(raw.subarray(cut).toString('utf8'));
+const other=fs.readFileSync(path.join(dist,'columbina/index.html'),'utf8');
+const listed=html=>JSON.parse(html.match(/const files=(\{[^\n]+\});/)[1]);
+const files=listed(page);
+const open=name=>{
+  const raw=zlib.gunzipSync(Buffer.concat(files[name].map(([url])=>fs.readFileSync(path.join(dist,url)))));
+  const cut=4+raw.readUInt32LE(0);
+  return {raw,data:raw.subarray(4,cut),head:JSON.parse(raw.subarray(cut).toString('utf8'))};
+};
+const {raw,head:pack}=open('expression');
 const load=()=>import('data:text/javascript,'+encodeURIComponent(pack.code));
 
 test('the pack is optional, small and complete',()=>{
@@ -15,9 +21,28 @@ test('the pack is optional, small and complete',()=>{
     const image=raw.subarray(4+start,4+start+size);
     assert.equal(image.toString('latin1',0,4)+image.toString('latin1',8,12),'RIFFWEBP',name);
   }
-  // Off by default, and only the page that has the switch lists the pack.
-  assert.ok(page.includes('id="trial-toggle" type="button" aria-pressed="false"'));
-  assert.ok(!fs.readFileSync(path.join(dist,'columbina/index.html'),'utf8').includes('expression-'));
+  // Off by default, and both characters use the very same files.
+  for(const html of [page,other])assert.ok(html.includes('id="trial-toggle" type="button" aria-pressed="false"'));
+  const theirs=listed(other);
+  for(const name of ['expression','head3d'])
+    assert.deepEqual(theirs[name].map(([url,size])=>[path.basename(url),size]),files[name].map(([url,size])=>[path.basename(url),size]));
+});
+
+test('the 3D head is a small, whole mesh that follows the solver\'s frame',async()=>{
+  assert.ok(files.head3d.reduce((n,[,size])=>n+size,0)<7e5);
+  const {data,head}=open('head3d'),k=head.a.length,j=pack.tables;
+  assert.equal(data.length,6*head.n*(1+k)+6*head.triangles+head.n);
+  assert.equal(head.scale.length,1+k);
+  assert.ok(head.d.every(row=>row.length===k));
+  // One row of the head's table for every action the solver reports.
+  const {createFaceSolver}=await load(),solver=createFaceSolver(j);
+  const frame=solver.frame(1/30,{yaw:0,pitch:0});
+  assert.equal(frame.actions.length,head.d.length);
+  assert.equal(frame.head.length,3);
+  assert.ok(frame.eye&&frame.oral);
+  const {openHead}=await import('data:text/javascript,'+encodeURIComponent(head.code));
+  // Without WebGL 2 it says so, and the card falls back to the skeleton.
+  assert.throws(()=>openHead(new Uint8Array(data),head,{getContext:()=>null}),/WebGL 2/);
 });
 
 test('the public site ships without the research-only mood model',()=>{

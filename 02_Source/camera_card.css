@@ -1,0 +1,66 @@
+/* The camera card on both characters: picture, one main button, a short list
+   of switches, then everything about sensitivity in a single fold. */
+#cam{width:228px;gap:9px;padding:10px;border-radius:16px}
+#cam [hidden]{display:none!important}
+#cam-screen{position:relative;height:clamp(118px,24vh,196px);border-radius:11px;overflow:hidden;
+ background:radial-gradient(120% 90% at 50% 34%,#fbf4ee 0,#efe3da 58%,#dccfc8 100%)}
+#cam-still,#cam-head{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .35s}
+#cam-head{opacity:0}
+#cam-screen.live #cam-head{opacity:1}
+#cam-screen.live #cam-still{opacity:0}
+#cam-screen.no-head :is(#cam-head,#cam-still,.cam-tag){display:none}
+#cam-screen.no-head:not(:has(#cam-view:not([hidden]))){height:38px;background:#eef2f5}
+/* The skeleton is an inset beside the 3D head, and fills the picture alone. */
+#cam-view{position:absolute;right:7px;bottom:7px;width:74px;aspect-ratio:4/3;border-radius:7px;background:#1a2530;box-shadow:0 0 0 1.5px #ffffffd9}
+#cam-screen.no-head #cam-view{inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;box-shadow:none}
+.cam-tag{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:5px;font-size:10.5px;line-height:1;letter-spacing:.02em;
+ color:#6b5650;font-weight:600}
+.cam-tag i{width:6px;height:6px;border-radius:50%;background:#bfaea6}
+#cam-screen.live .cam-tag i{background:#2f9e6f}
+.cam-chips{position:absolute;left:7px;bottom:7px;display:flex;gap:4px}
+#cam .cam-chips button{flex:none;height:21px;padding:0 7px;border-radius:7px;font-size:10.5px;color:#6b5650;background:#ffffff8c}
+#cam .cam-chips button[aria-pressed=true]{color:#fff;background:#4c3f3bcc}
+#cam-screen.no-head .cam-chips button{color:#51606c;background:#ffffffd9}
+#cam-screen.no-head .cam-chips button[aria-pressed=true]{color:#fff;background:#51606c}
+#cam .row{gap:7px}
+#cam .row button{height:34px;border-radius:10px;font-size:13px}
+#cam #cam-toggle{background:var(--accent);color:#fff}
+#cam #cam-toggle:hover{filter:brightness(1.06)}
+#cam #cam-toggle[aria-pressed=true]{background:#eef2f5;color:var(--ink)}
+#cam #cam-toggle[aria-pressed=true]:hover{color:var(--accent);filter:none}
+#cam-tools{display:flex;flex:none}
+#cam #cam-tools button{padding:0 11px}
+#cam-status{font-size:11.5px;min-height:2.9em;padding:0 2px;text-wrap:pretty}
+#cam-list{display:flex;flex-direction:column;gap:1px;border-block:1px solid var(--line);padding:5px 2px}
+#face-trial{display:contents}
+.cam-line{display:flex;align-items:center;justify-content:space-between;min-height:28px}
+.cam-line label{flex:1;cursor:pointer;color:var(--ink);font-size:13px}
+.cam-line small{margin-left:5px;padding:1px 5px;border-radius:5px;background:#eef2f5;color:var(--muted);font-size:10px;vertical-align:1px}
+#trial-options .cam-line{padding-left:12px}
+#trial-options .cam-line label{color:var(--muted);font-size:12.5px}
+#trial-note{font-size:11px;line-height:1.45;padding-bottom:3px}
+#trial-note:empty{display:none}
+/* The words stay for screen readers; the button itself is drawn as a switch. */
+#cam .cam-line button{flex:none;position:relative;width:32px;height:19px;padding:0;border-radius:10px;font-size:0;background:#ccd5db;transition:background .18s}
+#cam .cam-line button::after{content:'';position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px #1a253040;transition:transform .18s}
+#cam .cam-line button[aria-pressed=true]{background:var(--accent)}
+#cam .cam-line button[aria-pressed=true]::after{transform:translateX(13px)}
+#cam #cam-tune summary{height:24px}
+#trial-tune{display:grid;grid-template-columns:4.1em minmax(0,1fr) 3.65em;align-items:center;gap:5px;min-height:26px;padding-top:4px}
+#trial-tune input{width:100%;min-width:0;margin:0}
+#trial-tune output{text-align:right;white-space:nowrap}
+#cam .privacy{padding:0 2px;line-height:1.4}
+/* Small windows collapse the card to its two buttons, over the portrait. */
+@media (max-width:555px),(max-height:690px){
+ #cam{width:auto;padding:0;gap:6px;align-items:flex-start}
+ #cam-screen,#cam-list>.cam-line,#trial-options,#cam-list label{display:none!important}
+ #cam .row button{height:28px;border-radius:9px;font-size:12px}
+ #cam #cam-toggle{background:#ffffffd9;color:var(--ink)}
+ #cam #cam-toggle[aria-pressed=true]{background:var(--accent);color:#fff}
+ #cam-list{padding:0;border:0;gap:5px}
+ #cam #face-trial .cam-line button{width:auto;height:28px;padding:0 12px;border-radius:9px;font-size:12px;background:#ffffffd9}
+ #cam #face-trial .cam-line button::after{content:none}
+ #cam #face-trial .cam-line button[aria-pressed=true]{background:var(--accent)}
+ #face-trial:not([data-state=failed]) #trial-note{display:none}
+ #trial-note{width:11em;padding:4px 8px;border-radius:9px;background:#ffffffd9;color:var(--ink)}
+}

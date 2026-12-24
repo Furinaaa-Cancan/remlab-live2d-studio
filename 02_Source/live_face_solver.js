@@ -42,9 +42,10 @@ function createFaceSolver({head,tongue,puff,face,real}){
     },
     // Advance the springs by dt seconds. `turn` is the head the player shows:
     // its yaw and pitch are taken out of the gaze, as the painter expects.
+    // The last four move the 3D head in the camera card.
     frame(dt,turn){
-      const {face}=live.frame(dt,solver.gain,solver.marks);
-      return {face,gazeX:-1.1*turn.yaw,gazeY:.8*turn.pitch};
+      const {face,head,actions,eye,oral}=live.frame(dt,solver.gain,solver.marks);
+      return {face,gazeX:-1.1*turn.yaw,gazeY:.8*turn.pitch,head,actions,eye,oral};
     }
   };
   return solver;

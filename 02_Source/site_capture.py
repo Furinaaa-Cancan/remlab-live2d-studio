@@ -6,6 +6,7 @@ import struct
 from base64 import b64decode, b64encode
 from hashlib import sha256
 import json
+from functools import lru_cache
 from pathlib import Path
 import re
 
@@ -14,8 +15,8 @@ from columbina_body import wire_body
 from columbina_gloves import wire_gloves
 from columbina_mouth import mend_smile, wire_mouth
 from live_capture import hand_layer, wire_columbina
-from live_face import face_pack, face_style, mood_files, wire_live_face
-from panel_unify import (columbina_layer, panel_script, panel_style, sand_poses,
+from live_face import face_pack, face_style, head_pack, mood_files, wire_columbina_face, wire_live_face
+from panel_unify import (camera_card, columbina_layer, panel_script, panel_style, sand_poses,
                          wire_columbina_panel, wire_sandrone_panel)
 from site_workflow import workflow_section
 
@@ -453,6 +454,11 @@ def columbina_page(page):
     return re.sub(r"<script>.*?</script>", "", page, flags=re.S), "\n;\n".join(scripts), scene
 
 
+@lru_cache(maxsize=1)
+def expression_packs():
+    return {"expression": face_pack(LIVE.read_text(encoding="utf-8")), "head3d": head_pack()}
+
+
 def player_page(player, write, workflow, mood):
     root = "../" if player == COLUMBINA else "./"
     source = player.read_text(encoding="utf-8")
@@ -488,19 +494,22 @@ def player_page(player, write, workflow, mood):
         key = "columbina"
     else:
         validate(page)
-        page, runtime, scene = sandrone_page(page, write)
+        page, runtime, scene = sandrone_page(camera_card(page, "音视频只在本机处理，不会上传。").replace(
+            # Short enough for one line of the card beside the body's state.
+            "'<b>校准中</b>：正对屏幕、自然表情'", "'<b>校准中</b>，正对屏幕'"), write)
         key = "scene"
     runtime = wire_arm(runtime, player == COLUMBINA)
     # Same camera card, hand bar and 手部与动作 layout on both characters.
     if player == COLUMBINA:
         layer_style, layer_markup, layer_code = columbina_layer()
-        runtime = wire_columbina_panel(runtime) + "\n" + layer_code
+        runtime = wire_columbina_face(wire_columbina_panel(runtime)) + "\n" + layer_code
     else:
         live_model = json.loads(LIVE.read_text(encoding="utf-8").split(MODEL)[1].split("</script>", 1)[0])
         runtime = wire_sandrone_panel(runtime, sand_poses(COLUMBINA.read_text(encoding="utf-8"), live_model))
-        for name, data in {"expression": face_pack(runtime), **mood}.items():
-            assets[name] = chunks(name, data)
         runtime = wire_live_face(runtime)
+    # The same files for both players: solver, painters and the 3D head.
+    for name, data in {**expression_packs(), **mood}.items():
+        assets[name] = chunks(name, data)
     assets["scene"] = [[root + write(key, scene), len(scene)]]
     # Match the studio controls before the standalone runtime builds its groups.
     # The camera / pose logic and slider event handlers still belong to each rig.
@@ -570,8 +579,7 @@ def player_page(player, write, workflow, mood):
         raise ValueError("Missing player end")
     page = page.replace("</main>", "</main>\n" + workflow, 1)
     style = Path(__file__).with_name("capture_boot.css").read_text(encoding="utf-8")
-    if player != COLUMBINA:
-        style += face_style()
+    style += face_style()
     page = page.replace("</head>", "<style>" + style + panel_style() + "</style></head>", 1)
     print(player.stem, len(page.encode()), "scene", len(scene), "bytes")
     return page
