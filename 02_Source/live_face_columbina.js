@@ -54,12 +54,16 @@ async function createColumbinaKit(window,{gl,program,canvas,stage,layers,bodyMot
     if(typeof src!=='string')return createImageBitmap(src);
     const im=new Image();im.src=src;await im.decode();return im;
   };
+  // Her eye, brow, mouth and blush layers. Decoded together: one at a time,
+  // each would wait for another frame of the running page.
+  const drawn=new Map(await Promise.all(layers.filter(l=>l.id>=15&&l.id<=41&&l.id!==39)
+    .map(async l=>[l.id,await image(l.image)])));
   const canvasOf=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
   // Several of her layers on one transparent sheet.
-  async function sheet(box,ids){
+  function sheet(box,ids){
     // Kept in main memory: the painters read them back every frame.
     const c=canvasOf(box.w,box.h),pen=c.getContext('2d',{willReadFrequently:true});
-    for(const id of ids){const l=by.get(id);pen.drawImage(await image(l.image),l.x-box.x,l.y-box.y)}
+    for(const id of ids){const l=by.get(id);pen.drawImage(drawn.get(id),l.x-box.x,l.y-box.y)}
     return c;
   }
 
@@ -127,16 +131,16 @@ async function createColumbinaKit(window,{gl,program,canvas,stage,layers,bodyMot
   const add=(id,box,sheetCanvas)=>{eyes[id]={x:box.x,y:box.y,image:sheetCanvas}};
   const blank=canvasOf(1,1),lids=[],iris=[];
   for(let side=0;side<2;side++){
-    const box={...EYES[side],...WINDOW},part=(id,ids)=>sheet(box,ids).then(c=>{add(id,box,c);return c});
-    const upper=await part(40+side,[19+side]),closed=await part(36+2*side,[15+2*side]);
-    await part(37+2*side,[16+2*side]);await part(42+side,[21+side]);
-    await part(52+side,[29+side]);await part(48+2*side,[25+side]);
-    await part(49+2*side,[27+side]);await part(44+2*side,[23+side]);
+    const box={...EYES[side],...WINDOW},part=(id,ids)=>{const c=sheet(box,ids);add(id,box,c);return c};
+    const upper=part(40+side,[19+side]),closed=part(36+2*side,[15+2*side]);
+    part(37+2*side,[16+2*side]);part(42+side,[21+side]);
+    part(52+side,[29+side]);part(48+2*side,[25+side]);
+    part(49+2*side,[27+side]);part(44+2*side,[23+side]);
     eyes[45+2*side]={x:box.x,y:box.y,image:blank};
     lids.push(lashes(upper,closed).map((v,i)=>i<2?v.map(y=>y+box.y):v));
     const l=by.get(27+side);iris.push([l.x+l.width/2-box.x,l.y+l.height/2-box.y]);
   }
-  for(const [id,own] of [[58,34],[59,35],[60,36],[61,37],[62,38]])add(id,MOUTH,await sheet(MOUTH,[own]));
+  for(const [id,own] of [[58,34],[59,35],[60,36],[61,37],[62,38]])add(id,MOUTH,sheet(MOUTH,[own]));
 
   const browBox=BROWS.map(({id,w,h})=>{
     const l=by.get(id);return {x:Math.round(l.x+l.width/2-w/2),y:Math.round(l.y+l.height/2-h/2),w,h,id};
@@ -150,12 +154,12 @@ async function createColumbinaKit(window,{gl,program,canvas,stage,layers,bodyMot
   const own=[
     {name:'脸部轮廓',scope:'face',nx:face42.nx,ny:face42.ny,poses:contour},
     L('鼻尖',{x:474,y:454,w:22,h:22},[39],3,3,blank),
-    L('腮红',BLUSH,null,24,10,await sheet(BLUSH,[40,41]),cheek),
-    L('眉R',browBox[0],[31],12,7,await sheet(browBox[0],[31])),
-    L('眉L',browBox[1],[32],12,7,await sheet(browBox[1],[32])),
+    L('腮红',BLUSH,null,24,10,sheet(BLUSH,[40,41]),cheek),
+    L('眉R',browBox[0],[31],12,7,sheet(browBox[0],[31])),
+    L('眉L',browBox[1],[32],12,7,sheet(browBox[1],[32])),
     L('眼R',eyeBox[0],[19,29,21,15],20,14,canvasOf(132,88)),
     L('眼L',eyeBox[1],[20,30,22,17],20,14,canvasOf(132,88)),
-    L('微笑',MOUTH,[33,34,35,36,37,38],14,9,await sheet(MOUTH,[33]))
+    L('微笑',MOUTH,[33,34,35,36,37,38],14,9,sheet(MOUTH,[33]))
   ];
   // Landmarks: the shared table, moved to her windows.
   const shift={'眼R':[-4,3],'眼L':[1,4],'微笑':[-3,-1],'腮红':[-2,1],'鼻尖':[0,3],'眉R':[-1,-3],'眉L':[-1,-1],'脸部轮廓':[-2,1]};

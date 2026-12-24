@@ -96,6 +96,7 @@ def wait_for_frames(page, condition):
           const c = window.Columbina?.capture();
           return {status: document.querySelector('#cam-status')?.textContent,
                   visible: LiveAssets.stageVisible, draws: window.draws,
+                  trial: window.FaceTrial?.state, note: document.querySelector('#trial-note')?.textContent,
                   face: c?.faceFrames ?? window.Facecap?.stats.frames,
                   pose: c?.poseFrames ?? window.Facecap?.bodyStats.frames};
         }""")
@@ -137,7 +138,7 @@ def check_face_trial(page, camera, synthetic):
     page.click("#trial-toggle")
     page.click("#cam-toggle")
     # The test pattern has no face to learn, so it stops at the resting face.
-    page.wait_for_function("['learning','on','failed'].includes(FaceTrial.state)", timeout=90_000, polling=250)
+    wait_for_frames(page, "['learning','on','failed'].includes(FaceTrial.state)")
     if not synthetic:
         page.wait_for_function("FaceTrial.state==='on'", timeout=30_000)
         page.wait_for_function("FaceTrial.kit.view")
