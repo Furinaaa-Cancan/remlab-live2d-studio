@@ -1,6 +1,6 @@
-"""Pack the expressions of 09_Face as an optional download for Sandrone's page.
+"""Pack the expressions of 09_Face as an optional download for both players.
 
-The page keeps her usual tracker and painter untouched. This adds a switch,
+Each page keeps its usual tracker and painter untouched. This adds a switch,
 新表情（试用）, off by default. With the switch on and the camera running, the
 page downloads one file built here (algorithm, painter, tables and symbols)
 and swaps it in; switching off, or any failure, swaps it back out.
@@ -93,9 +93,27 @@ def _painter(runtime):
     # Symbols are drawn over a region of the full stage instead of a square page.
     symbols = _swap(symbols, "bc.drawImage(src,0,0,960,960)", "bc.drawImage(src,...window.fxCrop,0,0,960,960)", "symbol")
     symbols = _swap(symbols, "[[tex,ctx.canvas],", "[[tex,window.fxFace],", "symbol")
+    # The same painters draw Columbina from her own artwork: RIG moves their
+    # windows, lash lines and irises. Without it every value is Sandrone's.
+    for old, new in (
+        ("X=327+180*side, Y=370;", "X=RIG?RIG.X[side]:327+180*side, Y=RIG?RIG.Y[side]:370;"),
+        ("=lids[side].map(v=>", "=(RIG?RIG.lids:lids)[side].map(v=>"),
+        ("const cx=side?49:82, cy=side?43:47;", "const [cx,cy]=RIG?RIG.iris[side]:side?[49,43]:[82,47];"),
+        ("art.drawImage(part.image,part.x-447,part.y-475);",
+         "art.drawImage(part.image,part.x-(RIG?RIG.mouth[0]:447),part.y-(RIG?RIG.mouth[1]:475));"),
+        ("async function decode(src) {", "async function decode(src) {\n    if(typeof src!=='string')return src;"),
+        ("ctx.fillStyle=`rgba(70,40,36,${.66*K})`", "ctx.fillStyle=`rgba(${RIG?.brow||'70,40,36'},${.66*K})`"),
+        ("return c.map(v=>{v.sort((a,b)=>a-b);return Math.round(v[v.length>>1])});",
+         "if(!c[0].length)return RIG&&keep.length?median(src):[150,70,72];\n"
+         "      return c.map(v=>{v.sort((a,b)=>a-b);return Math.round(v[v.length>>1])});"),
+    ):
+        expressions = _swap(expressions, old, new, "painter")
+    # Columbina's jaw shadow needs the offsets that were just uploaded.
+    bend = _swap(bend, "    gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0);\n  };",
+                 "    gl.vertexAttribPointer(5,2,gl.FLOAT,false,0,0);\n    return delta;\n  };", "mesh")
     bend = _swap(bend, "const lit=gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM),'flesh');",
                  "const lit=lit_??=gl.getUniformLocation(program,'flesh');", "mesh")
-    return "let lit_;\n" + "\n".join((bend, surface, expressions, tongue, symbols)), toon
+    return "let lit_,RIG=null;\n" + "\n".join((bend, surface, expressions, tongue, symbols)), toon
 
 
 # (player shader text, replacement). Checked here and applied in the browser,
@@ -138,9 +156,11 @@ def face_pack(runtime):
   return [edit(vertex,EDITS.vertex),edit(fragment,EDITS.fragment)];
 }""",
         "export const probe=()=>" + json.dumps(_worker_tools(), ensure_ascii=False) + ";",
-        "export async function dress(stage,art){\n'use strict';\nconst window={nbArt:art},{gl,program}=stage;",
-        painter, _read(SOURCE / "live_face_kit.js"),
-        "return createFaceKit(window,stage);\n}",
+        "export async function dress(stage,art){\n'use strict';\nconst window={nbArt:art},{gl}=stage;",
+        "const TOON=" + json.dumps(toon, ensure_ascii=False) + ";",
+        "const program=stage.program??=columbinaProgram(gl);",
+        painter, _read(SOURCE / "live_face_kit.js"), _read(SOURCE / "live_face_columbina.js"),
+        "return stage.columbina?createColumbinaKit(window,stage):createFaceKit(window,stage);\n}",
         solver, _read(SOURCE / "live_face_solver.js"),
         "export {createFaceSolver,EmotionEngine as moodEngine};",
     ))
@@ -159,6 +179,21 @@ def face_pack(runtime):
     head = json.dumps({"code": code, "tables": tables, "art": art}, ensure_ascii=False,
                       separators=(",", ":"), allow_nan=False).encode()
     return gzip.compress(struct.pack("<I", len(images)) + images + head, 9, mtime=0)
+
+
+def head_pack():
+    """The 3D head of the camera card: the mesh in 03_Assets with its renderer."""
+    raw = gzip.decompress((DATA / "head3d.bin.gz").read_bytes())
+    size, = struct.unpack("<I", raw[:4])
+    info = json.loads(raw[4 + size:])
+    info["code"] = _read(CODE / "head3d.js") + _read(SOURCE / "live_head3d_pack.js")
+    text = json.dumps(info, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    return gzip.compress(raw[:4 + size] + text, 9, mtime=0)
+
+
+def _switch():
+    """The part of the pack that is inlined in both pages."""
+    return _read(SOURCE / "live_head3d.js") + _read(SOURCE / "live_face.js")
 
 
 def mood_files(folder):
@@ -229,7 +264,61 @@ async function buildFace(code,art){
          "  engine.start(video,onResult);\n  restartBody();\n  window.Handcap?.start(video);\n  FaceTrial.start({engine,video});")
     swap("  fitting.disconnect();\n  window.Handcap?.stop();", "  fitting.disconnect();\n  FaceTrial.stop();\n  window.Handcap?.stop();")
     swap("  fitting.cancel();tracker?.calibrate();restartBody();", "  fitting.cancel();tracker?.calibrate();restartBody();FaceTrial.calibrate();")
-    return _read(SOURCE / "live_face.js") + runtime
+    return _switch() + runtime
+
+
+# MediaPipe's own outlines: face, eyes, lips outside and inside, nose, brows.
+CONTOURS = [
+    [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152,
+     148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109, 10],
+    [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7, 33],
+    [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382, 362],
+    [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146, 61],
+    [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95, 78],
+    [168, 6, 197, 195, 5, 4, 1], [70, 63, 105, 66, 107], [336, 296, 334, 293, 300],
+]
+
+
+def wire_columbina_face(runtime):
+    """The same switch on Columbina's page, over her own stage."""
+    def swap(old, new):
+        nonlocal runtime
+        runtime = _swap(runtime, old, new, "Columbina")
+
+    swap("   return {draw,close,gl};", "   return {draw,close,gl,layers};")
+    # Her skeleton preview gets full contours, as fine as Sandrone's.
+    swap("""for(const ids of [[10,338,284,356,454,361,397,377,152,148,172,132,234,127,54,109,10],
+    [33,159,133,145,33],[362,386,263,374,362],[61,0,291,17,61],[168,1],[70,105,107],[336,334,300]]){""",
+         "for(const ids of " + json.dumps(CONTOURS, separators=(",", ":")) + "){")
+    swap("function frameFor(dt,p){", """let liveFace=null;
+function useFace(kit){if(kit===liveFace)return;liveFace?.hide();liveFace=kit}
+function buildFace(code,art){
+ return code.dress({columbina:true,gl:stage.gl,canvas,stage,layers,bodyMotion,cell:NineGrid.cell},art);
+}
+function drawFrame(dt){
+ const p=sample(dt),kit=liveFace;
+ try{
+  if(kit&&p.tracked)kit.advance(dt,p);
+  stage.draw(frameFor(dt,p));
+  if(kit){if(p.tracked)kit.finish();else kit.hide()}
+ }catch(e){
+  if(!kit)throw e;
+  useFace(null);kit.failed(e);
+ }
+}
+function frameFor(dt,p){""")
+    swap(" chinLight(pose,p);chestMotion", " const kit=p.tracked&&liveFace?.sample?liveFace:null;p.dt=dt;\n"
+         " kit?.dress(pose,p,state.params);\n chinLight(pose,p);chestMotion")
+    swap("palms.place(pose,p,dt);trackLocks(pose);return pose", "palms.place(pose,p,dt);trackLocks(pose);kit?.place(pose);return pose")
+    swap("  return {...c,yaw:p.yaw?", "  return {...c,tracked:true,yaw:p.yaw?")
+    swap("if(current?.running)resetTrack(current)}", "if(current?.running){resetTrack(current);FaceTrial.calibrate()}}")
+    swap("stage.draw(frameFor(dt,sample(dt)));", "drawFrame(dt);")
+    swap("window.Columbina={\n", "window.Columbina={\n faceKit:{build:buildFace,use:useFace},\n")
+    swap("globalThis.ColumbinaCam?.onFace?.(result,t,s.result)\n   });",
+         "globalThis.ColumbinaCam?.onFace?.(result,t,s.result);FaceTrial.observe(result,t)\n   });\n"
+         "   FaceTrial.start({engine:tasks.face,video});")
+    swap("  current=null;latest=null;error=why;", "  current=null;latest=null;error=why;FaceTrial.stop();")
+    return _switch() + runtime
 
 
 def face_style():

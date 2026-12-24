@@ -1,5 +1,5 @@
-// 新表情（试用）: the switch, the on-demand download and the way back.
-// Nothing is fetched until the switch is on and the camera runs. The usual
+// 新表情（试用） and 三维脸: the switches, the on-demand downloads and the way
+// back. Nothing is fetched until the camera runs with one of them on. The usual
 // tracker keeps running underneath, so any failure returns to it at once.
 const FaceTrial=(()=>{
   'use strict';
@@ -7,29 +7,28 @@ const FaceTrial=(()=>{
   const saved=(()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}})();
   const keep=(k,v)=>{saved[k]=v;try{localStorage.setItem(KEY,JSON.stringify(saved))}catch{}};
   const size=key=>LiveAssets.size(key)/1048576,mb=n=>(n<10?n.toFixed(1):Math.round(n))+' MB';
-  let on=saved.on===true,camera=null,parts=null,loading=null,state='off',slow=0,moods=null,warned=false;
+  const player=()=>window.Sand||window.Columbina;
+  // `on` is 新表情 on the character, `head` the 3D head in the card. Either
+  // one needs the solver; only `on` needs the second painter.
+  let on=saved.on===true,head=saved.head!==false,camera=null,state='off',busy=false,solving=false;
+  let parts=null,kit=null,shown=false,frame=null,slow=0,moods=null,warned=false,trouble='';
 
-  const box=document.createElement('div');
-  box.id='face-trial';
-  box.innerHTML='<button id="trial-toggle" type="button" aria-pressed="false">新表情（试用）</button>'+
-    '<div id="trial-note" role="status"></div>'+
-    '<div id="trial-options" hidden><label>灵敏度<input id="trial-sense" type="range" min="0" max="100" step="5" value="40"><output></output></label>'+
-    '<div class="pair"><button id="trial-marks" type="button" aria-pressed="true" title="怒筋、眼泪、汗滴这类漫画符号">漫画符号</button>'+
-    '<button id="trial-mood" type="button" aria-pressed="false" hidden>情绪识别</button></div></div>';
-  $('cam-tune').before(box);
-  const toggle=$('trial-toggle'),note=$('trial-note'),options=$('trial-options');
-  const sense=$('trial-sense'),marks=$('trial-marks'),mood=$('trial-mood');
-  mood.hidden=!LiveAssets.has('mood');
+  const box=$('face-trial'),toggle=$('trial-toggle'),note=$('trial-note'),options=$('trial-options'),tuning=$('trial-tune');
+  const sense=$('trial-sense'),marks=$('trial-marks'),mood=$('trial-mood'),headBtn=$('head-toggle');
+  const moodRow=mood.closest('.cam-line');
+  moodRow.hidden=!LiveAssets.has('mood');
   if(Number.isFinite(saved.sense))sense.value=saved.sense;
   if(saved.marks===false)marks.setAttribute('aria-pressed','false');
   mood.setAttribute('aria-pressed',String(saved.mood===true));
 
   function say(text){if(note.textContent!==text)note.textContent=text}
   function paint(){
-    toggle.setAttribute('aria-pressed',String(on));options.hidden=!on;box.dataset.state=state;
+    toggle.setAttribute('aria-pressed',String(on));options.hidden=tuning.hidden=!on;box.dataset.state=state;
+    headBtn.setAttribute('aria-pressed',String(head));$('cam-screen').classList.toggle('no-head',!head);
     if(state==='failed')return;
-    say(!on?'':!camera?'开启摄像头后'+(parts?'开始。':'下载，约 '+mb(size('expression'))+'。'):state==='loading'?'正在下载…':
-      state==='learning'?'看镜头放松脸，正在记住你平常的样子…':state==='on'?'新表情跟随中。':'');
+    say(!on?'':!camera?(parts?'':'开启摄像头后下载，约 '+mb(size('expression'))+'。'):state==='loading'?'正在下载…':
+      state==='learning'?'看镜头放松脸，正在记住你平常的样子…':'');
+    if(!note.textContent)say(trouble);
   }
   function tune(){
     const v=+sense.value;
@@ -38,8 +37,9 @@ const FaceTrial=(()=>{
     if(!parts)return;
     parts.solver.sense=v/100;parts.solver.marks=marks.getAttribute('aria-pressed')==='true';
   }
-  // Decode, build the second painter, and hand its frames to the player.
-  async function build(){
+  // Decode the pack and start its solver.
+  async function load(){
+    LiveAssets.addPack('expression');
     const pack=await LiveAssets.unpack('expression');
     const url=URL.createObjectURL(new Blob([pack.head.code],{type:'text/javascript'}));
     let code;
@@ -50,50 +50,81 @@ const FaceTrial=(()=>{
       const image=new Image();
       image.src=link;await image.decode();URL.revokeObjectURL(link);art[name]=image;
     }));
-    const solver=code.createFaceSolver(pack.head.tables);
-    const kit=await Sand.faceKit.build(code,art);
-    kit.advance=(dt,turn)=>{
-      kit.feed(solver.frame(dt,turn));
+    parts={code,art,solver:code.createFaceSolver(pack.head.tables),probe:code.probe(),engine:code.moodEngine};
+    LiveAssets.ready('expression');tune();
+  }
+  // Build the second painter. The player steps the solver once a frame.
+  async function dress(){
+    const next=await player().faceKit.build(parts.code,parts.art);
+    next.advance=(dt,turn)=>{
+      next.feed(frame=parts.solver.frame(dt,turn));
       // Software rendering can take a second a frame. Do not hold her hostage.
       slow=dt>.12?slow+dt:Math.max(0,slow-dt);
       if(slow>6)throw Error('这台设备画不动');
     };
-    kit.failed=fail;
-    return {solver,kit,probe:code.probe(),engine:code.moodEngine};
+    next.failed=fail;
+    kit=next;
   }
-  function release(){
-    if(parts)Sand.faceKit.use(null);
-    camera?.engine.probe(null);
+  function wear(value){
+    if(kit&&value!==shown){player().faceKit.use(value?kit:null);shown=value}
+  }
+  // While she wears the kit her own frames move the solver; otherwise the head does.
+  const follow=dt=>shown?frame:frame=parts.solver.frame(dt,{yaw:0,pitch:0});
+  function rest(){
+    solving=false;camera?.engine.probe(null);
     LiveAssets.dropPack('expression');LiveAssets.dropPack('mood');
   }
   function fail(e){
     console.error('新表情没有启动',e);
-    release();state='failed';on=false;loading=null;
+    wear(false);state='failed';on=false;kit=null;shown=false;
     const offline=/下载/.test(e.message);
     if(!offline)keep('on',false);
     paint();say((offline?'下载没有完成':/画不动/.test(e.message)?'这台设备跑不动新表情':'新表情没有启动')+'，已换回原来的表情。');
+    if(!(head&&HeadView.room&&parts))rest();
   }
+  function failHead(e){
+    console.error('三维脸没有启动',e);
+    trouble=(/画不动/.test(e.message)?'这台设备跑不动三维脸':'三维脸没有启动')+'，点「三维脸」可以再试。';
+    HeadView.stop();head=false;paint();
+    if(!on)rest();
+  }
+  HeadView.failed=failHead;
+  // Bring up whatever is switched on. Runs again if that changed meanwhile.
   async function begin(){
-    if(!on||!camera||state==='loading')return;
-    const session=camera;
-    slow=0;
+    const wanted=()=>camera&&(on||head&&HeadView.room);
+    if(busy||!wanted())return paint();
+    busy=true;slow=0;
     try{
-      if(!parts){
-        state='loading';paint();LiveAssets.addPack('expression');
-        parts=await (loading||=build());loading=null;
-        LiveAssets.ready('expression');tune();
-      }
-      if(!on||camera!==session){state='off';if(on&&camera)return begin();return paint()}
-      state='learning';paint();
-      parts.solver.restart();camera.engine.probe(parts.probe);
-      if(mood.getAttribute('aria-pressed')==='true')feelings();
-    }catch(e){fail(e)}
+      if(on&&!kit)state='loading';
+      paint();
+      if(!parts)await load();
+      if(on&&!kit)await dress();
+    }catch(e){
+      busy=false;
+      if(on)fail(e);
+      if(!parts)failHead(e);
+      return;
+    }
+    busy=false;
+    if(!wanted()){if(state==='loading')state='off';return paint()}
+    if(on&&!kit)return begin();
+    if(!solving){
+      solving=true;parts.solver.restart();camera.engine.probe(parts.probe);
+    }
+    if(on&&state!=='on')state='learning';
+    paint();
+    if(on&&mood.getAttribute('aria-pressed')==='true')feelings();
+    if(head&&HeadView.room)HeadView.start(follow).then(()=>{if(!camera||!head)HeadView.stop()},failHead);
   }
-  function end(){release();if(state!=='loading')state='off';paint()}
+  function relearn(){
+    wear(false);parts.solver.restart();
+    if(on)state='learning';
+    paint();
+  }
 
   // Optional, and only in builds that carry the mood model.
   async function feelings(){
-    if(!parts||mood.hidden)return;
+    if(!parts||moodRow.hidden)return;
     if(mood.getAttribute('aria-pressed')!=='true'){parts.solver.engine=null;return}
     try{
       if(!moods){
@@ -110,8 +141,7 @@ const FaceTrial=(()=>{
       const engine=await moods;
       LiveAssets.ready('mood');
       if(mood.getAttribute('aria-pressed')!=='true'||!on||!camera)return;
-      parts.solver.engine=engine;parts.solver.restart();
-      Sand.faceKit.use(null);state='learning';paint();
+      parts.solver.engine=engine;relearn();
     }catch(e){
       console.error('情绪识别没有启动',e);moods=null;LiveAssets.dropPack('mood');
       mood.setAttribute('aria-pressed','false');mood.title='情绪识别没有启动，新表情照常能用';
@@ -119,9 +149,18 @@ const FaceTrial=(()=>{
   }
 
   toggle.onclick=()=>{
-    on=!on;keep('on',on);state=state==='loading'?state:'off';
-    if(on)begin();else end();
+    on=!on;keep('on',on);
+    if(on)begin();
+    else{
+      wear(false);if(state!=='loading')state='off';
+      if(solving&&!(head&&HeadView.room))rest();
+    }
     paint();
+  };
+  headBtn.onclick=()=>{
+    head=!head;trouble='';keep('head',head);paint();
+    if(head)begin();
+    else{HeadView.stop();if(solving&&!on)rest()}
   };
   sense.oninput=()=>{tune();keep('sense',+sense.value)};
   marks.onclick=()=>{
@@ -135,27 +174,33 @@ const FaceTrial=(()=>{
   };
   tune();paint();
 
+  // The card grew back from the small-window layout.
+  new ResizeObserver(()=>{if(camera&&head&&HeadView.room&&!HeadView.running)begin()}).observe($('cam-head'));
+  // A lost graphics context takes the second painter with it.
+  document.querySelector('#stage canvas').addEventListener('webglcontextlost',()=>{wear(false);kit=null;shown=false});
+
   return {
     // Called by the camera controller.
-    start(c){camera=c;if(state==='failed')state='off';begin();paint()},
-    stop(){release();camera=null;if(state!=='loading')state='off';paint()},
-    calibrate(){
-      if(!parts||state!=='on'&&state!=='learning')return;
-      parts.solver.restart();Sand.faceKit.use(null);state='learning';paint();
+    start(c){camera=c;if(state==='failed')state='off';begin()},
+    stop(){
+      wear(false);HeadView.stop();rest();camera=null;
+      if(state!=='loading')state='off';
+      paint();
     },
+    calibrate(){if(solving)relearn()},
     observe(result,t){
-      if(state!=='on'&&state!=='learning')return;
+      if(!solving)return;
       try{
         if(result.extra?.error&&!warned){warned=true;console.warn('嘴和眼白量不到，只用面部点',result.extra.error)}
         parts.solver.observe(result,camera.video,t);
-        if(state==='learning'&&parts.solver.ready){
-          parts.kit.feed(parts.solver.frame(1/60,{yaw:0,pitch:0}));
-          Sand.faceKit.use(parts.kit);state='on';paint();
+        if(state==='learning'&&kit&&parts.solver.ready){
+          kit.feed(frame=parts.solver.frame(1/60,{yaw:0,pitch:0}));
+          state='on';wear(true);paint();
         }
-      }catch(e){fail(e)}
+      }catch(e){if(on)fail(e);failHead(e)}
     },
-    get state(){return state},get on(){return on},get solver(){return parts?.solver},get kit(){return parts?.kit},
-    get mood(){return parts?.solver.engine}
+    get state(){return state},get on(){return on},get head(){return head},get view(){return HeadView},get trouble(){return trouble},get solver(){return parts?.solver},
+    get kit(){return kit},get mood(){return parts?.solver.engine}
   };
 })();
 window.FaceTrial=FaceTrial;

@@ -147,9 +147,11 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$out/dist"
 
 网页导出保留哥伦比娅纹理的原始分辨率与透明通道，颜色采用 WebP 有损压缩。复用相同的纹理，去掉始终被可动袖子替代的四个静态袖片。九向网格每个坐标最多偏移 1/512 原图像素，风动场与 635 帧手部记录无损还原。原始立绘和离线验收文件不受影响。
 
-桑多涅摄像头卡片里的「新表情（试用）」默认关闭。打开后才下载约 0.9 MB 的包，失败或关闭时换回原来的表情。公开网页不带只许研究用的情绪模型，本机构建可加 `--mood <文件夹>`，见 [09_Face](../09_Face/README.md#网页里的试用版)。
+两位角色共用一张摄像头卡片（`camera_card.html`、`camera_card.css`）。开启摄像头后，左上角的「三维脸」用 Google GNM 三维头实时画出识别到的表情，要下载约 1.5 MB，可以关掉；小窗口和手机上不显示，也不下载。
 
-Sandrone's 新表情 switch is off by default and downloads its 0.9 MB pack only when turned on.
+「新表情（试用）」默认关闭，和三维脸用同一份算法。失败或关闭时换回原来的表情。公开网页不带只许研究用的情绪模型，本机构建可加 `--mood <文件夹>`，见 [09_Face](../09_Face/README.md#网页里的试用版)。
+
+Both characters share one camera card. Its 3D head (三维脸) shows the solved expression on Google's GNM head in real time. It downloads about 1.5 MB after the camera starts, can be switched off, and is skipped in small windows. The 新表情 switch is off by default and uses the same solver.
 
 网页导出时，两位角色共用面部、肩部和手部识别。手掌和手腕相符时可在首帧响应，证据不足时等待下一次观测。双手中有一只短暂漏检时，识别线程会在剩余时间允许的情况下，按上一对手掌的位置复查当前画面。两位角色各自保留服装、动作幅度和绘制方式。导出不会改写两份离线播放器。
 

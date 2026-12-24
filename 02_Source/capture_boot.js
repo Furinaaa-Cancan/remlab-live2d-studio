@@ -44,10 +44,10 @@ window.addEventListener('pagehide',()=>{
   received.clear();
 });
 window.addEventListener('pageshow',()=>{away=false;syncStage()});
-const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别',expression:'新表情',mood:'情绪识别'};
+const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别',expression:'表情算法',head3d:'三维脸',mood:'情绪识别'};
 const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand'],
-  // Optional packs, fetched only while their own switch is on.
-  expression:['expression'],mood:['ort-lib','ort-wasm','mood-model','glr-a','glr-b','glr-c']};
+  // Optional packs, fetched with the camera on while their own switch is on.
+  expression:['expression'],head3d:['head3d'],mood:['ort-lib','ort-wasm','mood-model','glr-a','glr-b','glr-c']};
 let ticker,hide,retrying=0,startTime=0;
 function progress(){
   const stage=selected.find(key=>!done.has(key)&&!errors.has(key));

@@ -1,14 +1,15 @@
 // 左侧的 GNM 三维头：同一帧的表情系数和同一组头部角度，黏土材质。
-function gnmHead(M){
-  const bytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer;
+// view：网页小窗自带画布、透明底、按显示大小画，scale、lift 把整个头放进窗口；不给就是原来的 960 方图。
+function gnmHead(M,view=null){
+  const bytes=b=>typeof b==='string'?Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer:b;
   const un=([s,b])=>Float32Array.from(new Int16Array(bytes(b)),v=>v*s);
   const rest=un(M.rest),basis=M.basis.map(un),tri=new Uint32Array(bytes(M.tri)),n=M.n;
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=960;
-  const g=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:true});if(!g)return null;
+  const canvas=view?.canvas||document.createElement('canvas');if(!view)canvas.width=canvas.height=960;
+  const g=canvas.getContext('webgl2',{antialias:true,preserveDrawingBuffer:!view});if(!g)return null;
   const prog=g.createProgram();
   for(const [t,s] of [[g.VERTEX_SHADER,`#version 300 es
-    in vec3 p,n,e;in float k;uniform mat3 r;out vec3 N,P,I;out float D,Q;flat out int K;
-    void main(){vec3 q=r*p;N=r*n;P=q;I=e;Q=k>6.5?1.:0.;D=p.z;K=int(k+.5);q.z-=K==7?5.:(K==4||K==5)&&e.y<231.?(K==5?2.2:0.)+7.*smoothstep(230.,221.5,e.y):K==5?-.8:0.;float w=1.-q.z/760.;gl_Position=vec4(q.x/104.,(q.y+8.)/104.,-q.z/300.*w,w);}`],
+    in vec3 p,n,e;in float k;uniform mat3 r;uniform vec3 fit;out vec3 N,P,I;out float D,Q;flat out int K;
+    void main(){vec3 q=r*p;N=r*n;P=q;I=e;Q=k>6.5?1.:0.;D=p.z;K=int(k+.5);q.z-=K==7?5.:(K==4||K==5)&&e.y<231.?(K==5?2.2:0.)+7.*smoothstep(230.,221.5,e.y):K==5?-.8:0.;float w=1.-q.z/760.;gl_Position=vec4(q.x/104.*fit.x,(q.y+8.)/104.*fit.y+fit.z*w,-q.z/300.*w,w);}`],
     [g.FRAGMENT_SHADER,`#version 300 es
     precision highp float;in vec3 N,P,I;in float D,Q;flat in int K;out vec4 o;
     void main(){vec3 m=normalize(N);if(m.z<0.)m=-m;vec3 L=normalize(vec3(-.42,.52,.74));
@@ -30,14 +31,14 @@ function gnmHead(M){
     const h=g.createShader(t);g.shaderSource(h,s);g.compileShader(h);
     if(!g.getShaderParameter(h,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(h));g.attachShader(prog,h);
   }
-  g.linkProgram(prog);g.useProgram(prog);g.enable(g.DEPTH_TEST);g.clearColor(.957,.929,.902,1);
+  g.linkProgram(prog);g.useProgram(prog);g.enable(g.DEPTH_TEST);if(view)g.clearColor(0,0,0,0);else g.clearColor(.957,.929,.902,1);
   const pos=new Float32Array(3*n),nor=new Float32Array(3*n),buf=[pos,nor].map((a,i)=>{
     const b=g.createBuffer(),l=g.getAttribLocation(prog,'pn'[i]);g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,a.byteLength,g.DYNAMIC_DRAW);
     g.enableVertexAttribArray(l);g.vertexAttribPointer(l,3,g.FLOAT,false,0,0);return b});
   {const l=g.getAttribLocation(prog,'k');g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,Float32Array.from(new Uint8Array(bytes(M.col))),g.STATIC_DRAW);g.enableVertexAttribArray(l);g.vertexAttribPointer(l,1,g.FLOAT,false,0,0)}
   {const l=g.getAttribLocation(prog,'e'),a=new Float32Array(3*n);M.eyes.flat().forEach((v,i)=>a.set(M.local[i],3*v));new Uint8Array(bytes(M.col)).forEach((c,v)=>{if(c===4||c===5)a.set([rest[3*v],rest[3*v+1]+262,rest[3*v+2]+40],3*v)});g.bindBuffer(g.ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ARRAY_BUFFER,a,g.STATIC_DRAW);g.enableVertexAttribArray(l);g.vertexAttribPointer(l,3,g.FLOAT,false,0,0)}
   g.bindBuffer(g.ELEMENT_ARRAY_BUFFER,g.createBuffer());g.bufferData(g.ELEMENT_ARRAY_BUFFER,tri,g.STATIC_DRAW);
-  const loc=g.getUniformLocation(prog,'r');
+  const loc=g.getUniformLocation(prog,'r'),fit=g.getUniformLocation(prog,'fit');g.uniform3f(fit,1,1,0);
   const O=M.oral,NS=11;
   // 下牙随下颌转；舌头每个点按自己在中线上的位置和离中线的距离重新摆放
   function mouth(q){
@@ -57,7 +58,7 @@ function gnmHead(M){
     });
   }
   return (coef,[yaw,pitch,roll],eye,oral)=>{
-    pos.set(rest);coef.forEach((c,j)=>{const b=basis[j];for(let i=0;i<pos.length;i++)pos[i]+=c*b[i]});if(oral)mouth(oral);
+    pos.set(rest);coef.forEach((c,j)=>{if(Math.abs(c)<1e-4)return;const b=basis[j];for(let i=0;i<pos.length;i++)pos[i]+=c*b[i]});if(oral)mouth(oral);
     // 眼球绕各自的关节转
     if(eye)M.eyes.forEach((list,e)=>{
       const [ax,ay]=[eye[2*e]*Math.PI/180,eye[2*e+1]*Math.PI/180],[X,Y,Z]=M.center[e],ca=Math.cos(ax),sa=Math.sin(ax),cb=Math.cos(ay),sb=Math.sin(ay);
@@ -75,7 +76,7 @@ function gnmHead(M){
     const Y=[ca,0,sa,0,1,0,-sa,0,ca],X=[1,0,0,0,cb,-sb,0,sb,cb],Z=[cc,-sc,0,sc,cc,0,0,0,1];
     const mul=(A,B)=>A.map((_,k)=>{const r=k/3|0,q=k%3;return A[3*r]*B[q]+A[3*r+1]*B[3+q]+A[3*r+2]*B[6+q]});
     g.uniformMatrix3fv(loc,true,mul(Z,mul(X,Y)));
-    g.viewport(0,0,960,960);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,tri.length,g.UNSIGNED_INT,0);
+    g.viewport(0,0,canvas.width,canvas.height);if(view)g.uniform3f(fit,view.scale*canvas.height/canvas.width,view.scale,view.lift);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);g.drawElements(g.TRIANGLES,tri.length,g.UNSIGNED_INT,0);
     return canvas;
   };
 }

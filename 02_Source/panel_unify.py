@@ -10,6 +10,7 @@ import json
 import math
 from pathlib import Path
 import re
+from base64 import b64encode
 
 SOURCE = Path(__file__).resolve().parent
 TEMPLATES = SOURCE.parent / "01_Player/templates"
@@ -25,17 +26,32 @@ def _swap(text, old, new, what):
     return text.replace(old, new)
 
 
+def camera_card(page, privacy):
+    """Replace the packed player's camera card with the shared one."""
+    start, end = page.index('<div id="cam" role="group"'), page.index('<script id="mp-bundle"')
+    old = page[start:end]
+    # Its style travels with it, so it comes after the packed card's own rules.
+    card = "<style>" + _read("camera_card.css") + "</style>\n" + _read("camera_card.html")
+    # Every control the players look up must still be there.
+    for name in re.findall(r'\bid="([\w-]+)"', old):
+        if f'id="{name}"' not in card:
+            raise ValueError(f"The camera card lost #{name}")
+    still = b64encode((SOURCE.parent / "03_Assets/Face/head3d.webp").read_bytes()).decode()
+    card = _swap(card, "__STILL__", "data:image/webp;base64," + still, "camera card")
+    return page[:start] + _swap(card, "__PRIVACY__", privacy, "camera card") + page[end:]
+
+
 def columbina_layer():
     """Style, markup and code for Columbina's camera card, face positioning and hand bar."""
     face = (TEMPLATES / "Facecap.part.html").read_text(encoding="utf-8")
     style = face.split("<style>", 1)[1].split("</style>", 1)[0]
     style = style.replace("__UI_STYLE__", _read("face_ui.css")).replace("__FIT_STYLE__", _read("face_fit.css"))
     body = face.split("</style>", 1)[1]
+    body = camera_card(body, "视频只在本机处理，不会上传。")
     markup = body[body.index('<section id="fit-panel"'):body.index('<script id="mp-bundle"')]
     # Her trackers read #cap-video. The card only needs the preview canvas slot.
     markup, n = re.subn(r'<video id="cam-video"[^>]*></video>\n?', "", markup)
     markup, m = re.subn(r'<canvas id="cam-dots"[^>]*></canvas>', "", markup)
-    markup = _swap(markup, "仅显示骨架，音视频只在本机处理。", "仅显示骨架，视频只在本机处理。", "privacy note")
     if n != 1 or m != 1 or "__" in style + markup:
         raise ValueError("Unexpected Sandrone camera card")
     hand = (TEMPLATES / "Handcap.part.html").read_text(encoding="utf-8")

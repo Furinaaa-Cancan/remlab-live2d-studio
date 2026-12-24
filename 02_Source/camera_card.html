@@ -1,0 +1,31 @@
+<div id="cam" role="group" aria-label="摄像头面捕">
+ <div id="cam-screen">
+  <img id="cam-still" alt="" src="__STILL__">
+  <canvas id="cam-head" role="img" aria-label="跟着你表情动的三维头"></canvas>
+  <div id="cam-view" hidden><canvas id="cam-dots" aria-label="镜像骨架预览"></canvas></div>
+  <span class="cam-tag" title="谷歌开源的 GNM 三维头，按你的表情实时变形"><i></i>GNM 3D</span>
+  <div class="cam-chips"><button id="head-toggle" type="button" aria-pressed="true" title="显示或隐藏三维脸">三维脸</button><button id="cam-show" type="button" aria-pressed="true" aria-controls="cam-view" title="显示或隐藏骨架预览">骨架</button></div>
+ </div>
+ <div class="row">
+  <button id="cam-toggle" type="button" aria-pressed="false" disabled>开启摄像头</button>
+  <div id="cam-tools" hidden><button id="cam-calibrate" type="button" title="重新记住你平常的样子和坐姿">重新校准</button></div>
+ </div>
+ <div id="cam-status">载入识别模型…</div>
+ <div id="cam-list">
+  <div id="face-trial">
+   <div class="cam-line"><label for="trial-toggle">新表情<small>试用</small></label><button id="trial-toggle" type="button" aria-pressed="false">新表情（试用）</button></div>
+   <div id="trial-note" role="status"></div>
+   <div id="trial-options" hidden>
+    <div class="cam-line" title="怒筋、眼泪、汗滴这类漫画符号"><label for="trial-marks">漫画符号</label><button id="trial-marks" type="button" aria-pressed="true">漫画符号</button></div>
+    <div class="cam-line"><label for="trial-mood">情绪识别</label><button id="trial-mood" type="button" aria-pressed="false">情绪识别</button></div>
+   </div>
+  </div>
+  <div class="cam-line" title="用双肩跟随上半身，重新开启时会校准坐姿"><label for="body-toggle">身体跟随</label><button id="body-toggle" type="button" aria-pressed="true">身体开</button></div>
+ </div>
+ <details id="cam-tune">
+  <summary>灵敏度</summary>
+  <label id="trial-tune" hidden>新表情<input id="trial-sense" type="range" min="0" max="100" step="5" value="40"><output></output></label>
+  <div id="face-settings"></div>
+ </details>
+ <div class="privacy">__PRIVACY__</div>
+</div>

@@ -29,6 +29,9 @@ OUT = HERE / 'build' / 'site'
 # Files the player loads: her scene and the recognition engines. Everything
 # else the page links to belongs to the poster under the player.
 PLAYER_FILE = re.compile(r'(?:bundle|columbina|face|hand|pose|loader|wasm)-[0-9a-f]{16}\.bin')
+# 新表情 and the 3D head live in the website's camera card. The desktop app
+# hides that card and has no switch for either, so it never asks for them.
+CARD_FILE = re.compile(r'(?:expression|head3d)-[0-9a-f]{16}\.bin')
 
 
 def build_site(dist):
@@ -50,7 +53,7 @@ def main():
     html = page.read_text(encoding='utf-8')
     names = sorted(set(re.findall(r'\.\./([A-Za-z0-9_.\-]+\.bin)\b', html)))
     files = [n for n in names if PLAYER_FILE.fullmatch(n)]
-    others = [n for n in names if n not in files]
+    others = [n for n in names if n not in files and not CARD_FILE.fullmatch(n)]
     if not files or others:
         raise SystemExit(f'unexpected files in columbina/index.html: player {files}, other .bin {others}')
     missing = [n for n in files if not (dist / n).is_file()]

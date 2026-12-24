@@ -51,13 +51,16 @@ def check_poster_links(page, url):
     assert study.locator(".wf-cast img[alt$='441']:visible").count() == 2
 
 
+# Everything that waits for the camera, the 3D head and 新表情 included.
+CAMERA = ("bundle", "loader", "wasm", "face", "hand", "pose", "expression", "head3d")
+
 # Both characters: the same camera card, hand bar and 手部与动作 rows, in
 # the same order. Only the 哥伦比娅专属 block and a few expressions differ.
 PANEL = """()=>{
   const text=sel=>[...document.querySelectorAll(sel)].map(e=>e.textContent.trim());
   const ids=sel=>[...document.querySelectorAll(sel)].map(e=>e.id||e.className);
   return {
-    card:text('#cam > .row button, #cam-tools button, #cam-tune > summary'),
+    card:text('.cam-tag, .cam-chips button, #cam > .row button, .cam-line label, #cam-tune > summary'),
     bar:ids('.preview #hand-bar > *'),
     utility:text('.utility #fit-open, .utility #b-zoom b'),
     rows:ids('#b-pose-group .inside > *').filter(id=>id!=='own-block'),
@@ -93,6 +96,7 @@ def wait_for_frames(page, condition):
           const c = window.Columbina?.capture();
           return {status: document.querySelector('#cam-status')?.textContent,
                   visible: LiveAssets.stageVisible, draws: window.draws,
+                  trial: window.FaceTrial?.state, note: document.querySelector('#trial-note')?.textContent,
                   face: c?.faceFrames ?? window.Facecap?.stats.frames,
                   pose: c?.poseFrames ?? window.Facecap?.bodyStats.frames};
         }""")
@@ -116,28 +120,44 @@ def check_scroll_pause(page, camera):
     page.wait_for_function("a=>window.draws>a[0]&&" + read + ">a[1]", arg=before)
 
 
-def check_face_trial(page, parts, synthetic):
-    # 新表情 is off until asked for: the capture above must not have fetched it.
+def check_head(page):
+    """The 3D head in the card: drawn, or given up on a machine too slow for it."""
+    page.wait_for_function(
+        "document.querySelector('#cam-screen').classList.contains('live') || !FaceTrial.head", timeout=90_000, polling=250)
+    if not page.evaluate("FaceTrial.head"):
+        assert page.evaluate("FaceTrial.trouble").startswith("这台设备跑不动"), page.evaluate("FaceTrial.trouble")
+
+
+def check_face_trial(page, camera, synthetic):
+    """新表情 and 三维脸 on either page: on, off, and the camera unaffected."""
+    running, frames = (("Columbina.capture().running", "Columbina.capture().faceFrames")
+                       if camera == "columbina" else ("Facecap.running", "Facecap.stats.frames"))
+    # 新表情 is off until asked for: the capture above must not have worn it.
     assert page.get_attribute("#trial-toggle", "aria-pressed") == "false"
     assert not page.evaluate("FaceTrial.on") and page.evaluate("document.querySelector('#face-marks')===null")
     page.click("#trial-toggle")
-    page.wait_for_timeout(200)
-    assert not any(name.startswith("expression-") for name in parts), "Fetched without a camera"
     page.click("#cam-toggle")
     # The test pattern has no face to learn, so it stops at the resting face.
-    page.wait_for_function("['learning','on','failed'].includes(FaceTrial.state)", timeout=90_000, polling=250)
+    wait_for_frames(page, "['learning','on','failed'].includes(FaceTrial.state)")
     if not synthetic:
         page.wait_for_function("FaceTrial.state==='on'", timeout=30_000)
         page.wait_for_function("FaceTrial.kit.view")
     assert page.evaluate("FaceTrial.state") != "failed", page.inner_text("#trial-note")
-    assert sum(n for name, n in parts.items() if name.startswith("expression-")) == 1
+    check_head(page)
+    if page.evaluate("FaceTrial.head"):
+        # The head goes away on its own switch and leaves 新表情 as it was.
+        page.click("#head-toggle")
+        assert page.evaluate("[FaceTrial.view.running, FaceTrial.on]") == [False, True]
+        assert page.is_hidden("#cam-head") and page.is_hidden("#cam-still")
+        page.click("#head-toggle")
     page.click("#trial-toggle")
     assert page.evaluate("[FaceTrial.state, document.querySelector('#face-marks').hidden]") == ["off", True]
-    frames = page.evaluate("Facecap.stats.frames")
-    page.wait_for_function("n=>Facecap.stats.frames>n+2", arg=frames, timeout=30_000)
+    before = page.evaluate(frames)
+    page.wait_for_function("n=>" + frames + ">n+2", arg=before, timeout=30_000)
     assert page.evaluate("document.querySelector('#stage canvas').getContext('webgl2').getError()") == 0
     page.click("#cam-toggle")
-    page.wait_for_function("!Facecap.running")
+    page.wait_for_function("!" + running)
+    assert not page.evaluate("FaceTrial.view.running")
 
 
 def check(dist, *, synthetic=False):
@@ -146,7 +166,7 @@ def check(dist, *, synthetic=False):
     # Fail one middle block after its neighbours have started downloading.
     broken = sorted(dist.glob("wasm-*.bin"))[1].name
     expected = {f.name: 2 if f.name == broken or f.name.startswith("face-") else 1
-                for f in dist.glob("*.bin") if not f.name.startswith(("columbina-", "expression-"))}
+                for f in dist.glob("*.bin") if not f.name.startswith("columbina-")}
     portrait, body = Event(), Event()
 
     class Handler(SimpleHTTPRequestHandler):
@@ -202,7 +222,7 @@ def check(dist, *, synthetic=False):
                 )
                 assert not page.evaluate("!!window.Sand")
                 assert "秒" in page.inner_text("#live-meter")
-                assert not any(requests[key] for key in ("bundle", "loader", "wasm", "face", "hand", "pose"))
+                assert not any(requests[key] for key in CAMERA)
                 assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
                     r=>/\/(study-|wf-|nine-|vision-)/.test(r.name))""")
                 portrait.set()
@@ -219,7 +239,7 @@ def check(dist, *, synthetic=False):
                     r[1]===0 && r[3]===0 && h[0]===1 && h[1]===0 && h[2]===0 && h[3]===0 &&
                     u('turn')===0 && u('factor').every(n=>n===0) && gl.getError()===0;
                 }""")
-                assert not any(requests[key] for key in ("bundle", "loader", "wasm", "face", "hand", "pose"))
+                assert not any(requests[key] for key in CAMERA)
                 page.click("#cam-toggle")
                 # The synthetic feed has no person. Both modes must process
                 # real frames, but only the local recording can yield a pose.
@@ -231,13 +251,16 @@ def check(dist, *, synthetic=False):
                 wait_for_frames(page, "Handcap.ready && Facecap.bodyStats.frames>5")
                 if not synthetic:
                     page.wait_for_function("Sand.bodyPose()?.confidence>.3")
+                check_head(page)
+                assert not page.evaluate("FaceTrial.on"), "新表情 must stay off until asked for"
                 check_scroll_pause(page, "sandrone")
                 page.click("#cam-toggle")
                 page.wait_for_function(
                     "!Facecap.running&&!Handcap.ready&&!document.querySelector('#cam-video').srcObject"
                 )
                 assert dict(parts) == expected, parts
-                check_face_trial(page, parts, synthetic)
+                check_face_trial(page, "sandrone", synthetic)
+                assert dict(parts) == expected, parts
                 assert not errors, errors
                 check_poster_links(page, url)
                 check_panel(page, panels)
@@ -255,7 +278,7 @@ def check(dist, *, synthetic=False):
                 }""")
                 assert not page.evaluate("Columbina.capture().running")
                 assert not page.evaluate(r"""performance.getEntriesByType('resource').some(
-                    r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-)/.test(r.name))""")
+                    r=>/\/(study-|wf-|nine-|vision-|pose-|wasm-|face-|hand-|bundle-|loader-|expression-|head3d-)/.test(r.name))""")
                 page.click("#cam-toggle")
                 wait_for_frames(page, "Columbina.capture().faceFrames>=4 && Columbina.capture().poseFrames>5")
                 if not synthetic:
@@ -264,6 +287,7 @@ def check(dist, *, synthetic=False):
                 check_scroll_pause(page, "columbina")
                 page.click("#cam-toggle")
                 page.wait_for_function("!Columbina.capture().running&&!document.querySelector('#cap-video').srcObject")
+                check_face_trial(page, "columbina", synthetic)
                 check_poster_links(page, url)
                 check_panel(page, panels)
                 page.locator("#roster a").click()
