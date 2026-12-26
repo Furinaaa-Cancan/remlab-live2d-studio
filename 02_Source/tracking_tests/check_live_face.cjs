@@ -142,6 +142,27 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
   });
 }
 
+test('small score changes cannot animate an otherwise resting brow',async()=>{
+  const {feed}=await calibrated(),pose=stimulus(calm,'browL',0);
+  for(const [key,base] of [['browInnerUp',.145],['browOuterUpRight',.22]]){
+    const still=Array.from({length:40},(_,i)=>{
+      const scores={...pose.scores,[key]:base+.025*Math.sin(2*Math.PI*3*i/30)};
+      return feed({...pose,scores},1)[0].browYR;
+    }).slice(10);
+    assert.ok(Math.max(...still.map(Math.abs))<.35,'other brow followed '+key);
+  }
+});
+
+test('subpixel noise on a weaker brow does not toggle the single-brow correction',async()=>{
+  const {feed}=await calibrated(),left=stimulus(calm,'browL',0),right=stimulus(calm,'browR',0);
+  const weaker=Array.from({length:40},(_,i)=>{
+    const amount=.2+.02*Math.sin(2*Math.PI*3*i/30);
+    const points=left.points.map((x,j)=>x+amount*(right.points[j]-rest.points[j]));
+    return feed({...left,points},1)[0].browYR;
+  }).slice(10);
+  assert.ok(Math.max(...weaker)-Math.min(...weaker)<.2,'unstable second brow');
+});
+
 test('the live solver supplies brow motion without the scripted idle cycle',async()=>{
   const {feed}=await calibrated();
   for(const face of feed(rest,60)){

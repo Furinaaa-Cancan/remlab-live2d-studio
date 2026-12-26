@@ -155,13 +155,14 @@ function makeLiveFace(M){
   let RR=null;                                                  // 真人毫米读数（real_read.js），没接上就只用下面按规则求的动作
   let whole=null;                                              // 看整张脸（face_read.js），给舌头、鼓腮、抿嘴作证；没加载好就各看各的
   let E=null;                                                  // 情绪融合（emotion_fuse.js），没接上也能照常用
-  const lidGap={L:1,R:1};
+  const lidGap={L:1,R:1},browTravel={L:0,R:0};
   function calibrate(sec=1.5){K?.calibrate();C?.calibrate();whole?.calibrate();RR?.calibrate();warm=[];calDone=0;calibrating=true;calSeconds=sec}
   function finish(){
     const col=f=>median(warm.map(f)),n=warm[0].Q.length;N=new Float64Array(n);const a=new Array(warm.length);for(let i=0;i<n;i++){for(let j=0;j<a.length;j++)a[j]=warm[j].Q[i];N[i]=median(a)}
     B0={};for(const k in warm[0].bs)B0[k]=col(r=>r.bs[k]);A0=[0,1,2].map(k=>col(r=>r.angle[k]));
     const op=warm.map(r=>r.px?r.px[4]+r.px[5]:0),m=median(op);PX0={eye:[0,1].map(k=>Math.max(.05,col(r=>r.px?r.px[4+k]:.2))),open:m||.3,iris:median(warm.filter((r,i)=>op[i]>.7*m).map(r=>(r.px[2]+r.px[3])/Math.max(.02,r.px[4]+r.px[5])))||.5,chin:col(r=>r.room[1])};
     lidGap.L=lidGap.R=1;
+    browTravel.L=browTravel.R=0;
     calibrating=false;warm=[];for(const k in filters)if(k!=='spring')filters[k].clear();last.fill(0);
   }
   // 眼睛睁开多少：上下眼皮的距离比眼宽，和本人平时比。平常说话、抬眼看东西就会有一成多的起伏，所以要明显超过才算瞪眼
@@ -189,9 +190,12 @@ function makeLiveFace(M){
     for(const s of'LR'){
       const W=SIDE[s][0],down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*rel('browOuterUp'+W,.8)-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((rel('browOuterUp'+W,.8)-.12)/.45);
       const head=y(BROW[s][0],s),tail=y(BROW[s][1],s);
-      // 眉尾上移和识别分数要一致。另一边只要有自己的动作，就保留它的读数。
-      raised[s]=step(.8,2.6,-tail)*step(.05,.45,rise);
-      moving[s]=Math.max(step(.06,.32,Math.max(down,lift,rise)),step(1.3,2.6,Math.max(Math.abs(head),Math.abs(tail))));
+      // 小幅上挑需要同侧分数佐证，明显抬眉可以直接看眉尾。
+      raised[s]=step(.8,2.6,-tail)*Math.max(step(.05,.45,rise),step(2.6,5,-tail));
+      // 眉心分数是两侧共用的。只用本侧眉点判断它是否也在动，允许 0.25 毫米的测量波动。
+      const travel=Math.max(Math.abs(head),Math.abs(tail));
+      browTravel[s]=clip(browTravel[s],travel-.25,travel+.25);
+      moving[s]=step(1.3,3.5,browTravel[s]);
       let i=1.7*dead(settle('零内'+s,head,1.3),.35),o=1.7*dead(settle('零外'+s,tail,1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
       const calm=1-step(.01,.05,rel('browDown'+W));const ease=(v,k)=>v>0?Math.max(0,v-14*calm*Math.max(0,(B0[k]||0)-(b[k]||0))):v;i=ease(i,'browInnerUp');o=ease(o,'browOuterUp'+W);
       i=lerp(i,Math.max(i,6*down),step(0,.18,down));i=lerp(i,Math.min(i,-6*lift),step(0,.18,lift));o=lerp(o,1.7*lift,Math.min(1,1.4*lift)*(1-step(.1,.4,rise)));o=lerp(o,Math.min(o,-6.2*rise),step(0,.18,rise));i=lerp(i,Math.min(i,-5*rise),step(0,.18,rise)*(1-step(.03,.2,down)));
