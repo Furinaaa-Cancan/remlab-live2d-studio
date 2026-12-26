@@ -105,7 +105,7 @@ async calm=>{
     }
   }
 
-  window.replayCase=async (name,checkTilt=false)=>{
+  window.replayCase=async (name,checkBrows=false)=>{
     const solver=code.createFaceSolver(head.tables),images={},rows=[];
     solver.restart();
     let tick=0;
@@ -131,7 +131,21 @@ async calm=>{
       if(frame===24)images[name]=picture();
       if(frame===4&&name.startsWith('wink'))images[name+'-early']=picture();
     }
-    if(checkTilt)checkBrowTilt(base);
+    if(checkBrows){
+      checkBrowTilt(base);
+      // A positive solver lift can still be cancelled by motion inside the
+      // painted texture. Compare both mixed poses to the same neutral draw.
+      const neutral=rows.at(-1);
+      for(const [strong,weak] of [['L','R'],['R','L']]){
+        solver.restart();
+        for(let i=0;i<90;i++)step(rest);
+        const pose=stimulus(stimulus(calm,'brow'+strong,0),'gentle'+weak,0);
+        let out;
+        for(let i=0;i<24;i++)out=step(pose);
+        const row=measure('still',neutral.frame,out),key='browY'+weak;
+        if(neutral[key]-row[key]<.015)throw Error('Lost light raise beside strong brow '+strong);
+      }
+    }
     player.faceKit.use(null);window.Sand?.track(null);
     const payload=JSON.stringify({name,dt,rest,input});
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));

@@ -245,6 +245,45 @@ test('subpixel noise on a weaker brow does not toggle the single-brow correction
   assert.ok(Math.max(...weaker)-Math.min(...weaker)<.2,'unstable second brow');
 });
 
+for(const [weak,strong] of [['Right','Left'],['Left','Right']]){
+  const full=stimulus(calm,'brow'+strong[0],0),other=stimulus(calm,'brow'+weak[0],0);
+  const key='browOuterUp'+weak,field='browY'+weak[0];
+  function paired(px,score){
+    const points=full.points.map((x,i)=>x+px/24*(other.points[i]-rest.points[i]));
+    return {...full,points,scores:{...full.scores,[key]:score}};
+  }
+
+  test('the smaller '+weak.toLowerCase()+' raise settles at the same height from either direction',async()=>{
+    async function approach(start){
+      const {feed}=await calibrated();
+      feed(start,15);
+      return -feed(paired(6.5,.22),54).at(-1)[field];
+    }
+    const up=await approach(full),down=await approach(paired(12,.39));
+    assert.ok(Math.min(up,down)>.2,'lost the smaller raise');
+    assert.ok(Math.abs(up-down)<.05,'different resting heights '+up+' / '+down);
+  });
+
+  test('a strong raise preserves a light '+weak.toLowerCase()+' raise',async()=>{
+    const {feed}=await calibrated();
+    const held=feed(paired(3,.15),24).at(-1);
+    assert.ok(-held['browY'+strong[0]]>3.5,'lost the stronger side');
+    assert.ok(-held[field]>.025 && -held[field]<.35,'weak lift '+(-held[field]));
+    const released=feed(full,12).at(-1);
+    assert.ok(Math.abs(released[field])<.01,'weak side stayed up');
+  });
+
+  test('noise near an uneven '+weak.toLowerCase()+' raise stays small',async()=>{
+    const {feed}=await calibrated();
+    const series=Array.from({length:70},(_,i)=>{
+      const px=6.5+.8*Math.sin(2*Math.PI*3*i/30);
+      return feed(paired(px,.22),1)[0][field];
+    }).slice(-30);
+    const span=Math.max(...series)-Math.min(...series);
+    assert.ok(span<.2,'amplified jitter '+span);
+  });
+}
+
 test('the live solver supplies brow motion without the scripted idle cycle',async()=>{
   const {feed}=await calibrated();
   for(const face of feed(rest,60)){

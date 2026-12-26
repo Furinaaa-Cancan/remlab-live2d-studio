@@ -155,14 +155,13 @@ function makeLiveFace(M){
   let RR=null;                                                  // 真人毫米读数（real_read.js），没接上就只用下面按规则求的动作
   let whole=null;                                              // 看整张脸（face_read.js），给舌头、鼓腮、抿嘴作证；没加载好就各看各的
   let E=null;                                                  // 情绪融合（emotion_fuse.js），没接上也能照常用
-  const lidGap={L:1,R:1},browTravel={L:0,R:0};
+  const lidGap={L:1,R:1};
   function calibrate(sec=1.5){K?.calibrate();C?.calibrate();whole?.calibrate();RR?.calibrate();warm=[];calDone=0;calibrating=true;calSeconds=sec}
   function finish(){
     const col=f=>median(warm.map(f)),n=warm[0].Q.length;N=new Float64Array(n);const a=new Array(warm.length);for(let i=0;i<n;i++){for(let j=0;j<a.length;j++)a[j]=warm[j].Q[i];N[i]=median(a)}
     B0={};for(const k in warm[0].bs)B0[k]=col(r=>r.bs[k]);A0=[0,1,2].map(k=>col(r=>r.angle[k]));
     const op=warm.map(r=>r.px?r.px[4]+r.px[5]:0),m=median(op);PX0={eye:[0,1].map(k=>Math.max(.05,col(r=>r.px?r.px[4+k]:.2))),open:m||.3,iris:median(warm.filter((r,i)=>op[i]>.7*m).map(r=>(r.px[2]+r.px[3])/Math.max(.02,r.px[4]+r.px[5])))||.5,chin:col(r=>r.room[1])};
     lidGap.L=lidGap.R=1;
-    browTravel.L=browTravel.R=0;
     calibrating=false;warm=[];for(const k in filters)if(k!=='spring')filters[k].clear();last.fill(0);
   }
   // 眼睛睁开多少：上下眼皮的距离比眼宽，和本人平时比。平常说话、抬眼看东西就会有一成多的起伏，所以要明显超过才算瞪眼
@@ -186,8 +185,8 @@ function makeLiveFace(M){
     const need=.6*(D[3*66+1]-D[3*62+1])+.2*(D[3*65+1]-D[3*63+1]+D[3*67+1]-D[3*61+1]),have=x.reduce((s,v,j)=>s+v*OPEN[j],0);
     if(need>.6)x[id['大张口']]=clip(x[id['大张口']]+(need*1.06-have)/OPEN[id['大张口']],0,1.25);
     // 眉：两边取更强的那个。识别模型对皱眉、哭眉更敏感，几何对挑眉更准
-    const raised={},moving={},gentle={},quiet={},inner=rel('browInnerUp',.8);
-    let eyeMotion=0;
+    const raised={},motion={},gentle={},quiet={},inner=rel('browInnerUp',.8);
+    let eyeMotion=0,maxTravel=0;
     for(const s of'LR'){
       const W=SIDE[s][0],outer=rel('browOuterUp'+W,.8),down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*outer-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((outer-.12)/.45);
       const head=y(BROW[s][0],s),tail=y(BROW[s][1],s);
@@ -199,8 +198,8 @@ function makeLiveFace(M){
       // 对侧即使分数低，只要眉点也在动，就保留双侧的动作。
       gentle[s]=step(.5,1.05,Math.min(-head,-tail))*step(.05,.12,outer);
       quiet[s]=1-step(.25,.7,travel);
-      browTravel[s]=clip(browTravel[s],travel-.25,travel+.25);
-      moving[s]=step(1.3,3.5,browTravel[s]);
+      maxTravel=Math.max(maxTravel,travel);
+      motion[s]=ema('眉程'+s,travel,.15);
       let i=1.7*dead(settle('零内'+s,head,1.3),.35),o=1.7*dead(settle('零外'+s,tail,1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
       const calm=1-step(.01,.05,rel('browDown'+W));const ease=(v,k)=>v>0?Math.max(0,v-14*calm*Math.max(0,(B0[k]||0)-(b[k]||0))):v;i=ease(i,'browInnerUp');o=ease(o,'browOuterUp'+W);
       i=lerp(i,Math.max(i,6*down),step(0,.18,down));i=lerp(i,Math.min(i,-6*lift),step(0,.18,lift));o=lerp(o,1.7*lift,Math.min(1,1.4*lift)*(1-step(.1,.4,rise)));o=lerp(o,Math.min(o,-6.2*rise),step(0,.18,rise));i=lerp(i,Math.min(i,-5*rise),step(0,.18,rise)*(1-step(.03,.2,down)));
@@ -222,9 +221,13 @@ function makeLiveFace(M){
       x[id['瞪眼'+s]]=(.7*clip((grow-lo)/(hi-lo))+.3*clip((rel('eyeWide'+W)-lerp(.14,.04,sense))/lerp(.50,.25,sense)))*(1-step(.2,.5,x[id['闭眼'+s]]));
       x[id['下睑'+s]]=Math.max(.9*step(.05,.24,rel('eyeSquint'+W,.5)),clip(-(1.6*y([e[2],e[3]],s)+.7)/2.7,0,1));
     }
-    const single=(s,t)=>Math.max(raised[s]*(1-moving[t]),gentle[s]*quiet[t]);
+    // 两眉一高一低时，按平滑后的相对行程保留较弱一侧。小幅动作适当放大，
+    // 免得被眉毛纹理内的位移抵消。松开时用当帧眉点立即识别静止侧。
+    const full=Math.max(3.5,motion.L,motion.R);
+    const moving=s=>(1-quiet[s])*clip((motion[s]-.25)/(full-.25))**.58;
+    const single=(s,t)=>Math.max(raised[s]*(1-moving(t)),gentle[s]*quiet[t]);
     info.browSide=(single('L','R')-single('R','L'))*(1-step(8,24,turn));
-    info.browOnly=Math.abs(info.browSide)*(1-step(1.5,2.5,Math.max(browTravel.L,browTravel.R)))*(1-step(.015,.06,eyeMotion));
+    info.browOnly=Math.abs(info.browSide)*(1-step(1.5,2.5,maxTravel))*(1-step(.015,.06,eyeMotion));
     // 龇牙大喊时嘴也咧得很开，光看嘴像在笑；两边眉毛都压着、鼻子又皱着，就不是笑
     const snarl=step(.3,.65,Math.min(x[id['眉压L']],x[id['眉压R']]))*step(.2,.45,x[id['大张口']])*step(.3,.6,x[id['皱鼻']]);
     for(const s of'LR'){x[id['嘴角扬'+s]]*=1-.9*snarl;x[id['嘴角撇'+s]]=Math.max(x[id['嘴角撇'+s]],.45*snarl)}
