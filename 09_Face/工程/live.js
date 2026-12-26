@@ -429,14 +429,14 @@ function makeLiveFace(M){
     // 平静的时候慢慢跟上光线、坐姿带来的小变化，零点不会越用越偏
     let most=0;for(let j=0;j<names.length;j++)most=Math.max(most,Math.abs(w[j]));// 鼓着腮、抿着嘴、舌头伸着的时候不算平静，免得停久了被当成平常脸
     // 单眼闭合或单侧抬眉保持不动时，不能把这个表情学成新零点。
-    const heldBrow=sharp&&Math.abs(info.browSide)>.8;
-    const plain=!heldBrow&&!(sharp&&info.wink)&&!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
+    const heldPose=sharp&&(Math.abs(info.browSide)>.8||info.wink>0);
+    const plain=!heldPose&&!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
     if(plain&&most<.22&&hyp(...a)<7){const k=1-Math.exp(-dt/25);for(let i=0;i<Q.length;i++)N[i]+=k*(Q[i]-N[i]);for(const n in B0)B0[n]+=k*(r.bs[n]-B0[n]);whole?.settle(k);RR?.settle(k)}
     // 换了坐姿、低头看别处，脸会一直停在和校准时不一样的样子。几秒都没怎么动、也没做很重的表情，就当成新的平常脸，慢慢认过去
     let move=0,top=0;for(let j=0;j<names.length;j++){if(names[j].startsWith('闭眼'))continue;move=Math.max(move,Math.abs(q0[j]-(info.was?info.was[j]:q0[j]))/dt);top=Math.max(top,Math.abs(q0[j]))}
     info.top_=top;info.was=q0.slice();const restless=ema('坐不住',Math.min(move,6),.7),still=info.still=plain&&restless<.9&&top<.8&&!E?.teaching&&!K?.teaching&&!C?.teaching&&!(info.tongue?.p>.2)?Math.min(20,(info.still||0)+dt):Math.max(0,(info.still||0)-3*dt);
-    // 刚从长时间静止开始抬眉时，still 还没降到 4 秒以下。
-    if(still>4&&!heldBrow){const k=1-Math.exp(-dt/lerp(3.5,7,sense));for(let i=0;i<Q.length;i++)N[i]+=k*(Q[i]-N[i]);for(const n in B0)B0[n]+=k*(r.bs[n]-B0[n]);for(let i=0;i<3;i++)A0[i]+=.5*k*a[i];E?.settle?.(k);whole?.settle(k);RR?.settle(k)}
+    // 久静后刚开始闭单眼或抬眉时，still 还没降到 4 秒以下，快速校准也要暂停。
+    if(still>4&&!heldPose){const k=1-Math.exp(-dt/lerp(3.5,7,sense));for(let i=0;i<Q.length;i++)N[i]+=k*(Q[i]-N[i]);for(const n in B0)B0[n]+=k*(r.bs[n]-B0[n]);for(let i=0;i<3;i++)A0[i]+=.5*k*a[i];E?.settle?.(k);whole?.settle(k);RR?.settle(k)}
     pose(a);show(q);info.D=D;return state();
   }
   const pose=a=>{const L=[17,13,11],s=[.95,.95,.85];a.forEach((v,k)=>to('头'+k,L[k]*th(euro('头'+k,v,1.2,.07)*s[k]/L[k]),4.4,.9))};

@@ -157,6 +157,18 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     assert.ok(Math.max(Math.abs(released.browYL),Math.abs(released.browYR))<.15);
   });
 
+  test('a '+side.toLowerCase()+' wink after a long rest survives fast recentring',async()=>{
+    const {feed}=await calibrated();
+    feed(rest,20*30); // The stillness timer is full when the wink starts.
+    const held=feed(stimulus(calm,'wink'+side[0],0),6*30);
+    for(const [i,f] of held.entries()){
+      if(i>=2)assert.ok(f['blink'+side]>.95,'reopened on frame '+(i+1));
+      assert.ok(f['blink'+other]<.1,'opposite eye on frame '+(i+1));
+    }
+    const open=feed(rest,6).at(-1);
+    assert.ok(open.blinkLeft<.1 && open.blinkRight<.1,'release after long rest');
+  });
+
   test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
     const {feed,neutral}=await calibrated(),wink=stimulus(calm,'wink'+side[0],0);
     const held=feed(wink,24);
