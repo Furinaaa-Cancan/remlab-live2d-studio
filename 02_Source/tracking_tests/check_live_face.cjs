@@ -74,24 +74,42 @@ test('live brow offsets follow the mirrored texture on both axes',()=>{
   assert.equal(offsets({}),null);
 });
 
+const {calm}=require('./live_face_frames.json');
+const {stimulus,observation}=require('./expression_probe.js');
+const rest=stimulus(calm,'still',0);
+async function calibrated(){
+  const {createFaceSolver}=await load(),solver=createFaceSolver(pack.tables);
+  const video={videoWidth:640,videoHeight:480},dt=1/30;
+  let tick=0;
+  function feed(sample,count){
+    const seen=observation(sample);
+    return Array.from({length:count},()=>{
+      solver.observe(seen,video,1000+tick++*1000/30);
+      return solver.frame(dt,{yaw:0,pitch:0}).face;
+    });
+  }
+  solver.restart();
+  const neutral=feed(rest,90).at(-1);
+  assert.ok(solver.ready);
+  return {feed,neutral};
+}
+
 for(const [side,other] of [['Left','Right'],['Right','Left']]){
-  test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
-    const {createFaceSolver}=await load(),solver=createFaceSolver(pack.tables);
-    const {calm}=require('./live_face_frames.json');
-    const {stimulus,observation}=require('./expression_probe.js');
-    const video={videoWidth:640,videoHeight:480},dt=1/30;
-    const rest=stimulus(calm,'still',0),wink=stimulus(calm,'wink'+side[0],0);
-    let tick=0;
-    function feed(sample,count){
-      const seen=observation(sample);
-      return Array.from({length:count},()=>{
-        solver.observe(seen,video,1000+tick++*1000/30);
-        return solver.frame(dt,{yaw:0,pitch:0}).face;
-      });
+  test('raising the '+side.toLowerCase()+' brow leaves the resting brow in place',async()=>{
+    const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
+    const held=feed(stimulus(calm,'brow'+key,0),24);
+    assert.ok(held.at(-1)['browY'+key]<-3.5,'lost the raised brow');
+    for(const [part,limit] of [['browY',.35],['browSlope',.01],['arch',.12]]){
+      const field=part+peer;
+      const drift=Math.max(...held.map(f=>Math.abs(f[field]-neutral[field])));
+      assert.ok(drift<limit,field+' moved by '+drift);
     }
-    solver.restart();
-    const neutral=feed(rest,90).at(-1);
-    assert.ok(solver.ready);
+    const released=feed(rest,12).at(-1);
+    assert.ok(Math.max(Math.abs(released.browYL),Math.abs(released.browYR))<.15);
+  });
+
+  test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
+    const {feed,neutral}=await calibrated(),wink=stimulus(calm,'wink'+side[0],0);
     const held=feed(wink,24);
     for(const [i,face] of held.entries()){
       if(i>=2)assert.ok(face['blink'+side]>.95,'reopened on frame '+(i+1));
@@ -123,6 +141,21 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     assert.ok(both.blinkLeft>.95&&both.blinkRight>.95,'both shut');
   });
 }
+
+test('both brows can rise together or by different amounts',async()=>{
+  const {feed}=await calibrated();
+  const left=stimulus(calm,'browL',0),right=stimulus(calm,'browR',0);
+  function raise(amount){
+    const points=left.points.map((v,i)=>v+amount*(right.points[i]-rest.points[i]));
+    const base=rest.scores.browOuterUpRight;
+    const scores={...left.scores,browOuterUpRight:base+amount*(right.scores.browOuterUpRight-base)};
+    return feed({...rest,points,scores},24).at(-1);
+  }
+  const both=raise(1);
+  assert.ok(both.browYL<-6&&both.browYR<-6);
+  const uneven=raise(.4);
+  assert.ok(uneven.browYL<uneven.browYR&&uneven.browYR<-1);
+});
 
 test('the solver learns a resting face, then follows a shout and a tongue on finite numbers',async()=>{
   const {createFaceSolver}=await load();

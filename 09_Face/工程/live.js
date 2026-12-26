@@ -185,10 +185,14 @@ function makeLiveFace(M){
     const need=.6*(D[3*66+1]-D[3*62+1])+.2*(D[3*65+1]-D[3*63+1]+D[3*67+1]-D[3*61+1]),have=x.reduce((s,v,j)=>s+v*OPEN[j],0);
     if(need>.6)x[id['大张口']]=clip(x[id['大张口']]+(need*1.06-have)/OPEN[id['大张口']],0,1.25);
     // 眉：两边取更强的那个。识别模型对皱眉、哭眉更敏感，几何对挑眉更准
-    const outer=(rel('browOuterUpLeft',.8)+rel('browOuterUpRight',.8))/2,inner=rel('browInnerUp',.8);
+    const raised={},moving={},inner=rel('browInnerUp',.8);
     for(const s of'LR'){
       const W=SIDE[s][0],down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*rel('browOuterUp'+W,.8)-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((rel('browOuterUp'+W,.8)-.12)/.45);
-      let i=1.7*dead(settle('零内'+s,y(BROW[s][0],s),1.3),.35),o=1.7*dead(settle('零外'+s,y(BROW[s][1],s),1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
+      const head=y(BROW[s][0],s),tail=y(BROW[s][1],s);
+      // 眉尾上移和识别分数要一致。另一边只要有自己的动作，就保留它的读数。
+      raised[s]=step(.8,2.6,-tail)*step(.05,.45,rise);
+      moving[s]=Math.max(step(.06,.32,Math.max(down,lift,rise)),step(1.3,2.6,Math.max(Math.abs(head),Math.abs(tail))));
+      let i=1.7*dead(settle('零内'+s,head,1.3),.35),o=1.7*dead(settle('零外'+s,tail,1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
       const calm=1-step(.01,.05,rel('browDown'+W));const ease=(v,k)=>v>0?Math.max(0,v-14*calm*Math.max(0,(B0[k]||0)-(b[k]||0))):v;i=ease(i,'browInnerUp');o=ease(o,'browOuterUp'+W);
       i=lerp(i,Math.max(i,6*down),step(0,.18,down));i=lerp(i,Math.min(i,-6*lift),step(0,.18,lift));o=lerp(o,1.7*lift,Math.min(1,1.4*lift)*(1-step(.1,.4,rise)));o=lerp(o,Math.min(o,-6.2*rise),step(0,.18,rise));i=lerp(i,Math.min(i,-5*rise),step(0,.18,rise)*(1-step(.03,.2,down)));
       const G=[[5.8,1.5],[-6,-6.5],[-5.7,1.8]],v=[0,0,0];for(let k=0;k<40;k++)G.forEach((g,a)=>{let ri=i,ro=o;G.forEach((h,c)=>{if(c!==a){ri-=h[0]*v[c];ro-=h[1]*v[c]}});v[a]=clip((g[0]*ri+g[1]*ro-.5)/(g[0]*g[0]+g[1]*g[1]+1.5),0,1.2)});
@@ -206,6 +210,7 @@ function makeLiveFace(M){
       x[id['瞪眼'+s]]=(.7*clip((grow-lo)/(hi-lo))+.3*clip((rel('eyeWide'+W)-lerp(.14,.04,sense))/lerp(.50,.25,sense)))*(1-step(.2,.5,x[id['闭眼'+s]]));
       x[id['下睑'+s]]=Math.max(.9*step(.05,.24,rel('eyeSquint'+W,.5)),clip(-(1.6*y([e[2],e[3]],s)+.7)/2.7,0,1));
     }
+    info.browSide=(raised.L*(1-moving.R)-raised.R*(1-moving.L))*(1-step(8,24,turn));
     // 龇牙大喊时嘴也咧得很开，光看嘴像在笑；两边眉毛都压着、鼻子又皱着，就不是笑
     const snarl=step(.3,.65,Math.min(x[id['眉压L']],x[id['眉压R']]))*step(.2,.45,x[id['大张口']])*step(.3,.6,x[id['皱鼻']]);
     for(const s of'LR'){x[id['嘴角扬'+s]]*=1-.9*snarl;x[id['嘴角撇'+s]]=Math.max(x[id['嘴角撇'+s]],.45*snarl)}
@@ -242,6 +247,14 @@ function makeLiveFace(M){
   function refine(w0,real){
     // 两边嘴角：新读数为主；原来那套左右差（lopsided）看出同一个方向时，帮它把幅度补足
     const mm=real.mm.slice(),cr=RR.names.indexOf('嘴角高 右'),cl=RR.names.indexOf('嘴角高 左'),d0=mm[cr]-mm[cl],v=3*(info.side||0);if(v*d0>=0||Math.abs(d0)<SIDE_HELP[0]){const m=(mm[cr]+mm[cl])/2,d=Math.sign(v||d0)*Math.max(Math.abs(d0),Math.min(Math.abs(v),SIDE_HELP[1]*Math.abs(d0)+SIDE_HELP[2]));mm[cr]=m+d/2;mm[cl]=m-d/2}
+    // 毫米估计会把抬眉分给两边。只扣掉静止侧的上抬，保留下压和原始情绪读数。
+    if(info.browSide){
+      const quiet=info.browSide>0?'右':'左';
+      for(const part of ['眉头 ','眉尾 ']){
+        const j=RR.names.indexOf(part+quiet);
+        if(mm[j]>0)mm[j]*=1-Math.abs(info.browSide);
+      }
+    }
     // 快速眨眼先用闭眼读数，持续闭眼后再按各自眼睑行程区分半眯和全闭。
     w0=w0.slice();
     const shut=['L','R'].map(k=>{
