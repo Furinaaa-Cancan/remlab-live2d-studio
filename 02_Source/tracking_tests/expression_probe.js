@@ -9,9 +9,10 @@ const ExpressionProbe=(()=>{
   const lips=[61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146,
               78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
   const cases=['still','frozen','noise','browL','browR','winkL','winkR','blink','smileL','smileR','open','pucker','offsetL','offsetR'];
+  const gentle=['gentleL','gentleR','gentleBoth','gentlePoints','gentleRamp'];
   const phase=(name,frame)=>name==='frozen'?1:frame;
   function stimulus(calm,name,i){
-    if(!cases.includes(name))throw Error('Unknown probe '+name);
+    if(!cases.includes(name)&&!gentle.includes(name))throw Error('Unknown probe '+name);
     const p=calm.points.slice(),s={...calm.scores};
     const shift=(ids,dy)=>{for(const j of ids)p[j*3+1]+=dy/480};
     for(const [k,side] of ['Left','Right'].entries()){
@@ -20,6 +21,17 @@ const ExpressionProbe=(()=>{
       if(name==='brow'+suffix){
         shift(brows[k],-24);
         s['browOuterUp'+side]=.78;
+      }
+      // Same order of magnitude as the noise, but sustained. Include a
+      // landmarks-only raise so a score threshold cannot hide lost motion.
+      if(name==='gentle'+suffix||name==='gentleBoth'||name==='gentlePoints'){
+        shift(brows[k],name==='gentleBoth'?-2:-3);
+        if(name!=='gentlePoints')s['browOuterUp'+side]=name==='gentleBoth' ? .08 : .15;
+      }
+      if(name==='gentleRamp'){
+        const px=i/4,key='browOuterUp'+side;
+        shift(brows[k],-px);
+        s[key]+=(.78-s[key])*px/24;
       }
       if(name==='wink'+suffix||name==='blink'){
         for(const [a,b] of lids[k])for(const axis of [1,2]){
@@ -99,6 +111,6 @@ const ExpressionProbe=(()=>{
       return out;
     });
   }
-  return {cases,phase,stimulus,observation,stats,centroid,summarize};
+  return {cases,gentle,phase,stimulus,observation,stats,centroid,summarize};
 })();
 if(typeof module!=='undefined')module.exports=ExpressionProbe;

@@ -24,6 +24,18 @@ test('a 7 Hz perturbation is zero mean, 6 input pixels peak to peak at 30 Hz',()
   assert.ok(span>5.9 && span<=6.01);
 });
 
+test('small raises are held through the noise range, including landmarks without a score change',()=>{
+  for(const [name,left,right] of [['gentleL',3,0],['gentleR',0,3],['gentleBoth',2,2],['gentlePoints',3,3]]){
+    const pose=stimulus(calm,name,0);
+    assert.deepEqual(stimulus(calm,name,23),pose);
+    for(const [index,amount] of [[334,left],[105,right]]){
+      const y=index*3+1;
+      assert.ok(Math.abs(480*(calm.points[y]-pose.points[y])-amount)<1e-9);
+    }
+    if(name==='gentlePoints')assert.deepEqual(pose.scores,calm.scores);
+  }
+});
+
 test('brow centre uses alpha weights, including antialiased edges',()=>{
   assert.equal(centroid([0,0,0,60,0,0,0,180],1),1.25);
   assert.throws(()=>centroid([0,0,0,0],1));

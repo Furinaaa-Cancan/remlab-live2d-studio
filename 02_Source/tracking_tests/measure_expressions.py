@@ -30,7 +30,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def measure(browser, url, name, out):
+def measure(browser, url, name, out, *, check_brows=False):
     page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -55,9 +55,11 @@ def measure(browser, url, name, out):
     page.add_script_tag(path=str(HERE / "expression_probe.js"))
     calm = json.loads((HERE / "live_face_frames.json").read_text())["calm"]
     cases = page.evaluate((HERE / "expression_replay.js").read_text(), calm)
+    if check_brows:
+        cases.extend(page.evaluate("ExpressionProbe.gentle"))
     rows = []
     for case in cases:
-        data = page.evaluate("key => replayCase(key)", case)
+        data = page.evaluate("([key, tilt]) => replayCase(key, tilt)", [case, check_brows and case == "still"])
         for tag, png in data["images"].items():
             (out / f"{name}-{tag}.png").write_bytes(b64decode(png.split(",")[1]))
         rows.extend(data["rows"])
@@ -76,11 +78,40 @@ def write_table(path, rows):
         writer.writerows(rows)
 
 
+def check_brow_motion(metrics, runs):
+    """Check noise and motion on the actual textures plus WebGL offsets."""
+    failures = []
+    for name, rows in runs.items():
+        summary = {m["case"]: m for m in metrics if m["player"] == name}
+        second = {r["case"]: r for r in rows if r["frame"] == 2}
+        ramp = [r for r in rows if r["case"] == "gentleRamp"]
+        for side in "LR":
+            # Tiny rotations used to roughly double the noise seen in the offset alone.
+            key = "browY" + side
+            sd = summary["noise"]["residualSd" + side]
+            span = summary["still"]["span" + side]
+            if not (sd < .017 and span < .001):
+                failures.append(f"{name} {side} noise SD {sd:.5f}, resting range {span:.5f}")
+            for action in ("gentle" + side, "gentleBoth", "gentlePoints"):
+                early = second["still"][key] - second[action][key]
+                held = summary[action]["lift" + side]
+                if not (early > .006 and held > .03):
+                    failures.append(f"{name} {action} {side} raised {early:.5f} / {held:.5f}")
+            # The draw should keep rising as the tips cross into normal rotation.
+            reversal = max(b[key] - a[key] for a, b in zip(ramp, ramp[1:]))
+            if reversal > .005 or summary["gentleRamp"]["lift" + side] < .5:
+                failures.append(f"{name} {side} uneven ramp, backward step {reversal:.5f}")
+    if failures:
+        raise AssertionError("\n".join(failures))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dist", type=Path)
     parser.add_argument("output", type=Path, help="New directory for measurements and stills")
     parser.add_argument("--channel", help="For example chrome for a local Chrome installation")
+    parser.add_argument("--check-brows", action="store_true",
+                        help="Also replay small raises and check rendered brow stability and response")
     args = parser.parse_args()
     base = args.dist.resolve(strict=True)
     args.output.mkdir(parents=True)
@@ -93,7 +124,7 @@ def main():
                 print("Chromium", browser.version)
                 runs, metrics = {}, []
                 for name in DRAWS:
-                    rows, summary = measure(browser, url, name, args.output)
+                    rows, summary = measure(browser, url, name, args.output, check_brows=args.check_brows)
                     write_table(args.output / f"{name}.csv", rows)
                     metrics.extend(dict(player=name, **r) for r in summary)
                     runs[name] = rows
@@ -106,6 +137,8 @@ def main():
                 raise AssertionError(f"Different {key} at {a['case']} frame {a['frame']}")
     write_table(args.output / "summary.csv", metrics)
     print("Paired measurements:", len(runs["Sand"]))
+    if args.check_brows:
+        check_brow_motion(metrics, runs)
 
 
 if __name__ == "__main__":

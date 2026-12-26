@@ -88,7 +88,24 @@ async calm=>{
     return shot.toDataURL();
   }
 
-  window.replayCase=async name=>{
+  // A stable centre alone would also pass if the painter discarded all
+  // small rotations. The two halves must move relative to one another.
+  function checkBrowTilt(base){
+    function difference(slope){
+      measure('still',1,{...base,face:{...base.face,browSlopeL:slope,browSlopeR:slope}});
+      return ['L','R'].map(side=>{
+        const tex=textures[side],ctx=tex.getContext('2d'),w=tex.width>>1;
+        const centre=x=>centroid(ctx.getImageData(x,0,w,tex.height).data,w);
+        return centre(tex.width-w)-centre(0);
+      });
+    }
+    const negative=difference(-.002),positive=difference(.002);
+    for(const i of [0,1]){
+      if(positive[i]-negative[i]<.04)throw Error('Lost small tilt on brow '+('LR'[i]));
+    }
+  }
+
+  window.replayCase=async (name,checkTilt=false)=>{
     const solver=code.createFaceSolver(head.tables),images={},rows=[];
     solver.restart();
     let tick=0;
@@ -114,6 +131,7 @@ async calm=>{
       if(frame===24)images[name]=picture();
       if(frame===4&&name.startsWith('wink'))images[name+'-early']=picture();
     }
+    if(checkTilt)checkBrowTilt(base);
     player.faceKit.use(null);window.Sand?.track(null);
     const payload=JSON.stringify({name,dt,rest,input});
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload));

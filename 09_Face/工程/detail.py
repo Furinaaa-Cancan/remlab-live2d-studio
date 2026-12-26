@@ -121,9 +121,18 @@ def build_detail():
       const up=3.25*inner''')
     replace('ctx.translate(w*.5-side*(p.worry','ctx.translate(w*.5-side*(p.worry')
     replace('ctx.rotate(side*(.127*inner','ctx.rotate(slope+side*(.127*inner')
-    replace('ctx.drawImage(img,-w*.5,-h*.5); ctx.restore();','''if(arch){
+    replace('ctx.drawImage(img,-w*.5,-h*.5); ctx.restore();','''// At rest, tiny canvas rotations can jump between sampling phases.
+      // Keep the full transform for landmarks. For subpixel travel at the
+      // tips, apply the vertical part of the tilt in the arch sampler.
+      const tilt=slope*(1-lift(.25,.75,Math.abs(slope)*w*.5));
+      if(tilt){
+        ctx.rotate(-tilt);
+        // Avoid a visible step as the canvas takes over the remaining angle.
+        ctx.imageSmoothingQuality='medium';
+      }
+      if(arch||tilt){
         for(let x=0;x<w;x++){
-          const t=(x-w*.5)/(w*.44),disp=arch*Math.max(0,1-t*t);
+          const t=(x-w*.5)/(w*.44),disp=arch*Math.max(0,1-t*t)+tilt*(x+.5-w*.5);
           for(let y=0;y<h;y++){
             rgba.fill(0);over(rgba,paint,w,x,y-disp,1);
             write(frame.data,(y*w+x)*4,rgba);
@@ -131,7 +140,7 @@ def build_detail():
         }
         bent.putImageData(frame,0,0);
       }
-      const K=geo?.fx?.brow||0,src=arch?bent.canvas:img;
+      const K=geo?.fx?.brow||0,src=arch||tilt?bent.canvas:img;
       if(K>.02){ctx.globalAlpha=.9*K;ctx.drawImage(src,-w*.5,-h*.5-1.);ctx.drawImage(src,-w*.5,-h*.5+1.);ctx.globalAlpha=1}
       ctx.drawImage(src,-w*.5,-h*.5);
       if(K>.02){ctx.globalCompositeOperation='source-atop';ctx.fillStyle=`rgba(70,40,36,${.66*K})`;ctx.fillRect(-w,-h,2*w,2*h);ctx.globalCompositeOperation='source-over'}
