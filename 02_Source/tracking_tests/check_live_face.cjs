@@ -142,6 +142,14 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
   });
 }
 
+test('the live solver supplies brow motion without the scripted idle cycle',async()=>{
+  const {feed}=await calibrated();
+  for(const face of feed(rest,60)){
+    assert.equal(face.browDrift,false);
+    assert.ok(Math.abs(face.browYL)<.001&&Math.abs(face.browYR)<.001);
+  }
+});
+
 test('both brows can rise together or by different amounts',async()=>{
   const {feed}=await calibrated();
   const left=stimulus(calm,'browL',0),right=stimulus(calm,'browR',0);

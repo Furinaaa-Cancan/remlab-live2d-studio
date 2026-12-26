@@ -45,6 +45,8 @@ function createFaceSolver({head,tongue,puff,face,real}){
     // The last four move the 3D head in the camera card.
     frame(dt,turn){
       const {face,head,actions,eye,oral}=live.frame(dt,solver.gain,solver.marks);
+      // The tracked brows already move with the performer. Keep the eye clock running.
+      face.browDrift=false;
       return {face,gazeX:-1.1*turn.yaw,gazeY:.8*turn.pitch,head,actions,eye,oral};
     }
   };

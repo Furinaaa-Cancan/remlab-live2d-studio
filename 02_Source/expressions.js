@@ -121,6 +121,7 @@ const Expressions = (() => {
       hy:radius*(.8*(ly-gy)+1.29*Math.sin(.161*t+.87)+2.87*recoil), recoil};
     if(lids)p.lids=lids;
     if(brows)p.brows=brows;
+    if(L&&live.browDrift===false)p.browDrift=false;
     if(corners)p.smileBias=corners[0]-corners[1];
     return L?react(p,live.touch):p;
   }
@@ -485,8 +486,8 @@ const Expressions = (() => {
       const up=5.8*p.wow+2*(p.brows?.[i]??p.brow)+1.8*p.laugh+1.3*p.cheek;
       const touch=p.touch?.[i];
       const dy=touch?Math.max(up-11,touch.browY):0;
-      ctx.translate(w*.5-side*(p.worry*2.5+(p.sulk||0)*2),h*.5-up+dy+3.4*wink+2.7*blink
-                    +.59*Math.sin(.12*p.t+side));
+      const drift=p.browDrift===false?0:.59*Math.sin(.12*p.t+side);
+      ctx.translate(w*.5-side*(p.worry*2.5+(p.sulk||0)*2),h*.5-up+dy+3.4*wink+2.7*blink+drift);
       ctx.rotate(side*(.115*p.worry+.04*p.laugh-.062*wink+.05*p.pout+(touch?.tilt||0)));
       const {a,b,c,d,e,f}=ctx.getTransform();
       ctx.drawImage(img,-w*.5,-h*.5); ctx.restore();

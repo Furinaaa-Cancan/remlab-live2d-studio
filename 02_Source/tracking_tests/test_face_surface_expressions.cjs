@@ -132,6 +132,22 @@ test('calibrated winks move the corresponding mirrored eye, including its upload
   }
 });
 
+test('tracked brows stay still across clock phases without freezing the eyes or scripted poses',()=>{
+  const first=live({clock:0,browDrift:false});
+  const left=pixels('眉R'),right=pixels('眉L'),eye=pixels('眼R');
+  const later=live({clock:.25,browDrift:false});
+  for(const id of [70,105,107,300,334,336])assert.deepEqual(later[id],first[id]);
+  assert.deepEqual(pixels('眉R'),left);
+  assert.deepEqual(pixels('眉L'),right);
+  assert.notDeepEqual(pixels('眼R'),eye);
+  const moved=live({clock:.25,browDrift:false,browLeft:1,browRight:0});
+  assert.ok(Math.abs(moved[334][1]-first[334][1]+2)<.0001);
+  assert.deepEqual(moved[105],first[105]);
+  // Scripted live poses without tracking keep their original idle motion.
+  const idle=live({clock:0});
+  assert.notDeepEqual(live({clock:.25})[334],idle[334]);
+});
+
 test('absolute brow channels independently translate the two brow textures',()=>{
   const down=live({}),left=pixels('眉R'),right=pixels('眉L');
   const a=live({brow_up:.5,browLeft:1,browRight:0});
