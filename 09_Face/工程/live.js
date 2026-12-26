@@ -186,14 +186,18 @@ function makeLiveFace(M){
     const need=.6*(D[3*66+1]-D[3*62+1])+.2*(D[3*65+1]-D[3*63+1]+D[3*67+1]-D[3*61+1]),have=x.reduce((s,v,j)=>s+v*OPEN[j],0);
     if(need>.6)x[id['大张口']]=clip(x[id['大张口']]+(need*1.06-have)/OPEN[id['大张口']],0,1.25);
     // 眉：两边取更强的那个。识别模型对皱眉、哭眉更敏感，几何对挑眉更准
-    const raised={},moving={},inner=rel('browInnerUp',.8);
+    const raised={},moving={},gentle={},quiet={},inner=rel('browInnerUp',.8);
     for(const s of'LR'){
-      const W=SIDE[s][0],down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*rel('browOuterUp'+W,.8)-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((rel('browOuterUp'+W,.8)-.12)/.45);
+      const W=SIDE[s][0],outer=rel('browOuterUp'+W,.8),down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*outer-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((outer-.12)/.45);
       const head=y(BROW[s][0],s),tail=y(BROW[s][1],s);
       // 小幅上挑需要同侧分数佐证，明显抬眉可以直接看眉尾。
       raised[s]=step(.8,2.6,-tail)*Math.max(step(.05,.45,rise),step(2.6,5,-tail));
       // 眉心分数是两侧共用的。只用本侧眉点判断它是否也在动，允许 0.25 毫米的测量波动。
       const travel=Math.max(Math.abs(head),Math.abs(tail));
+      // 轻抬时 rise 还在死区附近。眉头、眉尾同向上移且同侧分数升高才采信。
+      // 对侧即使分数低，只要眉点也在动，就保留双侧的动作。
+      gentle[s]=step(.5,1.05,Math.min(-head,-tail))*step(.05,.12,outer);
+      quiet[s]=1-step(.25,.7,travel);
       browTravel[s]=clip(browTravel[s],travel-.25,travel+.25);
       moving[s]=step(1.3,3.5,browTravel[s]);
       let i=1.7*dead(settle('零内'+s,head,1.3),.35),o=1.7*dead(settle('零外'+s,tail,1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
@@ -214,7 +218,8 @@ function makeLiveFace(M){
       x[id['瞪眼'+s]]=(.7*clip((grow-lo)/(hi-lo))+.3*clip((rel('eyeWide'+W)-lerp(.14,.04,sense))/lerp(.50,.25,sense)))*(1-step(.2,.5,x[id['闭眼'+s]]));
       x[id['下睑'+s]]=Math.max(.9*step(.05,.24,rel('eyeSquint'+W,.5)),clip(-(1.6*y([e[2],e[3]],s)+.7)/2.7,0,1));
     }
-    info.browSide=(raised.L*(1-moving.R)-raised.R*(1-moving.L))*(1-step(8,24,turn));
+    const single=(s,t)=>Math.max(raised[s]*(1-moving[t]),gentle[s]*quiet[t]);
+    info.browSide=(single('L','R')-single('R','L'))*(1-step(8,24,turn));
     // 龇牙大喊时嘴也咧得很开，光看嘴像在笑；两边眉毛都压着、鼻子又皱着，就不是笑
     const snarl=step(.3,.65,Math.min(x[id['眉压L']],x[id['眉压R']]))*step(.2,.45,x[id['大张口']])*step(.3,.6,x[id['皱鼻']]);
     for(const s of'LR'){x[id['嘴角扬'+s]]*=1-.9*snarl;x[id['嘴角撇'+s]]=Math.max(x[id['嘴角撇'+s]],.45*snarl)}

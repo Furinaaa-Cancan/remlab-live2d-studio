@@ -95,6 +95,17 @@ async function calibrated(){
 }
 
 for(const [side,other] of [['Left','Right'],['Right','Left']]){
+  test('a light '+side.toLowerCase()+' raise does not lift the resting brow',async()=>{
+    const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
+    const held=feed(stimulus(calm,'gentle'+key,0),24);
+    const lift=(f,s)=>neutral['browY'+s]-f['browY'+s];
+    assert.ok(lift(held[1],key)>.01 && lift(held.at(-1),key)>.03,'lost the small raise');
+    const motion=Math.max(...held.map(f=>Math.abs(lift(f,peer))));
+    assert.ok(motion<.006,'resting brow moved by '+motion);
+    const released=feed(rest,12).at(-1);
+    for(const s of 'LR')assert.ok(Math.abs(lift(released,s))<.002,'release '+s);
+  });
+
   test('raising the '+side.toLowerCase()+' brow leaves the resting brow in place',async()=>{
     const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
     const held=feed(stimulus(calm,'brow'+key,0),24);
@@ -141,6 +152,27 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     assert.ok(both.blinkLeft>.95&&both.blinkRight>.95,'both shut');
   });
 }
+
+test('small simultaneous raises retain both sides with and without outer scores',async()=>{
+  for(const name of ['gentleBoth','gentlePoints']){
+    const {feed}=await calibrated(),held=feed(stimulus(calm,name,0),24);
+    for(const s of 'LR'){
+      assert.ok(-held[1]['browY'+s]>.015,name+' onset '+s);
+      assert.ok(-held.at(-1)['browY'+s]>.05,name+' held '+s);
+    }
+  }
+});
+
+test('movement on both sides counts even if only one outer brow has a strong score',async()=>{
+  const left=stimulus(calm,'gentleL',0),right=stimulus(calm,'gentleR',0);
+  const points=left.points.map((x,i)=>x+2/3*(right.points[i]-rest.points[i]));
+  for(const browOuterUpRight of [.08,rest.scores.browOuterUpRight]){
+    const {feed}=await calibrated();
+    const pose={...left,points,scores:{...left.scores,browOuterUpRight}};
+    const held=feed(pose,24).at(-1);
+    assert.ok(held.browYL<-.08 && held.browYR<-.08,'lost the weaker side');
+  }
+});
 
 test('small score changes cannot animate an otherwise resting brow',async()=>{
   const {feed}=await calibrated(),pose=stimulus(calm,'browL',0);

@@ -92,10 +92,17 @@ def check_brow_motion(metrics, runs):
             span = summary["still"]["span" + side]
             if not (sd < .017 and span < .001):
                 failures.append(f"{name} {side} noise SD {sd:.5f}, resting range {span:.5f}")
+            other = "R" if side == "L" else "L"
+            peer = "browY" + other
+            neutral = {r["frame"]: r[peer] for r in rows if r["case"] == "still"}
+            follow = max(abs(r[peer] - neutral[r["frame"]]) for r in rows if r["case"] == "gentle" + side)
+            if follow > .008:
+                failures.append(f"{name} gentle{side} moved the other brow {follow:.5f}")
             for action in ("gentle" + side, "gentleBoth", "gentlePoints"):
                 early = second["still"][key] - second[action][key]
                 held = summary[action]["lift" + side]
-                if not (early > .006 and held > .03):
+                minimum = .03 if action == "gentle" + side else .05
+                if not (early > .006 and held > minimum):
                     failures.append(f"{name} {action} {side} raised {early:.5f} / {held:.5f}")
             # The draw should keep rising as the tips cross into normal rotation.
             reversal = max(b[key] - a[key] for a, b in zip(ramp, ramp[1:]))
