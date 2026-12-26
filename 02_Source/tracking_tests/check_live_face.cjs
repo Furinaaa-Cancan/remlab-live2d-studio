@@ -58,6 +58,22 @@ test('its shader edits fit the player and leave the usual shader alone',async()=
   assert.throws(()=>shaders(vertex.replace('uv,offset;','uv;'),fragment),/着色器/);
 });
 
+test('live brow offsets follow the mirrored texture on both axes',()=>{
+  const file=path.join(__dirname,'../../09_Face/工程/mesh.js');
+  const source=fs.readFileSync(file,'utf8').replace('/*FLESH*/','null');
+  const offsets=require('node:vm').runInNewContext(source+';faceOffsets');
+  // The two renderers read the same map. The screen-left texture is 眉R.
+  for(const [key,active,rest,dx] of [['L','眉R','眉L',3],['R','眉L','眉R',-3]]){
+    const brow=offsets({fx:{},['browX'+key]:dx,['browY'+key]:-8}).brow;
+    assert.deepEqual([...brow[active]],[dx,-8],active);
+    assert.deepEqual([...brow[rest]],[0,0],rest);
+  }
+  const inward=offsets({browXL:2,browXR:-2});
+  assert.deepEqual([...inward.brow['眉R']],[2,0]);
+  assert.deepEqual([...inward.brow['眉L']],[-2,0]);
+  assert.equal(offsets({}),null);
+});
+
 for(const [side,other] of [['Left','Right'],['Right','Left']]){
   test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
     const {createFaceSolver}=await load(),solver=createFaceSolver(pack.tables);
