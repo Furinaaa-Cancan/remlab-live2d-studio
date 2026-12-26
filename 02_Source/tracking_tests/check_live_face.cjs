@@ -106,6 +106,16 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     for(const s of 'LR')assert.ok(Math.abs(lift(released,s))<.002,'release '+s);
   });
 
+  test('a held light '+side.toLowerCase()+' raise survives automatic recentring',async()=>{
+    const {feed}=await calibrated(),key=side[0],peer=other[0];
+    feed(rest,6*30); // Enter the faster neutral update before lifting the brow.
+    const held=feed(stimulus(calm,'gentle'+key,0),6*30);
+    assert.ok(held.slice(6).every(f=>-f['browY'+key]>.03),'relearned the raised brow');
+    assert.ok(held.every(f=>Math.abs(f['browY'+peer])<.002),'other brow joined in');
+    const released=feed(rest,12).at(-1);
+    assert.ok(Math.max(Math.abs(released.browYL),Math.abs(released.browYR))<.002);
+  });
+
   test('raising the '+side.toLowerCase()+' brow leaves the resting brow in place',async()=>{
     const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
     const held=feed(stimulus(calm,'brow'+key,0),24);
