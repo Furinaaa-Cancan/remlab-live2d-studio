@@ -242,7 +242,8 @@ test('subpixel noise on a weaker brow does not toggle the single-brow correction
     const points=left.points.map((x,j)=>x+amount*(right.points[j]-rest.points[j]));
     return feed({...left,points},1)[0].browYR;
   }).slice(10);
-  assert.ok(Math.max(...weaker)-Math.min(...weaker)<.2,'unstable second brow');
+  const span=Math.max(...weaker)-Math.min(...weaker);
+  assert.ok(span<.01,'unstable second brow '+span);
 });
 
 for(const [weak,strong] of [['Right','Left'],['Left','Right']]){

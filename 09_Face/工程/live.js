@@ -185,7 +185,7 @@ function makeLiveFace(M){
     const need=.6*(D[3*66+1]-D[3*62+1])+.2*(D[3*65+1]-D[3*63+1]+D[3*67+1]-D[3*61+1]),have=x.reduce((s,v,j)=>s+v*OPEN[j],0);
     if(need>.6)x[id['大张口']]=clip(x[id['大张口']]+(need*1.06-have)/OPEN[id['大张口']],0,1.25);
     // 眉：两边取更强的那个。识别模型对皱眉、哭眉更敏感，几何对挑眉更准
-    const raised={},motion={},gentle={},quiet={},inner=rel('browInnerUp',.8);
+    const raised={},motion={},supportBySide={},gentle={},quiet={},inner=rel('browInnerUp',.8);
     let eyeMotion=0,maxTravel=0;
     for(const s of'LR'){
       const W=SIDE[s][0],outer=rel('browOuterUp'+W,.8),down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*outer-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((outer-.12)/.45);
@@ -200,6 +200,10 @@ function makeLiveFace(M){
       quiet[s]=1-step(.25,.7,travel);
       maxTravel=Math.max(maxTravel,travel);
       motion[s]=ema('眉程'+s,travel,.15);
+      // 缺少同侧分数佐证时，用最近 0.35 秒的行程峰值限制响应。
+      // 这样小幅噪声不会逐帧改变权重，之前的峰值也会在窗口外失效。
+      const peakTravel=bridge('眉峰'+s,travel,.35);
+      supportBySide[s]=Math.max(gentle[s],step(1.3,3.5,peakTravel-.25));
       let i=1.7*dead(settle('零内'+s,head,1.3),.35),o=1.7*dead(settle('零外'+s,tail,1.3),.35);// 校准那一刻眉毛本来就抬着的话，后来放松下来不算皱眉
       const calm=1-step(.01,.05,rel('browDown'+W));const ease=(v,k)=>v>0?Math.max(0,v-14*calm*Math.max(0,(B0[k]||0)-(b[k]||0))):v;i=ease(i,'browInnerUp');o=ease(o,'browOuterUp'+W);
       i=lerp(i,Math.max(i,6*down),step(0,.18,down));i=lerp(i,Math.min(i,-6*lift),step(0,.18,lift));o=lerp(o,1.7*lift,Math.min(1,1.4*lift)*(1-step(.1,.4,rise)));o=lerp(o,Math.min(o,-6.2*rise),step(0,.18,rise));i=lerp(i,Math.min(i,-5*rise),step(0,.18,rise)*(1-step(.03,.2,down)));
@@ -224,7 +228,7 @@ function makeLiveFace(M){
     // 两眉一高一低时，按平滑后的相对行程保留较弱一侧。小幅动作适当放大，
     // 免得被眉毛纹理内的位移抵消。松开时用当帧眉点立即识别静止侧。
     const full=Math.max(3.5,motion.L,motion.R);
-    const moving=s=>(1-quiet[s])*clip((motion[s]-.25)/(full-.25))**.58;
+    const moving=s=>(1-quiet[s])*Math.min(supportBySide[s],clip((motion[s]-.25)/(full-.25))**.58);
     const single=(s,t)=>Math.max(raised[s]*(1-moving(t)),gentle[s]*quiet[t]);
     info.browSide=(single('L','R')-single('R','L'))*(1-step(8,24,turn));
     info.browOnly=Math.abs(info.browSide)*(1-step(1.5,2.5,maxTravel))*(1-step(.015,.06,eyeMotion));
