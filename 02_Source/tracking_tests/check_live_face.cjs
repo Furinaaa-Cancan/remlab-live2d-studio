@@ -106,6 +106,34 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     for(const s of 'LR')assert.ok(Math.abs(lift(released,s))<.002,'release '+s);
   });
 
+  test('a light '+side.toLowerCase()+' raise leaves both eyelids at rest',async()=>{
+    const {feed,neutral}=await calibrated();
+    const held=feed(stimulus(calm,'gentle'+side[0],0),24);
+    const frames=held.concat(feed(rest,12));
+    // The renderer moves the upper and lower contours even at zero blink.
+    for(const s of 'LR')for(const part of ['lidUpA','lidUpB','lidLowA','lidLowB']){
+      const key=part+s,drift=Math.max(...frames.map(f=>Math.abs(f[key]-neutral[key])));
+      assert.ok(drift<.05,key+' moved by '+drift);
+    }
+  });
+
+  test('blinks and winks still work with a light '+side.toLowerCase()+' raise',async()=>{
+    const {feed}=await calibrated(),raised=stimulus(calm,'gentle'+side[0],0);
+    feed(raised,12);
+    for(const action of ['blink','winkL','winkR']){
+      const eyes=stimulus(calm,action,0);
+      const points=eyes.points.map((x,i)=>x===rest.points[i]?raised.points[i]:x);
+      const scores={...eyes.scores,['browOuterUp'+side]:raised.scores['browOuterUp'+side]};
+      const closed=feed({...eyes,points,scores},action==='blink'?4:24);
+      for(const s of ['Left','Right']){
+        const shut=action==='blink'||action==='wink'+s[0];
+        assert.ok(closed.slice(2).every(f=>shut?f['blink'+s]>.95:f['blink'+s]<.1),action+' '+s);
+      }
+      const open=feed(raised,12).at(-1);
+      assert.ok(open.blinkLeft<.1 && open.blinkRight<.1,action+' release');
+    }
+  });
+
   test('a held light '+side.toLowerCase()+' raise survives automatic recentring',async()=>{
     const {feed}=await calibrated(),key=side[0],peer=other[0];
     feed(rest,6*30); // Enter the faster neutral update before lifting the brow.

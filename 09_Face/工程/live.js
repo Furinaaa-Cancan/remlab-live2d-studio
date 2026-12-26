@@ -187,6 +187,7 @@ function makeLiveFace(M){
     if(need>.6)x[id['大张口']]=clip(x[id['大张口']]+(need*1.06-have)/OPEN[id['大张口']],0,1.25);
     // 眉：两边取更强的那个。识别模型对皱眉、哭眉更敏感，几何对挑眉更准
     const raised={},moving={},gentle={},quiet={},inner=rel('browInnerUp',.8);
+    let eyeMotion=0;
     for(const s of'LR'){
       const W=SIDE[s][0],outer=rel('browOuterUp'+W,.8),down=clip((rel('browDown'+W)-.03)/.22,0,1.1),lift=clip((inner-.7*outer-.08)/.20,0,1.1)*(1-clip(down)),rise=clip((outer-.12)/.45);
       const head=y(BROW[s][0],s),tail=y(BROW[s][1],s);
@@ -212,6 +213,9 @@ function makeLiveFace(M){
       const j=SIDE[s][1],left=px?px[4+j]/PX0.eye[j]:1,other=px?px[5-j]/PX0.eye[1-j]:1,wink=other>.55?step(.38,.62,(other-left)/other-.4*step(8,24,turn)):0;
       x[id['闭眼'+s]]=Math.max(step(.30,.54,bl-soften),1-step(.12,.36,left),wink*step(.12,.3,bl),.9*clip((-gap-1.5)/9,0,.62)*(1-.6*step(.2,.7,smile(s))));
       const ratio=slit(Q_,s)/Math.max(.05,slit(N,s));
+      // 任一眼的眼缝、眼白或表情分数有变化，就保留双眼原来的拟合。
+      eyeMotion=Math.max(eyeMotion,Math.abs(ratio-1),Math.abs(left-1),
+        Math.abs(rel('eyeBlink'+W,1)),Math.abs(rel('eyeWide'+W,1)),Math.abs(rel('eyeSquint'+W,1)));
       // 单眼判定只在眼缝变化超过平静睁眼高度的 3% 时跟进，避免临界处的微动反复开合。
       lidGap[s]=clip(lidGap[s],ratio-.03,ratio+.03);
       const grow=ratio-1-.35*Math.max(0,rel('eyeLookUp'+W,.6)),lo=lerp(.16,.05,sense),hi=lerp(.55,.25,sense);
@@ -220,6 +224,7 @@ function makeLiveFace(M){
     }
     const single=(s,t)=>Math.max(raised[s]*(1-moving[t]),gentle[s]*quiet[t]);
     info.browSide=(single('L','R')-single('R','L'))*(1-step(8,24,turn));
+    info.browOnly=Math.abs(info.browSide)*(1-step(1.5,2.5,Math.max(browTravel.L,browTravel.R)))*(1-step(.015,.06,eyeMotion));
     // 龇牙大喊时嘴也咧得很开，光看嘴像在笑；两边眉毛都压着、鼻子又皱着，就不是笑
     const snarl=step(.3,.65,Math.min(x[id['眉压L']],x[id['眉压R']]))*step(.2,.45,x[id['大张口']])*step(.3,.6,x[id['皱鼻']]);
     for(const s of'LR'){x[id['嘴角扬'+s]]*=1-.9*snarl;x[id['嘴角撇'+s]]=Math.max(x[id['嘴角撇'+s]],.45*snarl)}
@@ -262,6 +267,11 @@ function makeLiveFace(M){
       for(const part of ['眉头 ','眉尾 ']){
         const j=RR.names.indexOf(part+quiet);
         if(mm[j]>0)mm[j]*=1-Math.abs(info.browSide);
+      }
+      // 单侧轻抬眉会被回归成双眼微张。只在两眼都静止时，衰减拟合用的小偏移。
+      if(info.browOnly)for(const part of ['睁眼 左','睁眼 右','下睑 左','下睑 右']){
+        const j=RR.names.indexOf(part);
+        mm[j]*=1-info.browOnly*(1-step(.18,.35,Math.abs(mm[j])));
       }
     }
     // 快速眨眼先用闭眼读数，持续闭眼后再按各自眼睑行程区分半眯和全闭。

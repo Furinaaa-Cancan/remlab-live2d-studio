@@ -84,6 +84,7 @@ def check_brow_motion(metrics, runs):
     for name, rows in runs.items():
         summary = {m["case"]: m for m in metrics if m["player"] == name}
         second = {r["case"]: r for r in rows if r["frame"] == 2}
+        neutral = {r["frame"]: r for r in rows if r["case"] == "still"}
         ramp = [r for r in rows if r["case"] == "gentleRamp"]
         for side in "LR":
             # Tiny rotations used to roughly double the noise seen in the offset alone.
@@ -94,10 +95,16 @@ def check_brow_motion(metrics, runs):
                 failures.append(f"{name} {side} noise SD {sd:.5f}, resting range {span:.5f}")
             other = "R" if side == "L" else "L"
             peer = "browY" + other
-            neutral = {r["frame"]: r[peer] for r in rows if r["case"] == "still"}
-            follow = max(abs(r[peer] - neutral[r["frame"]]) for r in rows if r["case"] == "gentle" + side)
+            raised = [r for r in rows if r["case"] == "gentle" + side]
+            follow = max(abs(r[peer] - neutral[r["frame"]][peer]) for r in raised)
             if follow > .008:
                 failures.append(f"{name} gentle{side} moved the other brow {follow:.5f}")
+            # A positive peak closure misses widening. Compare both eyes with
+            # their own resting aperture at the same point in the draw cycle.
+            for eye in ("eyeL", "eyeR"):
+                drift = max(abs(r[eye] / neutral[r["frame"]][eye] - 1) for r in raised)
+                if drift > .001:
+                    failures.append(f"{name} gentle{side} changed {eye} by {drift:.3%}")
             for action in ("gentle" + side, "gentleBoth", "gentlePoints"):
                 early = second["still"][key] - second[action][key]
                 held = summary[action]["lift" + side]
