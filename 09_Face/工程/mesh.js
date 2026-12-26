@@ -5,8 +5,10 @@ function faceOffsets(face){
   const v=[face.chinX,face.chinY,face.cheekLX,face.cheekLY,face.cheekRX,face.cheekRY,
            face.noseX,face.noseY,face.lipX,face.lipY].map(n=>n??0);
   if(!v.every(Number.isFinite))throw Error('面部位移须为有限数值');
-  v.flesh=face.flesh||null;v.brow={'眉R':[face.browXR||0,face.browYR||0],'眉L':[face.browXL||0,face.browYL||0]};
-  return v.some(Boolean)||v.flesh||face.fx?v:null;
+  // 求解器按镜像画面分左右。画面左侧是原画的眉R，位移方向和眉形保持一致。
+  const left=[face.browXL||0,face.browYL||0],right=[face.browXR||0,face.browYR||0];
+  v.flesh=face.flesh||null;v.brow={'眉R':left,'眉L':right};
+  return v.some(Boolean)||v.flesh||face.fx||left.some(Boolean)||right.some(Boolean)?v:null;
 }
 
 function bindFaceOffsets({name,nx,ny},vertices){

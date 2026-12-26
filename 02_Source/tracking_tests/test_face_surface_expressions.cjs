@@ -132,6 +132,21 @@ test('calibrated winks move the corresponding mirrored eye, including its upload
   }
 });
 
+test('live brow offsets follow the mirrored texture on both axes',()=>{
+  const source=read('../../09_Face/工程/mesh.js').replace('/*FLESH*/','null');
+  const offsets=vm.runInNewContext(source+';faceOffsets');
+  // The two renderers read the same map. The screen-left texture is 眉R.
+  for(const [key,active,rest,dx] of [['L','眉R','眉L',3],['R','眉L','眉R',-3]]){
+    const brow=offsets({fx:{},['browX'+key]:dx,['browY'+key]:-8}).brow;
+    assert.deepEqual([...brow[active]],[dx,-8],active);
+    assert.deepEqual([...brow[rest]],[0,0],rest);
+  }
+  const inward=offsets({browXL:2,browXR:-2});
+  assert.deepEqual([...inward.brow['眉R']],[2,0]);
+  assert.deepEqual([...inward.brow['眉L']],[-2,0]);
+  assert.equal(offsets({}),null);
+});
+
 test('absolute brow channels independently translate the two brow textures',()=>{
   const down=live({}),left=pixels('眉R'),right=pixels('眉L');
   const a=live({brow_up:.5,browLeft:1,browRight:0});
