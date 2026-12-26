@@ -155,11 +155,13 @@ function makeLiveFace(M){
   let RR=null;                                                  // 真人毫米读数（real_read.js），没接上就只用下面按规则求的动作
   let whole=null;                                              // 看整张脸（face_read.js），给舌头、鼓腮、抿嘴作证；没加载好就各看各的
   let E=null;                                                  // 情绪融合（emotion_fuse.js），没接上也能照常用
+  const lidGap={L:1,R:1};
   function calibrate(sec=1.5){K?.calibrate();C?.calibrate();whole?.calibrate();RR?.calibrate();warm=[];calDone=0;calibrating=true;calSeconds=sec}
   function finish(){
     const col=f=>median(warm.map(f)),n=warm[0].Q.length;N=new Float64Array(n);const a=new Array(warm.length);for(let i=0;i<n;i++){for(let j=0;j<a.length;j++)a[j]=warm[j].Q[i];N[i]=median(a)}
     B0={};for(const k in warm[0].bs)B0[k]=col(r=>r.bs[k]);A0=[0,1,2].map(k=>col(r=>r.angle[k]));
     const op=warm.map(r=>r.px?r.px[4]+r.px[5]:0),m=median(op);PX0={eye:[0,1].map(k=>Math.max(.05,col(r=>r.px?r.px[4+k]:.2))),open:m||.3,iris:median(warm.filter((r,i)=>op[i]>.7*m).map(r=>(r.px[2]+r.px[3])/Math.max(.02,r.px[4]+r.px[5])))||.5,chin:col(r=>r.room[1])};
+    lidGap.L=lidGap.R=1;
     calibrating=false;warm=[];for(const k in filters)if(k!=='spring')filters[k].clear();last.fill(0);
   }
   // 眼睛睁开多少：上下眼皮的距离比眼宽，和本人平时比。平常说话、抬眼看东西就会有一成多的起伏，所以要明显超过才算瞪眼
@@ -197,7 +199,10 @@ function makeLiveFace(M){
       // 眼眶在画面里剩多大：几乎没了就是合上；一只明显比另一只小就是单眼
       const j=SIDE[s][1],left=px?px[4+j]/PX0.eye[j]:1,other=px?px[5-j]/PX0.eye[1-j]:1,wink=other>.55?step(.38,.62,(other-left)/other-.4*step(8,24,turn)):0;
       x[id['闭眼'+s]]=Math.max(step(.30,.54,bl-soften),1-step(.12,.36,left),wink*step(.12,.3,bl),.9*clip((-gap-1.5)/9,0,.62)*(1-.6*step(.2,.7,smile(s))));
-      const grow=slit(Q_,s)/Math.max(.05,slit(N,s))-1-.35*Math.max(0,rel('eyeLookUp'+W,.6)),lo=lerp(.16,.05,sense),hi=lerp(.55,.25,sense);
+      const ratio=slit(Q_,s)/Math.max(.05,slit(N,s));
+      // 单眼判定只在眼缝变化超过平静睁眼高度的 3% 时跟进，避免临界处的微动反复开合。
+      lidGap[s]=clip(lidGap[s],ratio-.03,ratio+.03);
+      const grow=ratio-1-.35*Math.max(0,rel('eyeLookUp'+W,.6)),lo=lerp(.16,.05,sense),hi=lerp(.55,.25,sense);
       x[id['瞪眼'+s]]=(.7*clip((grow-lo)/(hi-lo))+.3*clip((rel('eyeWide'+W)-lerp(.14,.04,sense))/lerp(.50,.25,sense)))*(1-step(.2,.5,x[id['闭眼'+s]]));
       x[id['下睑'+s]]=Math.max(.9*step(.05,.24,rel('eyeSquint'+W,.5)),clip(-(1.6*y([e[2],e[3]],s)+.7)/2.7,0,1));
     }
@@ -237,10 +242,27 @@ function makeLiveFace(M){
   function refine(w0,real){
     // 两边嘴角：新读数为主；原来那套左右差（lopsided）看出同一个方向时，帮它把幅度补足
     const mm=real.mm.slice(),cr=RR.names.indexOf('嘴角高 右'),cl=RR.names.indexOf('嘴角高 左'),d0=mm[cr]-mm[cl],v=3*(info.side||0);if(v*d0>=0||Math.abs(d0)<SIDE_HELP[0]){const m=(mm[cr]+mm[cl])/2,d=Math.sign(v||d0)*Math.max(Math.abs(d0),Math.min(Math.abs(v),SIDE_HELP[1]*Math.abs(d0)+SIDE_HELP[2]));mm[cr]=m+d/2;mm[cl]=m-d/2}
-    // 眼睛闭了几成：每个人眼睛大小不同，按「几成」跟，不按毫米跟。快速眨眼照旧走最快的那路（保证眨到底），闭着超过四分之一秒才换成新读数，半眯和闭死才分得清
-    w0=w0.slice();const shut=['L','R'].map(k=>{const b=clip(w0[id['闭眼'+k]]),m=real.mm[RR.names.indexOf('睁眼 '+(k==='L'?'左':'右'))],c=clip(1.12*Math.max(0,-m)/lidWay(k));return [b,lerp(c,1,step(.6,.85,c)*step(.6,.9,b))]});
-    if(Math.abs(shut[0][0]-shut[1][0])<.3&&Math.abs(shut[0][1]-shut[1][1])<.25)shut[0][1]=shut[1][1]=(shut[0][1]+shut[1][1])/2;
-    ['L','R'].forEach((k,i)=>{const [b,c]=shut[i],h=lidHeld[k]=Math.max(b,c)>.25?Math.min(1,(lidHeld[k]||0)+dt):0,go=real.ok*step(.2,.42,h);w0[id['闭眼'+k]]=lerp(w0[id['闭眼'+k]],c,go);shut[i]=lerp(b,c,go)});
+    // 快速眨眼先用闭眼读数，持续闭眼后再按各自眼睑行程区分半眯和全闭。
+    w0=w0.slice();
+    const shut=['L','R'].map(k=>{
+      const b=clip(w0[id['闭眼'+k]]);
+      const m=real.mm[RR.names.indexOf('睁眼 '+(k==='L'?'左':'右'))],c=clip(1.12*Math.max(0,-m)/lidWay(k));
+      return [b,lerp(c,1,step(.6,.85,c)*step(.6,.9,b))];
+    });
+    // 毫米估计有时会把单眼闭合看成双眼半眯。两侧眼缝也确认一闭一开时，保留原来的左右差。
+    const diff=shut[0][0]-shut[1][0];
+    let wink=step(.45,.75,Math.abs(diff));
+    if(wink){
+      const closed=diff>0?lidGap.L:lidGap.R,open=diff>0?lidGap.R:lidGap.L;
+      wink*=(1-step(.2,.4,closed))*step(.55,.8,open);
+    }
+    info.wink=wink;
+    if(Math.abs(diff)<.3&&Math.abs(shut[0][1]-shut[1][1])<.25)shut[0][1]=shut[1][1]=(shut[0][1]+shut[1][1])/2;
+    ['L','R'].forEach((k,i)=>{
+      const [b,c]=shut[i],h=lidHeld[k]=Math.max(b,c)>.25?Math.min(1,(lidHeld[k]||0)+dt):0;
+      const go=real.ok*step(.2,.42,h)*(1-wink);
+      w0[id['闭眼'+k]]=lerp(w0[id['闭眼'+k]],c,go);shut[i]=lerp(b,c,go);
+    });
     const x=RR.fit(w0,mm,real.ok,id),air=clip(Math.max(w0[id['腮鼓L']],w0[id['腮鼓R']])*1.4);
     ['L','R'].forEach((k,i)=>x[id['瞪眼'+k]]*=1-step(.06,.25,shut[i]));   // 闭着的时候不许「瞪眼」来抵消
     for(const j of SKIN){const k=names[j].replace('微',''),eye=k[0]==='下'||k[0]==='瞪';x[j]=euro('真'+names[j],x[j],k[0]==='眉'?1.3:eye?1.6:2.6,k[0]==='眉'?1.2:eye?1.8:3.4);if(!'眉瞪下皱鼻'.includes(k[0]))x[j]*=1-air}
@@ -374,7 +396,8 @@ function makeLiveFace(M){
     info.away=Math.max(Math.abs(a[0]),1.2*Math.abs(a[1]));const keep=gaze,g=look(r.bs,r.px),raw=gaze;gaze=g;const q=read(w,a[0]);q.judge=judged(w);mouth(w,a[0]);rig(q);moods(q);chin();gaze=raw;q.gaze=g;
     // 平静的时候慢慢跟上光线、坐姿带来的小变化，零点不会越用越偏
     let most=0;for(let j=0;j<names.length;j++)most=Math.max(most,Math.abs(w[j]));// 鼓着腮、抿着嘴、舌头伸着的时候不算平静，免得停久了被当成平常脸
-    const plain=!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
+    // 保持单眼闭合时，即使头和嘴长时间不动，也不能把闭着的眼睛学成新零点。
+    const plain=!(sharp&&info.wink)&&!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
     if(plain&&most<.22&&hyp(...a)<7){const k=1-Math.exp(-dt/25);for(let i=0;i<Q.length;i++)N[i]+=k*(Q[i]-N[i]);for(const n in B0)B0[n]+=k*(r.bs[n]-B0[n]);whole?.settle(k);RR?.settle(k)}
     // 换了坐姿、低头看别处，脸会一直停在和校准时不一样的样子。几秒都没怎么动、也没做很重的表情，就当成新的平常脸，慢慢认过去
     let move=0,top=0;for(let j=0;j<names.length;j++){if(names[j].startsWith('闭眼'))continue;move=Math.max(move,Math.abs(q0[j]-(info.was?info.was[j]:q0[j]))/dt);top=Math.max(top,Math.abs(q0[j]))}
