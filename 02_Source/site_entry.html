@@ -1,0 +1,67 @@
+<style>
+body{margin:0;background:#e9eef2;color:#263b50;font:16px/1.6 system-ui,"PingFang SC",sans-serif}
+main{display:grid;place-content:center;text-align:center;min-height:90vh}
+progress{width:min(65vw,280px);height:6px;accent-color:#426a94}
+a{color:inherit}
+</style></head>
+<body><main><p id="status" role="status">正在加载角色…</p><progress aria-label="角色资源"></progress>
+<a href="" hidden>重新加载</a><noscript>请开启 JavaScript 后重新加载。</noscript></main>
+<script type="module">
+const entry=__ENTRY__;
+const hosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
+const bar=document.querySelector('progress');
+async function read(url,signal){
+  const ctrl=new AbortController();
+  const timeout=url===entry.local?45000:5000;
+  let timer;
+  function watch(){clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),timeout)}
+  try{
+    watch();
+    const r=await fetch(url,{signal:signal?AbortSignal.any([ctrl.signal,signal]):ctrl.signal,
+      priority:'high',cache:'force-cache',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+    if(!r.ok)throw Error('HTTP '+r.status);
+    const buf=new Uint8Array(entry.size),reader=r.body.getReader();
+    let at=0;
+    for(;;){
+      const {value,done}=await reader.read();
+      if(done)break;
+      watch();buf.set(value,at);at+=value.length;
+      bar.value=Math.max(bar.value,at/entry.size);
+    }
+    if(at!==entry.size)throw Error('Incomplete player');
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));
+    if(Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('')!==entry.sha)throw Error('Invalid player');
+    return buf;
+  }finally{clearTimeout(timer);ctrl.abort()}
+}
+async function load(){
+  if(location.href.startsWith(entry.site)){
+    const race=new AbortController();
+    try{
+      return await Promise.any(hosts.map(host=>read(host+entry.path,race.signal)));
+    }catch{bar.value=0}
+    finally{race.abort()}
+  }
+  return read(entry.local);
+}
+try{
+  const bytes=await load();
+  const at=4+new DataView(bytes.buffer).getUint32(0,true);
+  const text=new Blob([bytes.subarray(4,at)]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const html=await new Response(text).text();
+  // Authenticate the complete document above before parsing it or running its scripts.
+  const doc=new DOMParser().parseFromString(html,'text/html');
+  window.initialPortrait=bytes.buffer.slice(at);
+  document.replaceChild(doc.documentElement,document.documentElement);
+  for(const old of document.querySelectorAll('script:not([type]),script[type="module"]')){
+    const script=document.createElement('script');
+    if(old.type)script.type=old.type;
+    script.textContent=old.textContent;
+    old.replaceWith(script);
+  }
+  if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}catch{
+  document.querySelector('#status').textContent='角色加载失败，请检查网络后重试。';
+  document.querySelector('a').hidden=false;
+}
+</script></body></html>

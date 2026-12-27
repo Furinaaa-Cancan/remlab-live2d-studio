@@ -95,6 +95,7 @@ jobs:
             /02_Source/
             /03_Assets/Face/
             /03_Assets/Hands/
+            /03_Assets/Web/
             /03_Assets/Workflow/
             /04_Media/HandJointCheck.mp4
             /05_Artwork/Layers.html
@@ -124,6 +125,10 @@ jobs:
         run: python -m playwright install --with-deps --only-shell chromium
       - name: Exercise both players with Chromium's synthetic camera
         run: python3 02_Source/tracking_tests/check_live_web.py --synthetic "$RUNNER_TEMP/player/dist"
+      - name: Verify the small public entry, CDN packs and same-origin recovery
+        run: |
+          python3 02_Source/site_entry.py "$RUNNER_TEMP/player/dist" --revision "$GITHUB_SHA"
+          python3 02_Source/tracking_tests/check_entry.py "$RUNNER_TEMP/player/dist"
       # Only the manual Pages workflow requests an artifact. PRs never upload one.
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: inputs.upload_pages && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
