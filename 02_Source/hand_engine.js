@@ -233,10 +233,11 @@ const HandEngine=(()=>{
       const interval=cpu?(moving?48:85):60;
       const due=first.length&&(!hadHand||dt>=interval);
       hadHand=first.length>0;
-      // Only a fresh body sample may drive the arm. Give a late worker one
-      // extra interval to catch up before duplicating its GPU work here.
+      // Give a delayed worker one extra interval from the last accepted
+      // sample. A stream of stale replies must not keep renewing that grace.
+      // Once independent checks start, keep their cadence until recovery.
       const fresh=!image&&ext&&t-ext.t<95;
-      const needPose=image||!ext||t-ext.t>=190;
+      const needPose=image||!ext||(!fresh&&(ownPose||dt>=190));
       if(fresh&&ext.t>lastBody&&(first.length||follow)){
         adopt(ext,t);ownPose=false;
         if(nearHead(bitmap.width,bitmap.height,first)){
