@@ -1,6 +1,9 @@
-// Same-origin, content-addressed resources. Workers transfer their input;
+// Shared, content-addressed resources. Workers transfer their input;
 // give each consumer a copy while sharing one network request per asset.
 const files=__MANIFEST__;
+// Only the public Pages deployment contacts the pinned runtime CDN.
+// Local builds and other deployments stay fully self-contained.
+const mirrors=location.href.startsWith(__PUBLIC_SITE__)?__MIRRORS__:{};
 const meter=document.getElementById('live-meter');
 const text=meter.querySelector('span'),bar=meter.querySelector('progress');
 const loading=new Map(),received=new Map(),done=new Set(),errors=new Set();
@@ -105,7 +108,11 @@ function progress(){
   }
   const parts=groups[stage].flatMap(id=>files[id]);
   const size=parts.reduce((n,[,length])=>n+length,0);
-  const bytes=parts.reduce((n,[url])=>n+(received.get(url)||0),0);
+  const bytes=groups[stage].reduce((n,id)=>{
+    const mirror=mirrors[id];
+    const local=files[id].reduce((sum,[url])=>sum+(received.get(url)||0),0);
+    return n+(mirror&&received.get(mirror[0])||local);
+  },0);
   const percent=Math.min(100,Math.floor(bytes/size*100));
   text.textContent=(retrying?'重试中 · ':'')+labels[stage]+(percent===100?'准备中':'加载 '+percent+'%')+' · '+time;
   bar.value=percent;bar.hidden=false;
@@ -115,20 +122,20 @@ function show(){
   if(!ticker)ticker=setInterval(progress,200);
   progress();
 }
-async function transfer(url,data,priority){
+async function transfer(url,data,priority,hash){
   const size=data.byteLength;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
     let timer;
     const watch=()=>{
       clearTimeout(timer);
-      timer=setTimeout(()=>controller.abort(),45000);
+      timer=setTimeout(()=>controller.abort(),hash?3000:45000);
     };
     if(attempt)retrying++;
     try{
       watch();
       const response=await fetch(url,{signal:controller.signal,cache:attempt?'reload':'force-cache',
-        priority});
+        priority, ...(hash?{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}:{})});
       if(!response.ok)throw Error(url+' HTTP '+response.status);
       // The manifest contains decoded lengths. HTTP gzip must not be
       // counted a second time in progress percentages.
@@ -141,8 +148,14 @@ async function transfer(url,data,priority){
         received.set(url,pos);
       }
       if(pos!==size)throw Error(url+' 下载不完整');
+      if(hash){
+        const digest=await crypto.subtle.digest('SHA-256',data);
+        if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==hash)throw Error('运行库校验失败');
+      }
       return;
     }catch(e){
+      controller.abort();
+      if(hash)throw e;
       if(attempt||!navigator.onLine)throw new Error('资源下载失败，请检查网络后重试。',{cause:e});
       received.set(url,0);
     }finally{
@@ -151,12 +164,17 @@ async function transfer(url,data,priority){
     }
   }
 }
-// One shared download window. Three slots fit the three chunks of a
+// Three same-origin slots, separate from the CDN. Three chunks fit a
 // tracker, so a free slot can start pose while the other hand chunks finish.
 const queue=[];
 let active=0;
 async function download(url,bytes,priority){
-  if(active===3)await new Promise(resolve=>queue.push(resolve));
+  if(active===3)await new Promise(resolve=>{
+    // A runtime fallback is needed by every detector, even if the model
+    // queue has already filled while waiting for the CDN.
+    if(priority==='high')queue.unshift(resolve);
+    else queue.push(resolve);
+  });
   else active++;
   try{await transfer(url,bytes,priority)}
   finally{
@@ -179,6 +197,18 @@ async function assemble(id){
   const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
   const data=new Uint8Array(size);
   const priority=id==='scene'||groups.face.includes(id)?'high':'auto';
+  const mirror=mirrors[id];
+  if(mirror){
+    const [url,hash]=mirror;
+    try{
+      await transfer(url,data,priority,hash);
+      return data.buffer;
+    }catch{
+      // The local chunks cover the entire buffer, including any bytes from
+      // a truncated or invalid CDN response. Never hand partial data to a worker.
+      received.delete(url);
+    }
+  }
   let offset=0;
   await Promise.all(parts.map(([url,length])=>{
     const start=offset;offset+=length;
