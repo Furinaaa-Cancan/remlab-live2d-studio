@@ -246,6 +246,9 @@ def check(dist, *, synthetic=False):
                 wait_for_frames(page, "Facecap.stats.frames>=4")
                 if not synthetic:
                     page.wait_for_function("Facecap.last()?.present")
+                # Hold every pose chunk until the hand worker has returned a
+                # frame. No hands in the test pattern is a valid detection.
+                wait_for_frames(page, "Handcap.ready && !!Handcap.last()")
                 assert not page.evaluate("!!Facecap.bodyStats.frames")
                 body.set()
                 wait_for_frames(page, "Handcap.ready && Facecap.bodyStats.frames>5")

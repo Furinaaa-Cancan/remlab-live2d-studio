@@ -241,10 +241,11 @@ const FaceEngine=(()=>{
 
     function step(){
       if(globalThis.LiveAssets?.stageVisible===false||video.readyState<2||video.currentTime===lastStamp)return;
+      if(globalThis.LiveAssets?.pacing?.skip(video.currentTime,pose))return;
       if(pose&&performance.now()-lastTs<(!worker||stats.delegate==='CPU'?75:28))return;
       if(worker){
         // One frame in flight at most; remember that a newer one came and grab it when free.
-        if(busy){pending=!pose;return}
+        if(busy){pending=!pose||!!globalThis.LiveAssets?.pacing?.active;return}
         lastStamp=video.currentTime;send();return;
       }
       if(!landmarker)return;
@@ -264,7 +265,15 @@ const FaceEngine=(()=>{
       try{
         bitmap=await createImageBitmap(video,vw>1280?{resizeWidth:1280,resizeHeight:Math.round(vh*1280/vw),resizeQuality:'medium'}:undefined);
       }catch(e){if(w===worker)busy=false;return}
-      if(sid!==session||w!==worker||!running){bitmap.close();if(w===worker)busy=false;return}
+      // Snapshot the same frame as the hands, but give their detector the
+      // first part of the 33 ms frame before queueing face and pose on the GPU.
+      if(stats.delegate==='GPU'&&globalThis.LiveAssets?.pacing?.active){
+        const delay=12-(performance.now()-t);
+        if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+      }
+      if(sid!==session||w!==worker||!running||globalThis.LiveAssets?.stageVisible===false){
+        bitmap.close();if(w===worker)busy=false;return;
+      }
       inflight={id:++frameId,t,sid};
       inflight.frame=frame;
       const job=prober?.busy?null:prober;

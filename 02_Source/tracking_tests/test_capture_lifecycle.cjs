@@ -5,6 +5,65 @@ const fs=require('node:fs'),vm=require('node:vm');
 const read=name=>fs.readFileSync(require.resolve('../'+name+'.js'),'utf8');
 const flush=()=>new Promise(setImmediate);
 
+test('camera pacing ignores warm-up spikes, backs off in stages and recovers',()=>{
+  const boot=read('capture_boot');
+  const source=boot.slice(boot.indexOf('function capturePacing()'),boot.indexOf('const pacing='));
+  let now=0;
+  const pace=vm.runInNewContext(source+';capturePacing()',{performance:{now:()=>now}});
+  function report(n,cost,period=33.33){
+    for(let i=0;i<n;i++){now+=period;pace.observe(cost,period,true)}
+  }
+  report(1,350);report(20,18);
+  assert.ok(!pace.limitDraw);
+  report(10,60);
+  assert.ok(pace.limitDraw);
+  assert.ok(!pace.skip(1,false)&&!pace.skip(1,true));
+  report(25,60);
+  const skipFace=pace.skip(2,false);
+  assert.notEqual(pace.skip(2,true),skipFace);
+  assert.equal(pace.skip(2,false),skipFace);
+  assert.notEqual(pace.skip(3,false),skipFace);
+  report(85,15);
+  assert.ok(!pace.limitDraw);
+  report(50,64);
+  assert.ok(pace.limitDraw);
+  now+=500;pace.observe(10,33,false);
+  assert.ok(!pace.active&&!pace.limitDraw);
+  report(50,52,66.67);
+  assert.ok(!pace.limitDraw);
+  pace.reset();assert.ok(!pace.active);
+});
+
+test('a delayed GPU snapshot cannot escape a stopped or hidden camera',async()=>{
+  const timers=[],sent=[],released=[];
+  let tick,now=500;
+  const LiveAssets={stageVisible:true,pacing:{active:true,skip:()=>false}};
+  const video={readyState:3,videoWidth:1280,videoHeight:720,currentTime:1,
+    requestVideoFrameCallback(cb){tick=cb;return 1},cancelVideoFrameCallback(){}};
+  class Worker{
+    postMessage(data){
+      if(data.type==='init')queueMicrotask(()=>this.onmessage({data:{type:'ready',delegate:'GPU'}}));
+      else sent.push(data);
+    }
+    terminate(){}
+  }
+  const engine=vm.runInNewContext(read('face_engine')+';FaceEngine.create({bytes:async()=>new ArrayBuffer(1)})',{
+    Worker,URL,Blob,AbortController,LiveAssets,performance:{now:()=>now},
+    setTimeout:(cb,ms)=>{if(ms<=33)timers.push(cb)},clearTimeout(){},
+    createImageBitmap:async v=>{const t=v.currentTime;return {close:()=>released.push(t)}}
+  });
+  await engine.load();
+  engine.start(video,assert.fail);tick();await flush();
+  engine.stop();engine.start(video,assert.fail);
+  timers.shift()();await flush();
+  now+=34;video.currentTime=2;tick();await flush();
+  LiveAssets.stageVisible=false;timers.shift()();await flush();
+  assert.deepEqual(released,[1,2]);assert.equal(sent.length,0);
+  LiveAssets.stageVisible=true;now+=34;video.currentTime=3;tick();await flush();
+  timers.shift()();await flush();
+  assert.equal(sent.length,1);engine.close();
+});
+
 test('a callback dequeued before stop cannot duplicate the next camera loop',async()=>{
   let worker,n=0;
   const callbacks=new Map(),frames=[],seen=[],LiveAssets={stageVisible:true};

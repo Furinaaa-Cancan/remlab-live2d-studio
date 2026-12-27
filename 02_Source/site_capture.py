@@ -257,6 +257,10 @@ def pack_grid(grids, layer, key, raw):
     values = origin.transpose(0, 3, 1, 2).copy()
     values[:, :, 1:] -= values[:, :, :-1]
     values[:, :, :, 1:] -= values[:, :, :, :-1]
+    # ZigZag keeps both small positive and negative deltas in the low byte.
+    # The high byte planes then compress as long runs of zeroes.
+    signed = values.view(f"<i{values.itemsize}")
+    values = (signed << 1) ^ (signed >> (8 * values.itemsize - 1))
     layer[key] = [len(grids), values.size]
     grids.extend(values.view("u1").reshape(-1, values.itemsize).T.tobytes())
 
@@ -471,6 +475,10 @@ def player_page(player, write, workflow, mood):
     def external(match):
         key, encoded = match.groups()
         data = b64decode(encoded, validate=True)
+        # The .task archives contain mostly half-precision weights. Group the
+        # two byte planes so HTTP gzip can compress the repeated high bytes.
+        if key in ("hand", "pose", "face"):
+            data = data[1::2] + data[::2]
         # Split only the three large binaries. The original bytes are joined
         # before worker transfer. HTTP compression stays the CDN's job.
         parts = assets["mp-" + key] = (
@@ -567,14 +575,12 @@ def player_page(player, write, workflow, mood):
         f'<link rel="preload" href="{assets["scene"][0][0]}" as="fetch" '
         'crossorigin fetchpriority="high">'
     )
-    css = preload
+    page = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">' + preload, 1)
     # Below the scrolling controls, so the way to the poster is always in view.
     footer = "  </div>\n </aside>"
     if page.count(footer) != 1:
         raise ValueError("Missing controls footer")
-    page = page.replace(footer, "  </div>\n" + links + "\n </aside>").replace(
-        "</head>", css + "</head>"
-    )
+    page = page.replace(footer, "  </div>\n" + links + "\n </aside>")
     if page.count("</main>") != 1:
         raise ValueError("Missing player end")
     page = page.replace("</main>", "</main>\n" + workflow, 1)
