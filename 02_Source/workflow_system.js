@@ -25,7 +25,7 @@ const seen = (el, on, off, threshold = .35) => new IntersectionObserver(entries 
 
 // ---- Navigation: mark the part on screen.
 const links = [...root.querySelectorAll('.wf-nav a')];
-const marks = links.map(a => root.querySelector(a.getAttribute('href')));
+const marks = links.map(a => root.querySelector(a.hash));
 let queued = false;
 function locate() {
   queued = false;

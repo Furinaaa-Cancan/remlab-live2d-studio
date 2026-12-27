@@ -81,12 +81,16 @@ test('the published decoder restores every hand sample, wind field and nine-view
   }
 });
 
-test('only the verified small module races, each larger CDN file is fetched once',async()=>{
+function loadAssets(request,local=false){
   const site='https://furinaaa-cancan.github.io/remlab-live2d-studio/';
   const config=page.slice(page.indexOf('const files='),page.indexOf('const meter='));
   const source=page.slice(page.indexOf('async function transfer('),page.indexOf('window.LiveAssets='));
   const load=new Function('location','fetch',config+
-    'const received=new Map(),groups={face:[]};let retrying=0;'+source+';return {assemble,mirrors}');
+    'const received=new Map(),groups={face:[]};let retrying=0;'+source+';return {assemble,mirrors,received}');
+  return load({href:local?'http://localhost:8080/':site+'columbina/'},request);
+}
+
+test('healthy CDN files download once, only failing files try the other host before same-origin',async()=>{
   const keys=['mp-bundle','mp-wasm','mp-loader','mp-face','mp-hand','mp-pose'];
   const local=new Map(),original=new Map();
   for(const key of keys){
@@ -95,7 +99,7 @@ test('only the verified small module races, each larger CDN file is fetched once
     const id='<script id="'+key+'" type="application/octet-stream">';
     original.set(key,Buffer.from(standalone.split(id)[1].split('</script>')[0],'base64'));
   }
-  for(const mode of ['mainland','global','corrupt','short','unreachable','localhost']){
+  for(const mode of ['mainland','global','recover','corrupt','short','unreachable','localhost']){
     const seen=[],fallback=[];
     const winner=mode==='global'?'cdn.jsdelivr.net':'cdn.jsdmirror.com';
     const request=async(url,options)=>{
@@ -106,10 +110,17 @@ test('only the verified small module races, each larger CDN file is fetched once
       if(mode==='unreachable')throw new TypeError('Network failure');
       const data=Buffer.from(original.get(key));
       // A fast invalid bundle must not win, even at the right length.
-      if(hostname!==winner||mode==='corrupt'&&key==='mp-hand')data[0]^=1;
+      if(mode==='recover'&&key!=='mp-bundle'){
+        if(hostname===winner){
+          if(key==='mp-loader')throw new TypeError('Network failure');
+          if(key==='mp-wasm')return new Response(null,{status:503});
+          if(key==='mp-face')return new Response(data.subarray(1));
+          data[0]^=1;
+        }
+      }else if(hostname!==winner||mode==='corrupt'&&key==='mp-hand')data[0]^=1;
       return new Response(mode==='short'&&key==='mp-pose'?data.subarray(1):data);
     };
-    const {assemble,mirrors}=load({href:mode==='localhost'?'http://localhost:8080/':site+'columbina/'},request);
+    const {assemble,mirrors}=loadAssets(request,mode==='localhost');
     await Promise.all(keys.map(async key=>{
       const actual=await assemble(key);
       assert.ok(original.get(key).equals(Buffer.from(actual)),key+' '+mode);
@@ -123,12 +134,108 @@ test('only the verified small module races, each larger CDN file is fetched once
     assert.deepEqual(probes.map(r=>r.hostname).sort(),['cdn.jsdelivr.net','cdn.jsdmirror.com']);
     assert.ok(probes.every(r=>r.options.signal.aborted));
     const large=seen.filter(r=>r.key!=='mp-bundle');
-    assert.deepEqual(large.map(r=>r.key).sort(),allLocal?[]:keys.slice(1).sort());
-    assert.ok(large.every(r=>r.hostname===winner));
+    for(const key of keys.slice(1)){
+      const hosts=large.filter(r=>r.key===key).map(r=>r.hostname);
+      const retryCDN=mode==='recover'||key===retry;
+      assert.deepEqual(hosts,allLocal?[]:retryCDN?[winner,'cdn.jsdelivr.net']:[winner],mode+' '+key);
+    }
     for(const {options} of seen){
       assert.equal(options.referrerPolicy,'no-referrer');
       assert.equal(options.credentials,'omit');
       assert.equal(options.redirect,'error');
     }
   }
+});
+
+test('a stalled or trickling download keeps both CDN requests until verification or timeout',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  async function tick(ms){
+    t.mock.timers.tick(ms);
+    await new Promise(setImmediate);
+  }
+  const probe=parts('mp-bundle')[0],key='mp-pose';
+  const id='<script id="'+key+'" type="application/octet-stream">';
+  const bytes=Buffer.from(standalone.split(id)[1].split('</script>')[0],'base64');
+  const local=parts(key);
+  for(const mode of ['primary','backup','trickle','idle']){
+    const peers=[],fallback=[];
+    const {assemble,mirrors,received}=loadAssets(async(url,{signal})=>{
+      const index=files[key].findIndex(([part])=>part===url);
+      if(index>=0){fallback.push(url);return new Response(local[index])}
+      const {hostname,pathname}=new URL(url);
+      if(pathname===mirrors['mp-bundle'][0]){
+        if(hostname==='cdn.jsdelivr.net')throw Error('probe unavailable');
+        await new Promise(resolve=>setTimeout(resolve,4000));
+        return new Response(probe);
+      }
+      return new Response(new ReadableStream({
+        start(stream){
+          peers.push({hostname,stream,signal,pos:0});
+          signal.addEventListener('abort',()=>stream.error(signal.reason));
+        }
+      }));
+    });
+    function send(peer,end){
+      peer.stream.enqueue(bytes.subarray(peer.pos,end));
+      peer.pos=end;
+      if(end===bytes.length)peer.stream.close();
+    }
+    const bundle=assemble('mp-bundle');
+    await tick(4000);
+    assert.ok(probe.equals(Buffer.from(await bundle)));
+    const result=assemble(key);
+    await tick(0);
+    const first=peers[0];
+    // Receive a chunk after two seconds, then either stall or keep dribbling.
+    const trickle=mode==='trickle';
+    for(let i=1;i<=(trickle?4:1);i++){
+      await tick(2000);
+      send(first,i);
+      await tick(0);
+    }
+    await tick(trickle?1999:2999);
+    assert.equal(peers.length,1);
+    await tick(1);
+    assert.deepEqual(peers.map(p=>p.hostname),['cdn.jsdmirror.com','cdn.jsdelivr.net']);
+    assert.ok(peers.every(p=>!p.signal.aborted));
+    const second=peers[1];
+    send(second,8);await tick(0);
+    assert.equal(received.get(key),8);
+    if(trickle){
+      for(let i=0;i<15;i++){
+        for(const peer of peers)if(!peer.signal.aborted)send(peer,peer.pos+1);
+        await tick(0);await tick(2000);
+        if(i<14)assert.equal(fallback.length,0);
+      }
+    }else if(mode==='idle'){
+      await tick(9000);
+      assert.ok(first.signal.aborted&&!second.signal.aborted);
+      assert.equal(fallback.length,0);
+      await tick(3000);
+    }else send(mode==='primary'?first:second,bytes.length);
+    assert.ok(bytes.equals(Buffer.from(await result)),mode);
+    assert.ok(peers.every(p=>p.signal.aborted));
+    await tick(60000);
+    assert.equal(peers.length,2);
+    assert.deepEqual(fallback,trickle||mode==='idle'?files[key].map(([url])=>url):[]);
+  }
+});
+
+test('two stalled bundle probes give the same-origin module a turn after nine seconds',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [bundle]=parts('mp-bundle'),probes=[];
+  let fallback=0;
+  const {assemble}=loadAssets(async(url,{signal})=>{
+    if(url===files['mp-bundle'][0][0]){fallback++;return new Response(bundle)}
+    probes.push(signal);
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+  });
+  const result=assemble('mp-bundle');
+  t.mock.timers.tick(8999);
+  assert.equal(probes.length,2);
+  assert.ok(probes.every(signal=>!signal.aborted));
+  t.mock.timers.tick(1);
+  assert.ok(bundle.equals(Buffer.from(await result)));
+  assert.ok(probes.every(signal=>signal.aborted));
+  assert.equal(fallback,1);
 });
