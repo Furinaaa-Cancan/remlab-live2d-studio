@@ -167,7 +167,7 @@ def check(dist, *, synthetic=False):
     broken = sorted(dist.glob("wasm-*.bin"))[1].name
     expected = {f.name: 2 if f.name == broken or f.name.startswith("face-") else 1
                 for f in dist.glob("*.bin") if not f.name.startswith("columbina-")}
-    portrait, body = Event(), Event()
+    portrait, face, hand, body = Event(), Event(), Event(), Event()
 
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -189,9 +189,13 @@ def check(dist, *, synthetic=False):
                 portrait.wait()
             if key == "pose":
                 body.wait()
-            if key == "face" and requests[key] == 1:
-                self.send_error(503)
-                return
+            if key == "hand":
+                hand.set()
+            if key == "face":
+                if requests[key] == 1:
+                    self.send_error(503)
+                    return
+                face.wait()
             super().do_GET()
 
     with ThreadingHTTPServer(
@@ -241,6 +245,9 @@ def check(dist, *, synthetic=False):
                 }""")
                 assert not any(requests[key] for key in CAMERA)
                 page.click("#cam-toggle")
+                # A stalled face retry must not block unused download slots.
+                assert hand.wait(15), "Hand download waited for the face response"
+                face.set()
                 # The synthetic feed has no person. Both modes must process
                 # real frames, but only the local recording can yield a pose.
                 wait_for_frames(page, "Facecap.stats.frames>=4")
@@ -300,6 +307,7 @@ def check(dist, *, synthetic=False):
                 print("Capture, retry, shared assets, offscreen pause and resume, both players and hand figures passed.")
         finally:
             portrait.set()
+            face.set()
             body.set()
             server.shutdown()
 
