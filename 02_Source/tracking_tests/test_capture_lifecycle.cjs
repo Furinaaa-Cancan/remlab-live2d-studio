@@ -178,12 +178,9 @@ test('a slow main-thread fallback closes its old model even if the page has alre
   engine.close();assert.equal(model.closed,2);
 });
 
-test('snapshot and transport latency spend the hand budget before optional inferences',async()=>{
-  // Execute the real worker against empty detections on two monotonic clocks.
-  const bundle='data:text/javascript,'+encodeURIComponent(`
-    export const HandLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:[]})})};
-    export const PoseLandmarker={createFromOptions:async()=>({})};
-  `);
+// Exercise the actual worker on two monotonic clocks with synthetic models.
+async function handWorker(models){
+  const bundle='data:text/javascript,'+encodeURIComponent(models);
   let now=2000,capture=0,transfer=0,closed=0;
   const clock=timeOrigin=>({timeOrigin,now:()=>now-timeOrigin});
   class Blob{constructor([src]){this.src=src}}
@@ -211,9 +208,24 @@ test('snapshot and transport latency spend the hand budget before optional infer
     }
   });
   await engine.load();
+  await flush();
+  return {
+    get closed(){return closed},
+    close:engine.close,
+    run(dt,options,snap=0,delivery=0){
+      now+=dt;capture=snap;transfer=delivery;
+      return engine.detect({},now-1000,options);
+    }
+  };
+}
+
+test('snapshot and transport latency spend the hand budget before optional inferences',async()=>{
+  const engine=await handWorker(`
+    export const HandLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:[]})})};
+    export const PoseLandmarker={createFromOptions:async()=>({})};
+  `);
   async function run(snap,delivery,budget){
-    now+=150;capture=snap;transfer=delivery;
-    const result=await engine.detect({},now-1000,{budget});
+    const result=await engine.run(150,{budget},snap,delivery);
     assert.equal(result.base,0);
     return result.retry;
   }
@@ -222,7 +234,38 @@ test('snapshot and transport latency spend the hand budget before optional infer
   assert.equal(await run(1,45,40),false);
   assert.equal(await run(2,2,40),true);
   assert.equal(await run(45,45,undefined),true);
-  assert.equal(closed,5);
+  assert.equal(engine.closed,5);
+  engine.close();
+});
+
+test('a stream of late poses cannot suppress independent arm checks indefinitely',async()=>{
+  const engine=await handWorker(`
+    const pts=Array(33).fill({x:.5,y:.4});
+    export const HandLandmarker={createFromOptions:async()=>({detectForVideo:()=>({
+      landmarks:[pts,pts],worldLandmarks:[pts,pts],
+      handedness:['Left','Right'].map(categoryName=>[{categoryName,score:.9}])
+    })})};
+    export const PoseLandmarker={createFromOptions:async()=>({detectForVideo:()=>({landmarks:[pts]})})};
+  `);
+  let t=1000;
+  const frame=age=>{
+    t+=33;
+    return engine.run(33,{assist:false,body:{t:t-age,pts:Array(9).fill({x:.2,y:.3})}});
+  };
+  const good=await frame(33);
+  assert.equal(good.body[0].x,.2);
+  assert.equal(good.ownPose,false);
+  await frame(66);
+  assert.equal((await frame(99)).body,undefined); // Allow a single late frame.
+  for(let i=0;i<90;i++){
+    const r=await frame(100+33*(i%3));
+    if(i<3)continue; // Allow time for the previous good sample to expire.
+    assert.ok(r.ownPose && r.bodyAge<95);
+    assert.equal(r.body[0].x,.5);
+  }
+  const recovered=await frame(12);
+  assert.equal(recovered.ownPose,false);
+  assert.equal(recovered.body[0].x,.2);
   engine.close();
 });
 
