@@ -88,3 +88,29 @@ The newer face and emotion algorithm has one copy, in [`09_Face`](../09_Face/REA
 | `hand_model.py`、`hand_model_worker.py`、`hand_direct.py`、`hand_direct_worker.py`、`hand_toon.py` | 只在本机运行的三维手部试验 · Local 3D hand trials |
 | `dance_movie.py`、`drag_movie.py`、`studio_movie.py` | 录制 `04_Media` 的演示视频 · Record the demo clips |
 | `requirements.txt`、`requirements-tools.txt` | 打包和测试依赖 · Build and test dependencies |
+
+### 双角色表情对照 · Paired expression measurements
+
+按[本地验证](../CONTRIBUTING.md)准备依赖，在仓库根目录运行下列命令。最后一行可加 `--channel chrome` 使用本机 Chrome。每次选一个新的输出目录。
+
+Install the [test dependencies](../CONTRIBUTING.md) and run from the repository root. Use a fresh output directory each time. Append `--channel chrome` to the last command for an installed Chrome.
+
+```sh
+out="$(mktemp -d)"
+python3 02_Source/site_capture.py --dist "$out/dist"
+python3 02_Source/tracking_tests/measure_expressions.py "$out/dist" "$out/results"
+```
+
+两页的「新表情」用同一组正面关键点和表情分数，按 30 Hz 回放。每组先用 90 帧中性脸校准。左右按镜像预览的画面方向。结果包含逐帧 CSV、第 24 帧截图、单眼第 4 帧截图和 `summary.csv`。只测求解与绘制，不接摄像头，也不跑图像识别。
+
+Both trial expression players replay the same frontal landmarks and scores at 30 Hz after 90 neutral frames per case. L/R mean screen left/right in the mirrored preview. The test covers solving and drawing without camera inference. It writes per-frame CSVs, stills at frame 24 (also frame 4 for winks) and `summary.csv`.
+
+| 读数 · Metric | 含义 · Interpretation |
+| --- | --- |
+| `span`, `sd`, `residualSd` | 眉毛纹理透明度加权中心加整层位移。峰峰值、总体标准差及扣除同相位中性帧后的标准差。· Brow alpha centroid plus layer offset. Range, population SD and SD after subtracting the phase-matched neutral frame. |
+| `lift`, `cornerLift`, `openDelta`, `widthDelta` | 末帧相对中性帧的抬眉、嘴角上移、唇缝和嘴宽变化。正面原画单位，遮挡前测量。· Final brow and corner rise, lip gap and width changes against neutral in frontal drawing units before occlusion. |
+| `closure`, `peakClosure` | 眼缝取三处均值，按每只眼自己的中性高度换算末帧和最大闭合率。100% 为全闭，负值为睁大。· Final and peak closure from three lid gaps relative to each eye's neutral opening. 100% means shut, negative means wider. |
+
+`still` 保留自然动作，`frozen` 固定绘制时钟，`noise` 给双眉加入 7 Hz、±3 输入像素的正弦扰动。`offsetL/R` 在求解后仅将一侧眉毛上移 8 个单位，单独核对图层方向。
+
+`still` retains idle motion, `frozen` holds the painter clock, and `noise` adds a 7 Hz sine of ±3 input pixels to both brows. `offsetL/R` overrides one brow by 8 units upward after solving to isolate layer routing.

@@ -58,6 +58,256 @@ test('its shader edits fit the player and leave the usual shader alone',async()=
   assert.throws(()=>shaders(vertex.replace('uv,offset;','uv;'),fragment),/着色器/);
 });
 
+test('live brow offsets follow the mirrored texture on both axes',()=>{
+  const file=path.join(__dirname,'../../09_Face/工程/mesh.js');
+  const source=fs.readFileSync(file,'utf8').replace('/*FLESH*/','null');
+  const offsets=require('node:vm').runInNewContext(source+';faceOffsets');
+  // The two renderers read the same map. The screen-left texture is 眉R.
+  for(const [key,active,rest,dx] of [['L','眉R','眉L',3],['R','眉L','眉R',-3]]){
+    const brow=offsets({fx:{},['browX'+key]:dx,['browY'+key]:-8}).brow;
+    assert.deepEqual([...brow[active]],[dx,-8],active);
+    assert.deepEqual([...brow[rest]],[0,0],rest);
+  }
+  const inward=offsets({browXL:2,browXR:-2});
+  assert.deepEqual([...inward.brow['眉R']],[2,0]);
+  assert.deepEqual([...inward.brow['眉L']],[-2,0]);
+  assert.equal(offsets({}),null);
+});
+
+const {calm}=require('./live_face_frames.json');
+const {stimulus,observation}=require('./expression_probe.js');
+const rest=stimulus(calm,'still',0);
+async function calibrated(){
+  const {createFaceSolver}=await load(),solver=createFaceSolver(pack.tables);
+  const video={videoWidth:640,videoHeight:480},dt=1/30;
+  let tick=0;
+  function feed(sample,count){
+    const seen=observation(sample);
+    return Array.from({length:count},()=>{
+      solver.observe(seen,video,1000+tick++*1000/30);
+      return solver.frame(dt,{yaw:0,pitch:0}).face;
+    });
+  }
+  solver.restart();
+  const neutral=feed(rest,90).at(-1);
+  assert.ok(solver.ready);
+  return {feed,neutral};
+}
+
+for(const [side,other] of [['Left','Right'],['Right','Left']]){
+  test('a light '+side.toLowerCase()+' raise does not lift the resting brow',async()=>{
+    const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
+    const held=feed(stimulus(calm,'gentle'+key,0),24);
+    const lift=(f,s)=>neutral['browY'+s]-f['browY'+s];
+    assert.ok(lift(held[1],key)>.01 && lift(held.at(-1),key)>.03,'lost the small raise');
+    const motion=Math.max(...held.map(f=>Math.abs(lift(f,peer))));
+    assert.ok(motion<.006,'resting brow moved by '+motion);
+    const released=feed(rest,12).at(-1);
+    for(const s of 'LR')assert.ok(Math.abs(lift(released,s))<.002,'release '+s);
+  });
+
+  test('a light '+side.toLowerCase()+' raise leaves both eyelids at rest',async()=>{
+    const {feed,neutral}=await calibrated();
+    const held=feed(stimulus(calm,'gentle'+side[0],0),24);
+    const frames=held.concat(feed(rest,12));
+    // The renderer moves the upper and lower contours even at zero blink.
+    for(const s of 'LR')for(const part of ['lidUpA','lidUpB','lidLowA','lidLowB']){
+      const key=part+s,drift=Math.max(...frames.map(f=>Math.abs(f[key]-neutral[key])));
+      assert.ok(drift<.05,key+' moved by '+drift);
+    }
+  });
+
+  test('blinks and winks still work with a light '+side.toLowerCase()+' raise',async()=>{
+    const {feed}=await calibrated(),raised=stimulus(calm,'gentle'+side[0],0);
+    feed(raised,12);
+    for(const action of ['blink','winkL','winkR']){
+      const eyes=stimulus(calm,action,0);
+      const points=eyes.points.map((x,i)=>x===rest.points[i]?raised.points[i]:x);
+      const scores={...eyes.scores,['browOuterUp'+side]:raised.scores['browOuterUp'+side]};
+      const closed=feed({...eyes,points,scores},action==='blink'?4:24);
+      for(const s of ['Left','Right']){
+        const shut=action==='blink'||action==='wink'+s[0];
+        assert.ok(closed.slice(2).every(f=>shut?f['blink'+s]>.95:f['blink'+s]<.1),action+' '+s);
+      }
+      const open=feed(raised,12).at(-1);
+      assert.ok(open.blinkLeft<.1 && open.blinkRight<.1,action+' release');
+    }
+  });
+
+  test('a held light '+side.toLowerCase()+' raise survives automatic recentring',async()=>{
+    const {feed}=await calibrated(),key=side[0],peer=other[0];
+    feed(rest,6*30); // Enter the faster neutral update before lifting the brow.
+    const held=feed(stimulus(calm,'gentle'+key,0),6*30);
+    assert.ok(held.slice(6).every(f=>-f['browY'+key]>.03),'relearned the raised brow');
+    assert.ok(held.every(f=>Math.abs(f['browY'+peer])<.002),'other brow joined in');
+    const released=feed(rest,12).at(-1);
+    assert.ok(Math.max(Math.abs(released.browYL),Math.abs(released.browYR))<.002);
+  });
+
+  test('raising the '+side.toLowerCase()+' brow leaves the resting brow in place',async()=>{
+    const {feed,neutral}=await calibrated(),key=side[0],peer=other[0];
+    const held=feed(stimulus(calm,'brow'+key,0),24);
+    assert.ok(held.at(-1)['browY'+key]<-3.5,'lost the raised brow');
+    for(const [part,limit] of [['browY',.35],['browSlope',.01],['arch',.12]]){
+      const field=part+peer;
+      const drift=Math.max(...held.map(f=>Math.abs(f[field]-neutral[field])));
+      assert.ok(drift<limit,field+' moved by '+drift);
+    }
+    const released=feed(rest,12).at(-1);
+    assert.ok(Math.max(Math.abs(released.browYL),Math.abs(released.browYR))<.15);
+  });
+
+  test('a '+side.toLowerCase()+' wink after a long rest survives fast recentring',async()=>{
+    const {feed}=await calibrated();
+    feed(rest,20*30); // The stillness timer is full when the wink starts.
+    const held=feed(stimulus(calm,'wink'+side[0],0),6*30);
+    for(const [i,f] of held.entries()){
+      if(i>=2)assert.ok(f['blink'+side]>.95,'reopened on frame '+(i+1));
+      assert.ok(f['blink'+other]<.1,'opposite eye on frame '+(i+1));
+    }
+    const open=feed(rest,6).at(-1);
+    assert.ok(open.blinkLeft<.1 && open.blinkRight<.1,'release after long rest');
+  });
+
+  test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
+    const {feed,neutral}=await calibrated(),wink=stimulus(calm,'wink'+side[0],0);
+    const held=feed(wink,24);
+    for(const [i,face] of held.entries()){
+      if(i>=2)assert.ok(face['blink'+side]>.95,'reopened on frame '+(i+1));
+      assert.ok(face['blink'+other]<.1,'opposite eye on frame '+(i+1));
+    }
+    // The painter also deforms each lid independently of the blink channel.
+    for(const part of ['lidUpA','lidUpB','lidLowA','lidLowB']){
+      const key=part+other[0];
+      assert.ok(Math.abs(held.at(-1)[key]-neutral[key])<1,'open eye drifted at '+key);
+    }
+    // Keep posing beyond the point where a still face normally recentres.
+    assert.ok(feed(wink,6*30).every(f=>f['blink'+side]>.95),'wink became neutral');
+    const open=feed(rest,6).at(-1);
+    assert.ok(open.blinkLeft<.1&&open.blinkRight<.1,'release');
+    // A high score alone must not pin a half-open lid shut.
+    const half={...wink,points:wink.points.map((x,i)=>(x+rest.points[i])/2)};
+    const squint=feed(half,24).at(-1);
+    assert.ok(squint['blink'+side]<.8,'partial closure');
+    // Less than half an input pixel of motion near the wink transition.
+    feed(rest,15);
+    const noisy=Array.from({length:42},(_,i)=>{
+      const t=.725+.02*Math.sin(2*Math.PI*3*i/30);
+      const points=wink.points.map((x,j)=>rest.points[j]+t*(x-rest.points[j]));
+      return feed({...wink,points},1)[0]['blink'+side];
+    }).slice(16);
+    assert.ok(Math.max(...noisy)-Math.min(...noisy)<.15,'unstable partial wink');
+    feed(rest,12);
+    const both=feed(stimulus(calm,'blink',0),24).at(-1);
+    assert.ok(both.blinkLeft>.95&&both.blinkRight>.95,'both shut');
+  });
+}
+
+test('small simultaneous raises retain both sides with and without outer scores',async()=>{
+  for(const name of ['gentleBoth','gentlePoints']){
+    const {feed}=await calibrated(),held=feed(stimulus(calm,name,0),24);
+    for(const s of 'LR'){
+      assert.ok(-held[1]['browY'+s]>.015,name+' onset '+s);
+      assert.ok(-held.at(-1)['browY'+s]>.05,name+' held '+s);
+    }
+  }
+});
+
+test('movement on both sides counts even if only one outer brow has a strong score',async()=>{
+  const left=stimulus(calm,'gentleL',0),right=stimulus(calm,'gentleR',0);
+  const points=left.points.map((x,i)=>x+2/3*(right.points[i]-rest.points[i]));
+  for(const browOuterUpRight of [.08,rest.scores.browOuterUpRight]){
+    const {feed}=await calibrated();
+    const pose={...left,points,scores:{...left.scores,browOuterUpRight}};
+    const held=feed(pose,24).at(-1);
+    assert.ok(held.browYL<-.08 && held.browYR<-.08,'lost the weaker side');
+  }
+});
+
+test('small score changes cannot animate an otherwise resting brow',async()=>{
+  const {feed}=await calibrated(),pose=stimulus(calm,'browL',0);
+  for(const [key,base] of [['browInnerUp',.145],['browOuterUpRight',.22]]){
+    const still=Array.from({length:40},(_,i)=>{
+      const scores={...pose.scores,[key]:base+.025*Math.sin(2*Math.PI*3*i/30)};
+      return feed({...pose,scores},1)[0].browYR;
+    }).slice(10);
+    assert.ok(Math.max(...still.map(Math.abs))<.35,'other brow followed '+key);
+  }
+});
+
+test('subpixel noise on a weaker brow does not toggle the single-brow correction',async()=>{
+  const {feed}=await calibrated(),left=stimulus(calm,'browL',0),right=stimulus(calm,'browR',0);
+  const weaker=Array.from({length:40},(_,i)=>{
+    const amount=.2+.02*Math.sin(2*Math.PI*3*i/30);
+    const points=left.points.map((x,j)=>x+amount*(right.points[j]-rest.points[j]));
+    return feed({...left,points},1)[0].browYR;
+  }).slice(10);
+  const span=Math.max(...weaker)-Math.min(...weaker);
+  assert.ok(span<.01,'unstable second brow '+span);
+});
+
+for(const [weak,strong] of [['Right','Left'],['Left','Right']]){
+  const full=stimulus(calm,'brow'+strong[0],0),other=stimulus(calm,'brow'+weak[0],0);
+  const key='browOuterUp'+weak,field='browY'+weak[0];
+  function paired(px,score){
+    const points=full.points.map((x,i)=>x+px/24*(other.points[i]-rest.points[i]));
+    return {...full,points,scores:{...full.scores,[key]:score}};
+  }
+
+  test('the smaller '+weak.toLowerCase()+' raise settles at the same height from either direction',async()=>{
+    async function approach(start){
+      const {feed}=await calibrated();
+      feed(start,15);
+      return -feed(paired(6.5,.22),54).at(-1)[field];
+    }
+    const up=await approach(full),down=await approach(paired(12,.39));
+    assert.ok(Math.min(up,down)>.2,'lost the smaller raise');
+    assert.ok(Math.abs(up-down)<.05,'different resting heights '+up+' / '+down);
+  });
+
+  test('a strong raise preserves a light '+weak.toLowerCase()+' raise',async()=>{
+    const {feed}=await calibrated();
+    const held=feed(paired(3,.15),24).at(-1);
+    assert.ok(-held['browY'+strong[0]]>3.5,'lost the stronger side');
+    assert.ok(-held[field]>.025 && -held[field]<.35,'weak lift '+(-held[field]));
+    const released=feed(full,12).at(-1);
+    assert.ok(Math.abs(released[field])<.01,'weak side stayed up');
+  });
+
+  test('noise near an uneven '+weak.toLowerCase()+' raise stays small',async()=>{
+    const {feed}=await calibrated();
+    const series=Array.from({length:70},(_,i)=>{
+      const px=6.5+.8*Math.sin(2*Math.PI*3*i/30);
+      return feed(paired(px,.22),1)[0][field];
+    }).slice(-30);
+    const span=Math.max(...series)-Math.min(...series);
+    assert.ok(span<.2,'amplified jitter '+span);
+  });
+}
+
+test('the live solver supplies brow motion without the scripted idle cycle',async()=>{
+  const {feed}=await calibrated();
+  for(const face of feed(rest,60)){
+    assert.equal(face.browDrift,false);
+    assert.ok(Math.abs(face.browYL)<.001&&Math.abs(face.browYR)<.001);
+  }
+});
+
+test('both brows can rise together or by different amounts',async()=>{
+  const {feed}=await calibrated();
+  const left=stimulus(calm,'browL',0),right=stimulus(calm,'browR',0);
+  function raise(amount){
+    const points=left.points.map((v,i)=>v+amount*(right.points[i]-rest.points[i]));
+    const base=rest.scores.browOuterUpRight;
+    const scores={...left.scores,browOuterUpRight:base+amount*(right.scores.browOuterUpRight-base)};
+    return feed({...rest,points,scores},24).at(-1);
+  }
+  const both=raise(1);
+  assert.ok(both.browYL<-6&&both.browYR<-6);
+  const uneven=raise(.4);
+  assert.ok(uneven.browYL<uneven.browYR&&uneven.browYR<-1);
+});
+
 test('the solver learns a resting face, then follows a shout and a tongue on finite numbers',async()=>{
   const {createFaceSolver}=await load();
   // Readings of a rendered 3D head, with and without the extra measurements.
