@@ -74,29 +74,27 @@ def check(browser, dist):
         page.wait_for_function("""window.stageDrawn && window.LiveAssets && !document.querySelector('main[data-loading]') &&
             document.querySelector('#cam-toggle:enabled') && (window.Sand || window.Columbina)""", timeout=60_000)
         canvas = page.locator("#stage canvas").first
-        # Observe capture synchronously on the real pointer-down event.
-        # Some headless compositors release the pointer before the next CDP call.
+        # Verify head movement directly on the visible character.
         page.bring_to_front()
         canvas.hover()
-        canvas.evaluate("""canvas => {
-          window.gesture=[];
-          for(const name of ['pointerdown','pointermove','lostpointercapture','pointercancel']){
-            document.addEventListener(name, e=>{
-              if(e.isTrusted && (e.buttons || name!=='pointermove')){
-                gesture.push([name,e.target===canvas,e.target.tagName,canvas.hasPointerCapture(e.pointerId)]);
-              }
-            });
-          }
-        }""")
-        bounds = canvas.bounding_box()
-        x, y = bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] * .32
+        rect = canvas.bounding_box()
+        x, y = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] * .32
         page.mouse.move(x, y)
+        if role:
+            page.evaluate("Columbina.pin(true)")
+        else:
+            page.evaluate("window.restFace=Sand.faceSurface()")
         page.mouse.down()
-        page.mouse.move(x + 30, y + 8, steps=3)
-        page.mouse.up()
-        events = page.evaluate("window.gesture")
-        assert any(e[0] == "pointerdown" and e[1] and e[3] for e in events), (role, events, faults)
-        assert any(e[0] == "pointermove" and e[1] for e in events), (role, events, faults)
+        page.mouse.move(x + rect["width"] * .18, y + 8, steps=3)
+        if role:
+            page.mouse.up()
+            page.wait_for_function("Math.abs(Columbina.state().params.yaw)>3", timeout=15_000)
+        else:
+            page.wait_for_function("""()=>{
+                const now=Sand.faceSurface(), keys=Object.keys(restFace);
+                return keys.filter(k=>Math.abs(now[k][0]-restFace[k][0])>6).length>keys.length/2;
+            }""", timeout=15_000)
+            page.mouse.up()
         assert cdn and len(local) == int(bool(role)), (cdn, local)
         assert not page.evaluate("!!document.querySelector('.preview video')?.srcObject")
         if launcher:
