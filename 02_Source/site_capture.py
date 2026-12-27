@@ -26,11 +26,17 @@ COLUMBINA = ROOT / "01_Player/Columbina.html"
 POSTER = LIVE.with_suffix(".webp")
 MODEL = '<script id="model" type="application/json">'
 SITE = "https://furinaaa-cancan.github.io/remlab-live2d-studio/"
-RUNTIME_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/"
-RUNTIME_FILES = {
-    "bundle": "vision_bundle.mjs",
-    "loader": "wasm/vision_wasm_internal.js",
-    "wasm": "wasm/vision_wasm_internal.wasm",
+RUNTIME_PATH = "/npm/@mediapipe/tasks-vision@0.10.35/"
+# The public vendor files at this commit match the original .task archives.
+MODEL_PATH = ("/gh/Furinaaa-Cancan/remlab-live2d-studio@"
+              "7192fd274e16d074d8379eb6a2b06fa76af0c687/03_Assets/Vendor/mediapipe/")
+VISION_PATHS = {
+    "bundle": RUNTIME_PATH + "vision_bundle.mjs",
+    "loader": RUNTIME_PATH + "wasm/vision_wasm_internal.js",
+    "wasm": RUNTIME_PATH + "wasm/vision_wasm_internal.wasm",
+    "face": MODEL_PATH + "face_landmarker.task",
+    "hand": MODEL_PATH + "hand_landmarker.task",
+    "pose": MODEL_PATH + "pose_landmarker_full.task",
 }
 ART = ROOT / "03_Assets/Workflow"
 VISION = re.compile(
@@ -482,8 +488,8 @@ def player_page(player, write, workflow, mood):
     def external(match):
         key, encoded = match.groups()
         data = b64decode(encoded, validate=True)
-        if key in RUNTIME_FILES:
-            mirrors["mp-" + key] = [RUNTIME_CDN + RUNTIME_FILES[key], b64encode(sha256(data).digest()).decode()]
+        # Mirrors return the unmodified archive, not the shuffled Pages blocks.
+        mirrors["mp-" + key] = [VISION_PATHS[key], b64encode(sha256(data).digest()).decode()]
         # The .task archives contain mostly half-precision weights. Group the
         # two byte planes so HTTP gzip can compress the repeated high bytes.
         if key in ("hand", "pose", "face"):

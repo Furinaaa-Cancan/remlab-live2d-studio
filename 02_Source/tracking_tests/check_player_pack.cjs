@@ -81,37 +81,54 @@ test('the published decoder restores every hand sample, wind field and nine-view
   }
 });
 
-test('CDN runtime bytes are verified before use and failed requests retry on Pages',async()=>{
+test('only the verified small module races, each larger CDN file is fetched once',async()=>{
   const site='https://furinaaa-cancan.github.io/remlab-live2d-studio/';
-  const cdn='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/';
   const config=page.slice(page.indexOf('const files='),page.indexOf('const meter='));
   const source=page.slice(page.indexOf('async function transfer('),page.indexOf('window.LiveAssets='));
   const load=new Function('location','fetch',config+
     'const received=new Map(),groups={face:[]};let retrying=0;'+source+';return {assemble,mirrors}');
-  for(const key of ['mp-bundle','mp-loader','mp-wasm']){
-    const chunks=parts(key),bytes=Buffer.concat(chunks);
-    const local=new Map(files[key].map(([url],i)=>[url,chunks[i]]));
-    for(const mode of ['valid','corrupt','short','unreachable','localhost']){
-      const seen=[];
-      const request=async(url,options)=>{
-        seen.push({url,options});
-        if(local.has(url))return new Response(local.get(url));
-        if(mode==='unreachable')throw new TypeError('Network failure');
-        const data=Buffer.from(bytes);
-        if(mode==='corrupt')data[0]^=1;
-        return new Response(mode==='short'?data.subarray(1):data);
-      };
-      const {assemble,mirrors}=load({href:mode==='localhost'?'http://localhost:8080/':site+'columbina/'},request);
-      assert.deepEqual(Object.keys(mirrors).sort(),mode==='localhost'?[]:['mp-bundle','mp-loader','mp-wasm']);
-      assert.ok(bytes.equals(Buffer.from(await assemble(key))),key+' '+mode);
-      if(mode!=='localhost'){
-        const {url,options}=seen.shift();
-        assert.ok(url.startsWith(cdn));
-        assert.equal(options.referrerPolicy,'no-referrer');
-        assert.equal(options.credentials,'omit');
-        assert.equal(options.redirect,'error');
-      }
-      assert.deepEqual(seen.map(r=>r.url).sort(),mode==='valid'?[]:[...local.keys()].sort());
+  const keys=['mp-bundle','mp-wasm','mp-loader','mp-face','mp-hand','mp-pose'];
+  const local=new Map(),original=new Map();
+  for(const key of keys){
+    const chunks=parts(key);
+    files[key].forEach(([url],i)=>local.set(url,chunks[i]));
+    const id='<script id="'+key+'" type="application/octet-stream">';
+    original.set(key,Buffer.from(standalone.split(id)[1].split('</script>')[0],'base64'));
+  }
+  for(const mode of ['mainland','global','corrupt','short','unreachable','localhost']){
+    const seen=[],fallback=[];
+    const winner=mode==='global'?'cdn.jsdelivr.net':'cdn.jsdmirror.com';
+    const request=async(url,options)=>{
+      if(local.has(url)){fallback.push(url);return new Response(local.get(url))}
+      const {hostname,pathname}=new URL(url);
+      const key=keys.find(k=>mirrors[k][0]===pathname);
+      seen.push({key,hostname,options});
+      if(mode==='unreachable')throw new TypeError('Network failure');
+      const data=Buffer.from(original.get(key));
+      // A fast invalid bundle must not win, even at the right length.
+      if(hostname!==winner||mode==='corrupt'&&key==='mp-hand')data[0]^=1;
+      return new Response(mode==='short'&&key==='mp-pose'?data.subarray(1):data);
+    };
+    const {assemble,mirrors}=load({href:mode==='localhost'?'http://localhost:8080/':site+'columbina/'},request);
+    await Promise.all(keys.map(async key=>{
+      const actual=await assemble(key);
+      assert.ok(original.get(key).equals(Buffer.from(actual)),key+' '+mode);
+    }));
+    const allLocal=mode==='localhost'||mode==='unreachable';
+    const retry=mode==='corrupt'?'mp-hand':mode==='short'?'mp-pose':null;
+    const expected=allLocal?[...local.keys()]:retry?files[retry].map(([url])=>url):[];
+    assert.deepEqual(fallback.sort(),expected.sort());
+    if(mode==='localhost'){assert.equal(seen.length,0);continue}
+    const probes=seen.filter(r=>r.key==='mp-bundle');
+    assert.deepEqual(probes.map(r=>r.hostname).sort(),['cdn.jsdelivr.net','cdn.jsdmirror.com']);
+    assert.ok(probes.every(r=>r.options.signal.aborted));
+    const large=seen.filter(r=>r.key!=='mp-bundle');
+    assert.deepEqual(large.map(r=>r.key).sort(),allLocal?[]:keys.slice(1).sort());
+    assert.ok(large.every(r=>r.hostname===winner));
+    for(const {options} of seen){
+      assert.equal(options.referrerPolicy,'no-referrer');
+      assert.equal(options.credentials,'omit');
+      assert.equal(options.redirect,'error');
     }
   }
 });

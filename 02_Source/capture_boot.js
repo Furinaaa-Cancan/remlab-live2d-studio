@@ -1,9 +1,11 @@
 // Shared, content-addressed resources. Workers transfer their input;
 // give each consumer a copy while sharing one network request per asset.
 const files=__MANIFEST__;
-// Only the public Pages deployment contacts the pinned runtime CDN.
+// Only the public Pages deployment requests pinned CDN resources.
 // Local builds and other deployments stay fully self-contained.
 const mirrors=location.href.startsWith(__PUBLIC_SITE__)?__MIRRORS__:{};
+const cdnHosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
+let route;
 const meter=document.getElementById('live-meter');
 const text=meter.querySelector('span'),bar=meter.querySelector('progress');
 const loading=new Map(),received=new Map(),done=new Set(),errors=new Set();
@@ -78,7 +80,7 @@ window.addEventListener('pagehide',()=>{
   away=true;syncStage();
   // Discard the page's in-memory model copies. The browser HTTP cache
   // retains the hashed resources across the two player URLs.
-  loading.clear();
+  loading.clear();route=null;
   for(const key of ['face','body','hand'])done.delete(key);
   received.clear();
 });
@@ -109,9 +111,8 @@ function progress(){
   const parts=groups[stage].flatMap(id=>files[id]);
   const size=parts.reduce((n,[,length])=>n+length,0);
   const bytes=groups[stage].reduce((n,id)=>{
-    const mirror=mirrors[id];
     const local=files[id].reduce((sum,[url])=>sum+(received.get(url)||0),0);
-    return n+(mirror&&received.get(mirror[0])||local);
+    return n+(received.get(id)||local);
   },0);
   const percent=Math.min(100,Math.floor(bytes/size*100));
   text.textContent=(retrying?'重试中 · ':'')+labels[stage]+(percent===100?'准备中':'加载 '+percent+'%')+' · '+time;
@@ -122,20 +123,21 @@ function show(){
   if(!ticker)ticker=setInterval(progress,200);
   progress();
 }
-async function transfer(url,data,priority,hash){
+async function transfer(url,data,priority,id,signal){
   const size=data.byteLength;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
     let timer;
     const watch=()=>{
       clearTimeout(timer);
-      timer=setTimeout(()=>controller.abort(),hash?3000:45000);
+      timer=setTimeout(()=>controller.abort(),id?3000:45000);
     };
     if(attempt)retrying++;
     try{
       watch();
-      const response=await fetch(url,{signal:controller.signal,cache:attempt?'reload':'force-cache',
-        priority, ...(hash?{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}:{})});
+      const requestSignal=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
+      const response=await fetch(url,{signal:requestSignal,cache:attempt?'reload':'force-cache',
+        priority, ...(id?{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}:{})});
       if(!response.ok)throw Error(url+' HTTP '+response.status);
       // The manifest contains decoded lengths. HTTP gzip must not be
       // counted a second time in progress percentages.
@@ -145,17 +147,17 @@ async function transfer(url,data,priority,hash){
         const chunk=await reader.read();
         if(chunk.done)break;
         watch();data.set(chunk.value,pos);pos+=chunk.value.length;
-        received.set(url,pos);
+        if(!signal)received.set(id||url,pos);
       }
       if(pos!==size)throw Error(url+' 下载不完整');
-      if(hash){
+      if(id){
         const digest=await crypto.subtle.digest('SHA-256',data);
-        if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==hash)throw Error('运行库校验失败');
+        if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==mirrors[id][1])throw Error('识别文件校验失败');
       }
       return;
     }catch(e){
       controller.abort();
-      if(hash)throw e;
+      if(id)throw e;
       if(attempt||!navigator.onLine)throw new Error('资源下载失败，请检查网络后重试。',{cause:e});
       received.set(url,0);
     }finally{
@@ -193,20 +195,34 @@ function restoreFile(id,data){
   if(data.length%2)out[2*n]=data[2*n];
   return out;
 }
+// Race only the small module that every tracker needs. Reuse its verified
+// bytes and send each larger download to just one host, without a geo lookup.
+async function pickRoute(){
+  const id='mp-bundle',race=new AbortController();
+  try{
+    return await Promise.any(cdnHosts.map(async host=>{
+      const data=new Uint8Array(files[id][0][1]);
+      await transfer(host+mirrors[id][0],data,'high',id,race.signal);
+      received.set(id,data.length);
+      return {host,bundle:data.buffer};
+    }));
+  }catch{return null}
+  finally{race.abort()}
+}
 async function assemble(id){
   const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
+  const priority=id==='scene'||groups.face.includes(id)?'high':id==='mp-pose'?'low':'auto';
+  const cdn=mirrors[id]&&await (route??=pickRoute());
+  if(cdn&&id==='mp-bundle')return cdn.bundle;
   const data=new Uint8Array(size);
-  const priority=id==='scene'||groups.face.includes(id)?'high':'auto';
-  const mirror=mirrors[id];
-  if(mirror){
-    const [url,hash]=mirror;
+  if(cdn){
     try{
-      await transfer(url,data,priority,hash);
+      await transfer(cdn.host+mirrors[id][0],data,priority,id);
       return data.buffer;
     }catch{
-      // The local chunks cover the entire buffer, including any bytes from
-      // a truncated or invalid CDN response. Never hand partial data to a worker.
-      received.delete(url);
+      // Each same-origin chunk overwrites its entire range. Only this
+      // path needs to undo the byte shuffle of the compressed .task files.
+      received.delete(id);
     }
   }
   let offset=0;
@@ -369,7 +385,8 @@ for(const link of document.querySelectorAll('#roster a, .live-links a, [data-pla
 document.querySelector('.preview').append(document.getElementById('hand-bar'));
 show();
 // No camera or poster download competes with the initial portrait.
-const portrait=shared('scene');
+const portrait=window.initialPortrait?Promise.resolve(window.initialPortrait):shared('scene');
+delete window.initialPortrait;
 portrait.then(decode).then(scene=>{
   const mounted=mount(scene);
   const player=columbina?window.Columbina:window.Sand;
