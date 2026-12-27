@@ -3,19 +3,19 @@
 </p>
 
 <p align="center">
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow"><img align="top" src="00_Start/Poster/Page/01.jpg" width="100%" alt="Overview: from one drawing to a character that performs, abstract, contributions, key numbers and timeline"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-1"><img align="top" src="00_Start/Poster/Page/02.jpg" width="100%" alt="Part I opening: Figure 2 exploded view and method overview"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s1"><img align="top" src="00_Start/Poster/Page/03.jpg" width="100%" alt="Sections 1 and 2: source canvas, Google Flow scissor rounds and split tree"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s3"><img align="top" src="00_Start/Poster/Page/04.jpg" width="100%" alt="Sections 3 and 4: second eye split and Nano Banana 3 neck inpainting"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s5"><img align="top" src="00_Start/Poster/Page/05.jpg" width="100%" alt="Sections 5 and 6: back of the head, expressions, refinement and all 103 parts"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s6b"><img align="top" src="00_Start/Poster/Page/06.jpg" width="100%" alt="Figure 14: 28 to 103, layer by layer"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-2"><img align="top" src="00_Start/Poster/Page/07.jpg" width="100%" alt="Part II, Sections 7 and 8: nine-view mesh, corner blending, hair and cloth"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-hands"><img align="top" src="00_Start/Poster/Page/08.jpg" width="100%" alt="Section 9: the hand rig shared by both characters, the arm solver and its tests"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-3"><img align="top" src="00_Start/Poster/Page/09.jpg" width="100%" alt="Part III, Section 10: one camera for the face, hands and body"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-face"><img align="top" src="00_Start/Poster/Page/10.jpg" width="100%" alt="Section 11: adaptive face and emotion algorithm"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-results"><img align="top" src="00_Start/Poster/Page/11.jpg" width="100%" alt="Sections 12 and 13: evaluation, data sources and acting from a script"></a><br>
-  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-4"><img align="top" src="00_Start/Poster/Page/12.jpg" width="100%" alt="Part IV, Sections 14 to 17: two characters, desktop app, batch workshop and findings"></a><br>
-  <img align="top" src="00_Start/Poster/Page/Lab_en.jpg" width="100%" alt="About REM Lab">
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#workflow" aria-label="Open the interactive poster"><img align="top" src="00_Start/Poster/Page/01.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-1" aria-label="Explore the layer breakdown"><img align="top" src="00_Start/Poster/Page/02.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s1" aria-label="Explore the canvas and split tree"><img align="top" src="00_Start/Poster/Page/03.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s3" aria-label="See eye layers and neck inpainting"><img align="top" src="00_Start/Poster/Page/04.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s5" aria-label="Explore back hair and expressions"><img align="top" src="00_Start/Poster/Page/05.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-s6b" aria-label="Browse character layers"><img align="top" src="00_Start/Poster/Page/06.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-2" aria-label="See head turns and physics"><img align="top" src="00_Start/Poster/Page/07.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-hands" aria-label="Explore hand and arm tracking"><img align="top" src="00_Start/Poster/Page/08.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-3" aria-label="See camera capture"><img align="top" src="00_Start/Poster/Page/09.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-face" aria-label="Explore face tracking"><img align="top" src="00_Start/Poster/Page/10.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-results" aria-label="See results and scripted performances"><img align="top" src="00_Start/Poster/Page/11.jpg" width="100%" alt=""></a><br>
+  <a href="https://furinaaa-cancan.github.io/remlab-live2d-studio/#wf-part-4" aria-label="Explore characters and tools"><img align="top" src="00_Start/Poster/Page/12.jpg" width="100%" alt=""></a><br>
+  <img align="top" src="00_Start/Poster/Page/Lab_en.jpg" width="100%" alt="">
 </p>
 
 <details>
