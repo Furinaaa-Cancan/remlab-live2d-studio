@@ -176,9 +176,6 @@ function restoreFile(id,data){
   return out;
 }
 async function assemble(id){
-  // Don't saturate the link before the first face frame. A failed face
-  // download still allows the independent trackers to use the shared WASM.
-  if(id==='mp-hand'||id==='mp-pose')await Promise.allSettled(groups.face.map(shared));
   const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
   const data=new Uint8Array(size);
   const priority=id==='scene'||groups.face.includes(id)?'high':'auto';
@@ -210,7 +207,8 @@ window.LiveAssets={
     selected.push('body');
     errors.clear();meter.querySelector('button')?.remove();
     startTime=performance.now();show();
-    // Permission has been granted. Queue core assets before optional effects.
+    // Queue in priority order after permission. A slow face response holds
+    // just its own slot, so hands can download while it is still pending.
     for(const key of selected.slice(1))for(const id of groups[key])shared(id);
   },
   endCapture(){
