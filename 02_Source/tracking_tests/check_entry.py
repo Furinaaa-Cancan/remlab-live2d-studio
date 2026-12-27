@@ -34,7 +34,7 @@ def check(browser, dist):
         config = json.loads(re.search(r'const entry=(\{"site":.+\});', landing)[1])
         packed = (root / config["local"]).read_bytes()
         faults, local, cdn = [], [], []
-        page = browser.new_page(service_workers="block")
+        page = browser.new_page(service_workers="block", viewport={"width": 1440, "height": 930})
         page.on("pageerror", lambda error: faults.append(str(error)))
 
         def serve(route):
@@ -74,21 +74,29 @@ def check(browser, dist):
         page.wait_for_function("""window.stageDrawn && window.LiveAssets && !document.querySelector('main[data-loading]') &&
             document.querySelector('#cam-toggle:enabled') && (window.Sand || window.Columbina)""", timeout=60_000)
         canvas = page.locator("#stage canvas").first
-        # Wait for a stable, unobstructed canvas. Pointer IDs are assigned
-        # by the browser and a pointer can be released between test commands.
+        # Observe capture synchronously on the real pointer-down event.
+        # Some headless compositors release the pointer before the next CDP call.
+        page.bring_to_front()
         canvas.hover()
-        canvas.evaluate("""c => c.addEventListener('pointermove', e => {
-          if(e.isTrusted && e.buttons===1 && c.hasPointerCapture(e.pointerId))
-            window.dragCaptured=true;
-        })""")
+        canvas.evaluate("""canvas => {
+          window.gesture=[];
+          for(const name of ['pointerdown','pointermove','lostpointercapture','pointercancel']){
+            document.addEventListener(name, e=>{
+              if(e.isTrusted && (e.buttons || name!=='pointermove')){
+                gesture.push([name,e.target===canvas,e.target.tagName,canvas.hasPointerCapture(e.pointerId)]);
+              }
+            });
+          }
+        }""")
         bounds = canvas.bounding_box()
+        x, y = bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] * .32
+        page.mouse.move(x, y)
         page.mouse.down()
-        try:
-            page.mouse.move(bounds["x"] + bounds["width"] / 2 + 30,
-                            bounds["y"] + bounds["height"] / 2 + 8, steps=3)
-            page.wait_for_function("window.dragCaptured===true", timeout=10_000)
-        finally:
-            page.mouse.up()
+        page.mouse.move(x + 30, y + 8, steps=3)
+        page.mouse.up()
+        events = page.evaluate("window.gesture")
+        assert any(e[0] == "pointerdown" and e[1] and e[3] for e in events), (role, events, faults)
+        assert any(e[0] == "pointermove" and e[1] for e in events), (role, events, faults)
         assert cdn and len(local) == int(bool(role)), (cdn, local)
         assert not page.evaluate("!!document.querySelector('.preview video')?.srcObject")
         if launcher:
@@ -148,5 +156,6 @@ def check_worker(browser, dist):
 
 
 if __name__ == "__main__":
-    with sync_playwright() as pw, pw.chromium.launch() as browser:
+    with sync_playwright() as pw, pw.chromium.launch(
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]) as browser:
         check(browser, Path(sys.argv[1]))
