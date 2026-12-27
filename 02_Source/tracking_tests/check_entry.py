@@ -74,13 +74,21 @@ def check(browser, dist):
         page.wait_for_function("""window.stageDrawn && window.LiveAssets && !document.querySelector('main[data-loading]') &&
             document.querySelector('#cam-toggle:enabled') && (window.Sand || window.Columbina)""", timeout=60_000)
         canvas = page.locator("#stage canvas").first
+        # Wait for a stable, unobstructed canvas. Pointer IDs are assigned
+        # by the browser and a pointer can be released between test commands.
+        canvas.hover()
+        canvas.evaluate("""c => c.addEventListener('pointermove', e => {
+          if(e.isTrusted && e.buttons===1 && c.hasPointerCapture(e.pointerId))
+            window.dragCaptured=true;
+        })""")
         bounds = canvas.bounding_box()
-        x, y = bounds["x"] + bounds["width"] * .5, bounds["y"] + bounds["height"] * .32
-        page.mouse.move(x, y)
         page.mouse.down()
-        page.mouse.move(x + 30, y + 8)
-        assert canvas.evaluate("c => c.hasPointerCapture(1)")
-        page.mouse.up()
+        try:
+            page.mouse.move(bounds["x"] + bounds["width"] / 2 + 30,
+                            bounds["y"] + bounds["height"] / 2 + 8, steps=3)
+            page.wait_for_function("window.dragCaptured===true", timeout=10_000)
+        finally:
+            page.mouse.up()
         assert cdn and len(local) == int(bool(role)), (cdn, local)
         assert not page.evaluate("!!document.querySelector('.preview video')?.srcObject")
         if launcher:
