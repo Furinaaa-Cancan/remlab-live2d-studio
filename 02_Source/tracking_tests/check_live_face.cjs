@@ -169,6 +169,47 @@ for(const [side,other] of [['Left','Right'],['Right','Left']]){
     assert.ok(open.blinkLeft<.1 && open.blinkRight<.1,'release after long rest');
   });
 
+  test('the same partial '+side.toLowerCase()+' wink settles from open and closed',async()=>{
+    const wink=stimulus(calm,'wink'+side[0],0);
+    // Use the centre of the jitter test below, with the blink score still high.
+    const partial={...wink,points:wink.points.map((x,i)=>rest.points[i]+.725*(x-rest.points[i]))};
+    async function approach(start){
+      const {feed}=await calibrated();
+      feed(start,15);
+      return feed(partial,180);
+    }
+    const closing=await approach(rest),opening=await approach(wink);
+    for(const index of [44,179]){
+      const a=closing[index],b=opening[index],key='blink'+side;
+      assert.ok(Math.abs(a[key]-b[key])<.02,'different closure '+a[key]+' / '+b[key]);
+      assert.ok(Math.max(a[key],b[key])<.9,'latched shut');
+      // Eyelid contours also move when the blink channel is zero.
+      for(const part of ['lidUpA','lidUpB','lidLowA','lidLowB']){
+        const field=part+side[0];
+        assert.ok(Math.abs(a[field]-b[field])<.1,field+' depends on approach');
+      }
+    }
+  });
+
+  test('a held '+side.toLowerCase()+' wink stays closed while the other eye blinks',async()=>{
+    const {feed}=await calibrated(),wink=stimulus(calm,'wink'+side[0],0);
+    const both=stimulus(calm,'blink',0),key='eyeBlink'+other;
+    feed(wink,24);
+    const frames=Array.from({length:11},(_,i)=>{
+      const t=1-Math.abs(i-5)/5;
+      const points=wink.points.map((x,j)=>x+t*(both.points[j]-x));
+      const scores={...wink.scores,[key]:wink.scores[key]+t*(both.scores[key]-wink.scores[key])};
+      return feed({...wink,points,scores},1)[0];
+    });
+    const minimum=Math.min(...frames.map(f=>f['blink'+side]));
+    assert.ok(minimum>.95,'held eye reopened to '+minimum);
+    assert.ok(Math.max(...frames.map(f=>f['blink'+other]))>.95,'lost the other blink');
+    const end=feed(wink,4).at(-1);
+    assert.ok(end['blink'+side]>.95&&end['blink'+other]<.1,'other eye did not reopen');
+    const released=feed(rest,4).at(-1);
+    assert.ok(released.blinkLeft<.1&&released.blinkRight<.1,'wink did not release');
+  });
+
   test('a held '+side.toLowerCase()+' wink stays shut and releases with the lids',async()=>{
     const {feed,neutral}=await calibrated(),wink=stimulus(calm,'wink'+side[0],0);
     const held=feed(wink,24);
