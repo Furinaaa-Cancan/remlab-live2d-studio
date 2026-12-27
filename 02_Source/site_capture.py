@@ -26,6 +26,12 @@ COLUMBINA = ROOT / "01_Player/Columbina.html"
 POSTER = LIVE.with_suffix(".webp")
 MODEL = '<script id="model" type="application/json">'
 SITE = "https://furinaaa-cancan.github.io/remlab-live2d-studio/"
+RUNTIME_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/"
+RUNTIME_FILES = {
+    "bundle": "vision_bundle.mjs",
+    "loader": "wasm/vision_wasm_internal.js",
+    "wasm": "wasm/vision_wasm_internal.wasm",
+}
 ART = ROOT / "03_Assets/Workflow"
 VISION = re.compile(
     r'<script id="mp-([a-z]+)" type="application/octet-stream">([A-Za-z0-9+/=]+)</script>'
@@ -467,6 +473,7 @@ def player_page(player, write, workflow, mood):
     root = "../" if player == COLUMBINA else "./"
     source = player.read_text(encoding="utf-8")
     assets = {}
+    mirrors = {}
 
     def chunks(key, data, step=3 * 1024 * 1024):
         blocks = [data[i:i + step] for i in range(0, len(data), step)]
@@ -475,6 +482,8 @@ def player_page(player, write, workflow, mood):
     def external(match):
         key, encoded = match.groups()
         data = b64decode(encoded, validate=True)
+        if key in RUNTIME_FILES:
+            mirrors["mp-" + key] = [RUNTIME_CDN + RUNTIME_FILES[key], b64encode(sha256(data).digest()).decode()]
         # The .task archives contain mostly half-precision weights. Group the
         # two byte planes so HTTP gzip can compress the repeated high bytes.
         if key in ("hand", "pose", "face"):
@@ -539,6 +548,8 @@ def player_page(player, write, workflow, mood):
     page = page.replace('id="b-pin" aria-pressed="false">松手定格', 'id="b-pin" aria-pressed="false">松手保留位置')
     boot = Path(__file__).with_name("capture_boot.js").read_text(encoding="utf-8")
     boot = boot.replace("__MANIFEST__", json.dumps(assets, separators=(",", ":")))
+    boot = boot.replace("__MIRRORS__", json.dumps(mirrors, separators=(",", ":")))
+    boot = boot.replace("__PUBLIC_SITE__", json.dumps(SITE))
     boot = boot.replace("/*PLAYER*/", runtime).replace("/*PANEL*/", panel_script())
     if player == COLUMBINA:
         page = page.replace("</head>", "<style>" + layer_style + "</style></head>", 1)

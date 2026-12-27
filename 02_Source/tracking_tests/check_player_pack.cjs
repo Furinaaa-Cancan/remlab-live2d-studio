@@ -80,3 +80,38 @@ test('the published decoder restores every hand sample, wind field and nine-view
     });
   }
 });
+
+test('CDN runtime bytes are verified before use and failed requests retry on Pages',async()=>{
+  const site='https://furinaaa-cancan.github.io/remlab-live2d-studio/';
+  const cdn='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/';
+  const config=page.slice(page.indexOf('const files='),page.indexOf('const meter='));
+  const source=page.slice(page.indexOf('async function transfer('),page.indexOf('window.LiveAssets='));
+  const load=new Function('location','fetch',config+
+    'const received=new Map(),groups={face:[]};let retrying=0;'+source+';return {assemble,mirrors}');
+  for(const key of ['mp-bundle','mp-loader','mp-wasm']){
+    const chunks=parts(key),bytes=Buffer.concat(chunks);
+    const local=new Map(files[key].map(([url],i)=>[url,chunks[i]]));
+    for(const mode of ['valid','corrupt','short','unreachable','localhost']){
+      const seen=[];
+      const request=async(url,options)=>{
+        seen.push({url,options});
+        if(local.has(url))return new Response(local.get(url));
+        if(mode==='unreachable')throw new TypeError('Network failure');
+        const data=Buffer.from(bytes);
+        if(mode==='corrupt')data[0]^=1;
+        return new Response(mode==='short'?data.subarray(1):data);
+      };
+      const {assemble,mirrors}=load({href:mode==='localhost'?'http://localhost:8080/':site+'columbina/'},request);
+      assert.deepEqual(Object.keys(mirrors).sort(),mode==='localhost'?[]:['mp-bundle','mp-loader','mp-wasm']);
+      assert.ok(bytes.equals(Buffer.from(await assemble(key))),key+' '+mode);
+      if(mode!=='localhost'){
+        const {url,options}=seen.shift();
+        assert.ok(url.startsWith(cdn));
+        assert.equal(options.referrerPolicy,'no-referrer');
+        assert.equal(options.credentials,'omit');
+        assert.equal(options.redirect,'error');
+      }
+      assert.deepEqual(seen.map(r=>r.url).sort(),mode==='valid'?[]:[...local.keys()].sort());
+    }
+  }
+});
