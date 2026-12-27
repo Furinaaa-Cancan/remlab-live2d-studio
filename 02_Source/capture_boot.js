@@ -9,6 +9,40 @@ const columbina=main.dataset.player==='columbina';
 // A navigation or a poster visit can leave the canvas alive but invisible.
 // Keep exactly one pending callback and resume the existing pose.
 const selected=['scene'];
+// One budget for the two video workers and the WebGL stage. Normalise by the
+// actual camera period, so a 15 Hz source isn't mistaken for a slow tracker.
+function capturePacing(){
+  let load=0,level=0,last=-Infinity,changed=0,frame=-1,bodyTurn=false,period=0;
+  function reset(){
+    load=level=period=0;last=-Infinity;frame=-1;
+  }
+  function observe(ms,interval,visible){
+    const now=performance.now();
+    if(now-last>450){reset();changed=now}
+    if(!visible)return;
+    last=now;period=interval;
+    // A clipped EWMA rejects a one-off shader compile. Shed load in two steps:
+    // drop surplus redraws first, then alternate face/body only if still late.
+    load+=.16*(Math.min(2,ms/period)-load);
+    if(now-changed>=500&&level<2&&load>(level?1.25:1.05)){
+      level++;changed=now;
+    }else if(level&&now-changed>=1200&&load<.80){
+      level--;changed=now;
+    }
+  }
+  return {
+    observe,reset,
+    get active(){return performance.now()-last<=450},
+    get limitDraw(){return level>0&&this.active},
+    skip(stamp,pose){
+      if(level<2||period>40||!this.active)return false;
+      if(frame!==stamp){frame=stamp;bodyTurn=!bodyTurn}
+      return pose!==bodyTurn;
+    }
+  };
+}
+const pacing=capturePacing();
+let lastDraw=-Infinity;
 let inView=true,away=false,drawStage=null,stageFrame=null;
 function stageVisible(){return inView&&!away&&!document.hidden}
 function syncStage(){
@@ -18,6 +52,8 @@ function syncStage(){
   }else if(drawStage&&stageFrame===null){
     stageFrame=requestAnimationFrame(now=>{
       stageFrame=null;
+      if(pacing.limitDraw&&now-lastDraw<31){syncStage();return}
+      lastDraw=now;
       const draw=drawStage;
       drawStage=null;
       draw(now);
@@ -45,7 +81,7 @@ window.addEventListener('pagehide',()=>{
 });
 window.addEventListener('pageshow',()=>{away=false;syncStage()});
 const labels={scene:'角色',face:'面部识别',body:'身体识别',hand:'双手识别',expression:'表情算法',head3d:'三维脸',mood:'情绪识别'};
-const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-wasm','mp-face'],body:['mp-pose'],hand:['mp-hand'],
+const groups={scene:['scene'],face:['mp-bundle','mp-loader','mp-face','mp-wasm'],body:['mp-pose'],hand:['mp-hand'],
   // Optional packs, fetched with the camera on while their own switch is on.
   expression:['expression'],head3d:['head3d'],mood:['ort-lib','ort-wasm','mood-model','glr-a','glr-b','glr-c']};
 let ticker,hide,retrying=0,startTime=0;
@@ -115,22 +151,43 @@ async function transfer(url,data,priority){
     }
   }
 }
-// A slow connection may stall partway through a multi-megabyte model.
-// Retry that block only. Workers always receive the complete original file.
+// One shared download window. Three slots fit the three chunks of a
+// tracker, so a free slot can start pose while the other hand chunks finish.
+const queue=[];
+let active=0;
+async function download(url,bytes,priority){
+  if(active===3)await new Promise(resolve=>queue.push(resolve));
+  else active++;
+  try{await transfer(url,bytes,priority)}
+  finally{
+    if(queue.length)queue.shift()();
+    else active--;
+  }
+}
+// Reverse the byte shuffle once per shared model, before the workers take
+// their own copies. Odd-length archives have one more even-indexed byte.
+function restoreFile(id,data){
+  if(id!=='mp-hand'&&id!=='mp-pose'&&id!=='mp-face')return data;
+  const n=data.length>>>1,out=new Uint8Array(data.length);
+  for(let i=0;i<n;i++){
+    out[2*i]=data[n+i];out[2*i+1]=data[i];
+  }
+  if(data.length%2)out[2*n]=data[2*n];
+  return out;
+}
 async function assemble(id){
+  // Don't saturate the link before the first face frame. A failed face
+  // download still allows the independent trackers to use the shared WASM.
+  if(id==='mp-hand'||id==='mp-pose')await Promise.allSettled(groups.face.map(shared));
   const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
   const data=new Uint8Array(size);
-  const priority=id==='scene'?'high':id==='mp-hand'?'low':'auto';
-  let i=0,offset=0;
-  async function pump(){
-    while(i<parts.length){
-      const [url,length]=parts[i++],start=offset;
-      offset+=length;
-      await transfer(url,data.subarray(start,offset),priority);
-    }
-  }
-  await Promise.all(Array.from({length:Math.min(2,parts.length)},pump));
-  return data.buffer;
+  const priority=id==='scene'||groups.face.includes(id)?'high':'auto';
+  let offset=0;
+  await Promise.all(parts.map(([url,length])=>{
+    const start=offset;offset+=length;
+    return download(url,data.subarray(start,offset),priority);
+  }));
+  return restoreFile(id,data).buffer;
 }
 function shared(id){
   if(!loading.has(id)){
@@ -140,23 +197,21 @@ function shared(id){
   }
   return loading.get(id);
 }
-function faceFiles(){
-  return Promise.all(groups.face.map(shared));
-}
 window.LiveAssets={
   get stageVisible(){return stageVisible()},
+  pacing,
   async read(id){
-    // Reserve the first transfers for face tracking. Body and hands can
-    // still work if the face model failed to load.
-    if(id==='mp-pose'||id==='mp-hand')await faceFiles().catch(()=>{});
     return (await shared(id)).slice(0);
   },
   beginCapture(){
-    selected.splice(1,selected.length,'face','body');
-    if(columbina)selected.push('hand');
+    const hands=columbina||document.getElementById('hand-toggle').getAttribute('aria-pressed')==='true';
+    selected.splice(1,selected.length,'face');
+    if(hands)selected.push('hand');
+    selected.push('body');
     errors.clear();meter.querySelector('button')?.remove();
     startTime=performance.now();show();
-    if(!done.has('face'))faceFiles().catch(()=>{});
+    // Permission has been granted. Queue core assets before optional effects.
+    for(const key of selected.slice(1))for(const id of groups[key])shared(id);
   },
   endCapture(){
     selected.splice(1);clearInterval(ticker);ticker=null;meter.hidden=true;
@@ -197,6 +252,8 @@ function unpack(binary,[offset,count],Type){
 function restore(layer,key,binary){
   const pose=key==='poses',Type=pose?Uint32Array:Uint16Array;
   const a=unpack(binary,layer[key],Type),w=layer.nx,n=w*layer.ny;
+  // Undo ZigZag before accumulating the spatial deltas in each byte width.
+  for(let i=0;i<a.length;i++)a[i]=(a[i]>>>1)^-(a[i]&1);
   for(let base=0;base<a.length;base+=n){
     for(let j=1;j<n;j++)if(j%w)a[base+j]+=a[base+j-1];
     for(let j=w;j<n;j++)a[base+j]+=a[base+j-w];

@@ -14,6 +14,7 @@ const parts=key=>files[key].map(([url,n])=>{
 
 test('both players reuse identical chunks that reconstruct the six vision files',()=>{
   const sand=manifest(fs.readFileSync(path.join(dist,'index.html'),'utf8'));
+  const restore=new Function(page.slice(page.indexOf('function restoreFile('),page.indexOf('async function assemble('))+';return restoreFile;')();
   for(const name of ['bundle','loader','wasm','face','pose','hand']){
     const key='mp-'+name;
     assert.deepEqual(files[key].map(([url,n])=>[path.basename(url),n]),
@@ -22,15 +23,38 @@ test('both players reuse identical chunks that reconstruct the six vision files'
     const at=standalone.indexOf(header);
     assert.ok(at>=0);
     const bytes=Buffer.from(standalone.slice(at+header.length,standalone.indexOf('</script>',at)),'base64');
-    assert.ok(Buffer.concat(parts(key)).equals(bytes),name);
+    assert.ok(bytes.equals(restore(key,Buffer.concat(parts(key)))),name);
+  }
+});
+
+function decoder(html,columbina){
+  const begin=html.indexOf('function unpack(binary,');
+  const end=html.indexOf('function arrangePanel()',begin);
+  assert.ok(begin>0&&end>begin);
+  return new Function('columbina',html.slice(begin,end)+';return decode;')(columbina);
+}
+
+test('Sandrone preserves the original wind fields and the quantized mesh',async()=>{
+  const html=fs.readFileSync(path.join(dist,'index.html'),'utf8');
+  const original=fs.readFileSync(path.resolve(__dirname,'../../01_Player/Live.html'),'utf8');
+  const model=JSON.parse(original.split('<script id="model" type="application/json">')[1].split('</script>')[0]);
+  const [[url]]=manifest(html).scene;
+  const scene=await decoder(html,false)(fs.readFileSync(path.join(dist,url)));
+  assert.equal(scene.layers.length,model.layers.length);
+  for(const [i,layer] of scene.layers.entries()){
+    const ref=model.layers[i];
+    for(const key of ['poses','field']){
+      if(!ref[key])continue;
+      const bytes=Buffer.from(ref[key],'base64');
+      assert.equal(layer[key].byteLength,bytes.length);
+      assert.ok(layer[key].every((v,j)=>key==='poses'?
+        Math.abs(v-bytes.readFloatLE(4*j))<=1/512:v===bytes.readInt16LE(2*j)),layer.name+' '+key);
+    }
   }
 });
 
 test('the published decoder restores every hand sample, wind field and nine-view mesh',async()=>{
-  const begin=page.indexOf('function unpack(binary,');
-  const end=page.indexOf('function arrangePanel()',begin);
-  assert.ok(begin>0&&end>begin);
-  const decode=new Function('columbina',page.slice(begin,end)+';return decode;')(true);
+  const decode=decoder(page,true);
   const scene=await decode(parts('scene')[0]);
   const marker='(()=>{const model=';
   const start=standalone.indexOf(marker)+marker.length;

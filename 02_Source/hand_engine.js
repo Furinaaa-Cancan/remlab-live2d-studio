@@ -4,7 +4,7 @@ const HandEngine=(()=>{
   'use strict';
   function workerMain(){
     let live,boosted,canvas,ctx,lastRetry=-Infinity;
-    let pose,small,body,head,lastBody=-Infinity,hadHand=false,wrists=[],cpu,novelAt=-Infinity;
+    let pose,receivePose,small,body,head,lastBody=-Infinity,hadHand=false,wrists=[],cpu,novelAt=-Infinity;
     let lastApproach=-Infinity,lastNearHead=-Infinity,ownPose=false;
     let verifier,patch,previousPalm,checkedAt=-Infinity;
     // Extra passes run only in the time left before the next camera frame,
@@ -50,7 +50,7 @@ const HandEngine=(()=>{
       try{
         live=await make(delegate);
         boosted=await make(delegate);
-        pose=await makePose(delegate);
+        if(data.pose)pose=await makePose(delegate);
         verifier=await make(delegate,'IMAGE',1);
       }catch(err){
         if(delegate!=='GPU')throw err;
@@ -58,11 +58,22 @@ const HandEngine=(()=>{
         delegate='CPU';
         live=await make(delegate);
         boosted=await make(delegate);
-        pose=await makePose(delegate);
+        if(data.pose)pose=await makePose(delegate);
         verifier=await make(delegate,'IMAGE',1);
       }
       cpu=delegate==='CPU';
-      return delegate;
+      self.postMessage({ready:true,delegate});
+      // The web player can track fingers while the larger body model loads.
+      // Keep the WASM URL alive for the independent arm check. A late failure
+      // must never be delivered as the response to a hand frame.
+      if(!data.pose){
+        data.pose=await new Promise(resolve=>{receivePose=resolve});
+        receivePose=null;
+        if(data.pose){
+          try{pose=await makePose(delegate)}
+          catch(e){console.warn('手部独立姿态复核不可用',e)}
+        }
+      }
     }
     const hands=(r,extra=false)=>r.landmarks.map((points,i)=>({
       points,world:r.worldLandmarks[i],label:r.handedness[i][0].categoryName,
@@ -222,15 +233,17 @@ const HandEngine=(()=>{
       const interval=cpu?(moving?48:85):60;
       const due=first.length&&(!hadHand||dt>=interval);
       hadHand=first.length>0;
-      // A fresh body-worker pose replaces this worker's own pose model.
+      // Only a fresh body sample may drive the arm. Give a late worker one
+      // extra interval to catch up before duplicating its GPU work here.
       const fresh=!image&&ext&&t-ext.t<95;
+      const needPose=image||!ext||t-ext.t>=190;
       if(fresh&&ext.t>lastBody&&(first.length||follow)){
         adopt(ext,t);ownPose=false;
         if(nearHead(bitmap.width,bitmap.height,first)){
           lastNearHead=t;
           if(first.length)lastApproach=t;
         }
-      }else if(!fresh&&(image||due||(follow&&dt>=(body?85:180)))&&(image||dt>=85||fits('pose'))){
+      }else if(pose&&needPose&&(image||due||(follow&&dt>=(body?85:180)))&&(image||dt>=85||fits('pose'))){
         if(cpu)wrists=wristsNow;
         const w=Math.min(bitmap.width,cpu?640:1280),h=Math.round(w*bitmap.height/bitmap.width);
         let input=bitmap;
@@ -260,10 +273,11 @@ const HandEngine=(()=>{
     self.onmessage=async({data})=>{
       try{
         if(data.type==='init'){
-          try{const delegate=await init(data);self.postMessage({ready:true,delegate})}
+          try{await init(data)}
           finally{for(const src of urls.splice(0))URL.revokeObjectURL(src)}
           return;
         }
+        if(data.type==='pose'){receivePose?.(data.pose);return}
         const t0=performance.now();
         end=data.deadline-performance.timeOrigin;period=data.period||period;
         const result=detect(data.bitmap,data.t,data.image,data.assist,data.body,data.pair);
@@ -287,7 +301,10 @@ const HandEngine=(()=>{
       waiting?.reject(Error('已停止'));waiting=null;
     }
     async function load(delegate='GPU'){
-      const bytes=await Promise.all(['bundle','loader','wasm','hand','pose'].map(async id=>{
+      const deferred=mode==='VIDEO'&&document.getElementById('mp-pose').dataset.src;
+      const ids=['bundle','loader','wasm','hand'];
+      if(!deferred)ids.push('pose');
+      const bytes=await Promise.all(ids.map(async id=>{
         const node=document.getElementById('mp-'+id);
         if(node.dataset.src)return window.LiveAssets.read('mp-'+id);
         const response=await fetch('data:application/octet-stream;base64,'+node.textContent.trim());
@@ -304,7 +321,17 @@ const HandEngine=(()=>{
       };
       worker.onerror=e=>{waiting?.reject(Error(e.message||'无法启动识别线程'));close()};
       const [bundle,loader,wasm,model,pose]=bytes;
-      try{return await request({type:'init',mode,delegate,bundle,loader,wasm,model,pose},bytes)}
+      try{
+        const ready=await request({type:'init',mode,delegate,bundle,loader,wasm,model,pose},bytes);
+        if(deferred){
+          const receiver=worker;
+          Promise.resolve(window.LiveAssets.read('mp-pose')).then(
+            pose=>{if(worker===receiver)receiver.postMessage({type:'pose',pose},[pose])},
+            ()=>{if(worker===receiver)receiver.postMessage({type:'pose',pose:null})}
+          );
+        }
+        return ready;
+      }
       catch(e){close();throw e}
     }
     // budget: ms from now until the frame should be done; period: the camera

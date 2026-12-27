@@ -150,6 +150,7 @@ const HandInput=(()=>{
           const P=Math.max(period,33.3),budget=frameAt?frameAt+1.45*P-t:undefined;
           const r=await engine.detect(video,t,{budget,period:P,body:feed,pair});
           if(!live||tracker!==session)return;
+          globalThis.LiveAssets?.pacing?.observe(performance.now()-t,P,r.candidates.length>0);
           const w=video.videoWidth,h=video.videoHeight;
           if(w&&h)receive(update(r,t,w,h,frame),t,w/h,r);
         }catch(e){if(live){stop();fail(e)}}
@@ -173,6 +174,7 @@ const HandInput=(()=>{
       }
       function stop(){
         live=false;
+        globalThis.LiveAssets?.pacing?.reset();
         if(video.cancelVideoFrameCallback)video.cancelVideoFrameCallback(callback);
         else cancelAnimationFrame(callback);
       }
