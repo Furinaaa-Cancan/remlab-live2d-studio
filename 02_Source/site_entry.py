@@ -27,6 +27,11 @@ def contents(page):
     html, n = re.subn(r'<link rel="preload" href="[^"]+" as="fetch" crossorigin fetchpriority="high">', "", html)
     if n != 1:
         raise ValueError("Expected exactly one portrait preload")
+    # On the standalone origin page the poster covers the scene transfer.
+    # The CDN player already has the complete scene by the time it mounts.
+    html, n = re.subn(r'<img id="live-poster" [^>]*>', "", html)
+    if n != 1:
+        raise ValueError("Expected exactly one static portrait")
     return html.encode(), scene
 
 

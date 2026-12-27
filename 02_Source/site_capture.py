@@ -357,6 +357,41 @@ def sandrone_page(page, write):
         runtime = (
             runtime[:start] + replacement + "\n" + runtime[runtime.index(end, start) :]
         )
+    # Eye painters use six of the same images as the stage. Start both sets
+    # of decodes together, keep their texture uploads on the main thread,
+    # and check WebGL once for the whole batch instead of per texture.
+    for old, new in (
+        ("async function loadTexture(src){\n const image=new Image();image.src=src;await image.decode();",
+         """const decodedImages=new Map();
+function decodeImage(src){
+ if(!decodedImages.has(src)){
+   const image=new Image();image.src=src;
+   decodedImages.set(src,image.decode().then(()=>image));
+ }
+ return decodedImages.get(src);
+}
+async function loadTexture(src){
+ const image=await decodeImage(src);"""),
+        ("""  async function decode(src) {
+    const image = new Image();
+    image.src = src; await image.decode();
+    return image;
+  }""", "  const decode=decodeImage;"),
+        (" if(gl.getError()!==gl.NO_ERROR)throw Error('载入图层失败 · '+layer.name);", ""),
+        (""" const layers=await Promise.all(model.layers.map(data=>loadLayer(data)));
+ for(const l of layers)byName.set(l.name,l);
+ face=await Expressions.create(gl,model.layers,model.reference);""",
+         """ const [layers,expressions]=await Promise.all([
+   Promise.all(model.layers.map(data=>loadLayer(data))),
+   Expressions.create(gl,model.layers,model.reference)
+ ]).finally(()=>decodedImages.clear());
+ if(gl.getError()!==gl.NO_ERROR)throw Error('载入角色纹理失败');
+ for(const l of layers)byName.set(l.name,l);
+ face=expressions;"""),
+    ):
+        if runtime.count(old) != 1:
+            raise ValueError(f"Unexpected Sandrone texture setup: {old[:40]}")
+        runtime = runtime.replace(old, new)
     return page, runtime, scene
 
 
@@ -440,8 +475,12 @@ def bind_columbina_scene(runtime):
     replace("), tex=gl.createTexture();", ");\n  if(!entry.tex){\n   const tex=entry.tex=gl.createTexture();")
     replace("  layers.set(name,{name,tex,mesh:grid(", """  }
   layers.set(name,{name,tex:entry.tex,mesh:grid(""")
+    replace("  if(gl.getError()!==gl.NO_ERROR)throw Error(name+' 上传纹理失败');", "")
     replace("   try{for(const l of model.frontToBack)await load(l)}",
-            "   try{await Promise.all(model.frontToBack.map(load))}")
+            """   try{
+    await Promise.all(model.frontToBack.map(load));
+    if(gl.getError()!==gl.NO_ERROR)throw Error('上传角色纹理失败');
+   }""")
     replace("   catch(error){close();throw error}", "   catch(error){close();throw error}finally{textures.clear()}")
     return runtime
 
