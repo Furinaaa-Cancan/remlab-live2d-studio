@@ -1,18 +1,13 @@
-<style>
-body{margin:0;background:#e9eef2;color:#263b50;font:16px/1.6 system-ui,"PingFang SC",sans-serif}
-main{display:grid;place-content:center;text-align:center;min-height:90vh}
-progress{width:min(65vw,280px);height:6px;accent-color:#426a94}
-a{color:inherit}
-</style></head>
-<body><main><p id="status" role="status">正在加载角色…</p><progress aria-label="角色资源"></progress>
-<a href="" hidden>重新加载</a><noscript>请开启 JavaScript 后重新加载。</noscript></main>
-<script type="module">
+<script>
+/* Start the transfer before waiting for metadata or the rest of the HTML. */
+let playerDownload=(()=>{
 const entry=__ENTRY__;
 const hosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
-const bar=document.querySelector('progress');
+const published=location.href.startsWith(entry.site);
+const portable=entry.page&&location.protocol==='file:';
 async function read(url,signal){
   const ctrl=new AbortController();
-  const timeout=url===entry.local?45000:5000;
+  const timeout=signal?12000:45000;
   let timer;
   function watch(){clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),timeout)}
   try{
@@ -26,7 +21,8 @@ async function read(url,signal){
       const {value,done}=await reader.read();
       if(done)break;
       watch();buf.set(value,at);at+=value.length;
-      bar.value=Math.max(bar.value,at/entry.size);
+      const bar=document.querySelector('progress');
+      if(bar)bar.value=Math.max(bar.value,at/entry.size);
     }
     if(at!==entry.size)throw Error('Incomplete player');
     const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));
@@ -35,22 +31,58 @@ async function read(url,signal){
   }finally{clearTimeout(timer);ctrl.abort()}
 }
 async function load(){
-  if(location.href.startsWith(entry.site)){
+  if(published||portable){
     const race=new AbortController();
     try{
       return await Promise.any(hosts.map(host=>read(host+entry.path,race.signal)));
-    }catch{bar.value=0}
+    }catch{document.querySelector('progress')?.removeAttribute('value')}
     finally{race.abort()}
   }
-  return read(entry.local);
+  return read(entry.page?new URL(entry.local,entry.page).href:entry.local);
+}
+return {entry,published,bytes:load().catch(()=>null)};
+})();
+</script>
+__METADATA__
+<style>
+body{margin:0;background:#e9eef2;color:#263b50;font:16px/1.6 system-ui,"PingFang SC",sans-serif}
+main{display:grid;place-content:center;text-align:center;min-height:90vh}
+progress{width:min(65vw,280px);height:6px;accent-color:#426a94}
+a{color:inherit}
+</style></head>
+<body><main><p id="status" role="status">正在加载角色…</p><progress aria-label="角色资源"></progress>
+<a href="" hidden>重新加载</a><noscript>请开启 JavaScript 后重新加载。</noscript></main>
+<script type="module">
+const {entry,published}=playerDownload;
+if(published&&!entry.page&&'serviceWorker' in navigator){
+  navigator.serviceWorker.register(entry.site+'entry-worker.js',{updateViaCache:'none'}).catch(()=>{});
 }
 try{
-  const bytes=await load();
+  const bytes=await playerDownload.bytes;
+  playerDownload=null;
+  if(!bytes)throw Error('Player unavailable');
   const at=4+new DataView(bytes.buffer).getUint32(0,true);
   const text=new Blob([bytes.subarray(4,at)]).stream().pipeThrough(new DecompressionStream('gzip'));
   const html=await new Response(text).text();
   // Authenticate the complete document above before parsing it or running its scripts.
   const doc=new DOMParser().parseFromString(html,'text/html');
+  if(entry.page){
+    window.remLabLauncher=true;
+    const base=doc.createElement('base');
+    base.href=entry.page;
+    doc.head.prepend(base);
+    const here=new URL(location.href);
+    here.hash='';
+    for(const link of doc.querySelectorAll('a[href]')){
+      const href=link.getAttribute('href');
+      if(href.startsWith('#'))link.href=here.href+href;
+      else if(link.href===entry.site||link.href===entry.site+'columbina/'){
+        const next=new URL(here);
+        next.search=link.href===entry.site?'':'?role=columbina';
+        link.href=next.href;
+      }
+    }
+  }
   window.initialPortrait=bytes.buffer.slice(at);
   document.replaceChild(doc.documentElement,document.documentElement);
   for(const old of document.querySelectorAll('script:not([type]),script[type="module"]')){

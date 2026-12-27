@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import struct
+from zipfile import ZipFile, ZIP_DEFLATED
 
 HERE = Path(__file__).resolve().parent
 PACKS = HERE.parent / "03_Assets/Web"
@@ -32,6 +33,7 @@ def contents(page):
 def prepare(dist, revision):
     if revision and not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("Expected a full Git commit ID")
+    entries, launchers = {}, {}
     for name, folder in PLAYERS:
         page = dist / folder / "index.html"
         html, scene = contents(page)
@@ -54,13 +56,33 @@ def prepare(dist, revision):
         (page.parent / filename).write_bytes(data)
         config = dict(site=SITE, path=f"{REPO}{revision}/03_Assets/Web/{asset.name}",
                       local="./" + filename, sha=digest, size=len(data))
+        launchers[name] = dict(config, page=SITE + (folder + "/" if folder else ""))
         prefix = html.decode().split("<style", 1)[0]
         if "</head>" in prefix or "<script" in prefix:
             raise ValueError("Expected only page metadata before the first style")
         loader = (HERE / "site_entry.html").read_text(encoding="utf-8")
-        entry = prefix + loader.replace("__ENTRY__", json.dumps(config, separators=(",", ":")))
+        start, metadata = prefix.split("<title>", 1)
+        entry = start + loader.replace("__METADATA__", "<title>" + metadata)
+        entry = entry.replace("__ENTRY__", json.dumps(config, separators=(",", ":")))
+        entries[folder + "/" if folder else ""] = entry
         page.write_text(entry, encoding="utf-8", newline="\n")
         print(f"Packed {name}: {len(entry.encode())} bytes of HTML, {len(data)} bytes on CDN")
+
+    if len(launchers) == len(PLAYERS):
+        # The launcher contains verified URLs and digests, never camera data.
+        configs = json.dumps(launchers, separators=(",", ":"))
+        select = "[new URLSearchParams(location.search).get('role')==='columbina'?'columbina':'sandrone']"
+        launcher = start + loader.replace("__METADATA__", "<title>REM Lab Live2D</title>")
+        launcher = launcher.replace("__ENTRY__", configs + select)
+        (dist / "REM-Lab.html").write_text(launcher, encoding="utf-8", newline="\n")
+        with ZipFile(dist / "REM-Lab.zip", "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr("REM-Lab.html", launcher)
+    if revision:
+        # Both tiny pages travel with the worker, including when only one role
+        # has been visited. A new build replaces the pair in one atomic update.
+        worker = (HERE / "entry_worker.js").read_text(encoding="utf-8")
+        worker = worker.replace("__ENTRIES__", json.dumps(entries, ensure_ascii=False))
+        (dist / "entry-worker.js").write_text(worker, encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

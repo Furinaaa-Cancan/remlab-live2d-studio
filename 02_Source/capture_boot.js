@@ -1,9 +1,10 @@
 // Shared, content-addressed resources. Workers transfer their input;
 // give each consumer a copy while sharing one network request per asset.
 const files=__MANIFEST__;
-// Only the public Pages deployment requests pinned CDN resources.
-// Local builds and other deployments stay fully self-contained.
-const mirrors=location.href.startsWith(__PUBLIC_SITE__)?__MIRRORS__:{};
+// Ordinary local builds remain self-contained. The downloaded launcher
+// explicitly opts into the same verified assets as the public site.
+const portable=location.protocol==='file:'&&window.remLabLauncher;
+const mirrors=portable||location.href.startsWith(__PUBLIC_SITE__)?__MIRRORS__:{};
 const cdnHosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
 let route;
 const meter=document.getElementById('live-meter');
@@ -123,18 +124,25 @@ function show(){
   if(!ticker)ticker=setInterval(progress,200);
   progress();
 }
-async function transfer(url,data,priority,id,signal){
+async function transfer(url,data,priority,id,signal,onStall){
   const size=data.byteLength;
   for(let attempt=0;;attempt++){
     const controller=new AbortController();
-    let timer;
+    const probe=id==='mp-bundle';
+    let timer,stall,deadline;
     const watch=()=>{
       clearTimeout(timer);
-      timer=setTimeout(()=>controller.abort(),id?3000:45000);
+      if(!probe)timer=setTimeout(()=>controller.abort(),id?12000:45000);
+      if(onStall){
+        clearTimeout(stall);
+        stall=setTimeout(onStall,3000);
+      }
     };
     if(attempt)retrying++;
     try{
       watch();
+      // A peer trickling bytes can keep the idle timer alive forever.
+      if(id)deadline=setTimeout(()=>controller.abort(),probe?9000:30000);
       const requestSignal=signal?AbortSignal.any([controller.signal,signal]):controller.signal;
       const response=await fetch(url,{signal:requestSignal,cache:attempt?'reload':'force-cache',
         priority, ...(id?{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'}:{})});
@@ -145,13 +153,18 @@ async function transfer(url,data,priority,id,signal){
       let pos=0;
       for(;;){
         const chunk=await reader.read();
+        requestSignal.throwIfAborted();
         if(chunk.done)break;
+        if(!chunk.value.length)continue;
         watch();data.set(chunk.value,pos);pos+=chunk.value.length;
-        if(!signal)received.set(id||url,pos);
+        // The two copies overlap. Never add their byte counts together.
+        if(!id)received.set(url,pos);
+        else if(pos>(received.get(id)||0))received.set(id,pos);
       }
       if(pos!==size)throw Error(url+' 下载不完整');
       if(id){
         const digest=await crypto.subtle.digest('SHA-256',data);
+        requestSignal.throwIfAborted();
         if(btoa(String.fromCharCode(...new Uint8Array(digest)))!==mirrors[id][1])throw Error('识别文件校验失败');
       }
       return;
@@ -162,7 +175,7 @@ async function transfer(url,data,priority,id,signal){
       received.set(url,0);
     }finally{
       if(attempt)retrying--;
-      clearTimeout(timer);
+      clearTimeout(timer);clearTimeout(stall);clearTimeout(deadline);
     }
   }
 }
@@ -195,36 +208,45 @@ function restoreFile(id,data){
   if(data.length%2)out[2*n]=data[2*n];
   return out;
 }
-// Race only the small module that every tracker needs. Reuse its verified
-// bytes and send each larger download to just one host, without a geo lookup.
-async function pickRoute(){
-  const id='mp-bundle',race=new AbortController();
+// Probe both hosts with the small shared module. For larger files, keep
+// the first download alive and allocate a second buffer only if necessary.
+async function fromCDN(id,size,priority,preferred){
+  const race=new AbortController();
+  async function read(host,onStall){
+    const data=new Uint8Array(size);
+    await transfer(host+mirrors[id][0],data,priority,id,race.signal,onStall);
+    return {host,buffer:data.buffer};
+  }
+  let pace;
   try{
-    return await Promise.any(cdnHosts.map(async host=>{
-      const data=new Uint8Array(files[id][0][1]);
-      await transfer(host+mirrors[id][0],data,'high',id,race.signal);
-      received.set(id,data.length);
-      return {host,bundle:data.buffer};
-    }));
-  }catch{return null}
-  finally{race.abort()}
+    if(!preferred)return await Promise.any(cdnHosts.map(host=>read(host)));
+    let launch;
+    const backup=new Promise(resolve=>{launch=resolve});
+    const first=read(preferred,launch);
+    first.catch(launch);
+    // At this pace the primary would miss its 30 s deadline.
+    pace=setTimeout(()=>{if((received.get(id)||0)<size/3)launch()},10000);
+    return await Promise.any([first,backup.then(()=>read(cdnHosts.find(host=>host!==preferred)))]);
+  }catch{
+    received.delete(id);
+    return null;
+  }finally{
+    clearTimeout(pace);
+    race.abort();
+  }
 }
 async function assemble(id){
   const parts=files[id],size=parts.reduce((n,[,length])=>n+length,0);
   const priority=id==='scene'||groups.face.includes(id)?'high':id==='mp-pose'?'low':'auto';
-  const cdn=mirrors[id]&&await (route??=pickRoute());
-  if(cdn&&id==='mp-bundle')return cdn.bundle;
-  const data=new Uint8Array(size);
-  if(cdn){
-    try{
-      await transfer(cdn.host+mirrors[id][0],data,priority,id);
-      return data.buffer;
-    }catch{
-      // Each same-origin chunk overwrites its entire range. Only this
-      // path needs to undo the byte shuffle of the compressed .task files.
-      received.delete(id);
+  if(mirrors[id]){
+    const cdn=await (route??=fromCDN('mp-bundle',files['mp-bundle'][0][1],'high'));
+    if(cdn){
+      const result=id==='mp-bundle'?cdn:await fromCDN(id,size,priority,cdn.host);
+      if(result)return result.buffer;
     }
   }
+  // Only same-origin chunks need the byte shuffle reversed.
+  const data=new Uint8Array(size);
   let offset=0;
   await Promise.all(parts.map(([url,length])=>{
     const start=offset;offset+=length;
@@ -375,7 +397,7 @@ async function mount(scene){
 /*PANEL*/
 // In-page links do not emit pagehide. Release the active capture before
 // navigating away from either player's controls, including the workflow.
-for(const link of document.querySelectorAll('#roster a, .live-links a, [data-player-link], .wf-authors a[href="#wf-hands"]')){
+for(const link of document.querySelectorAll('#roster a, .live-links a, [data-player-link], .wf-authors a[href$="#wf-hands"]')){
   link.addEventListener('click',()=>{
     const camera=document.getElementById(columbina?'cap-start':'cam-toggle');
     if(camera.getAttribute('aria-pressed')==='true')camera.click();
