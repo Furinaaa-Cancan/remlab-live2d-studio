@@ -1,9 +1,8 @@
 // Shared, content-addressed resources. Workers transfer their input;
 // give each consumer a copy while sharing one network request per asset.
 const files=__MANIFEST__;
-// Ordinary local builds remain self-contained. The downloaded launcher
-// explicitly opts into the same verified assets as the public site.
-const portable=location.protocol==='file:'&&window.remLabLauncher;
+// Only the release launcher and the canonical site opt in to the CDN.
+const portable=(location.protocol==='file:'||location.protocol==='https:')&&window.remLabLauncher;
 const mirrors=portable||location.href.startsWith(__PUBLIC_SITE__)?__MIRRORS__:{};
 const cdnHosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
 let route;
@@ -414,7 +413,7 @@ portrait.then(decode).then(scene=>{
   const player=columbina?window.Columbina:window.Sand;
   const ready=player.ready.then(()=>{
     arrangePanel();unifyPanel(player);
-    document.getElementById('live-poster').remove();
+    document.getElementById('live-poster')?.remove();
     main.removeAttribute('data-loading');
     loading.delete('scene');
     LiveAssets.ready('scene');

@@ -16,11 +16,12 @@ SITE = "https://furinaaa-cancan.github.io/remlab-live2d-studio/"
 
 def check(browser, dist):
     portable = dist / "REM-Lab.html"
-    cases = [(role, False) for role in ("", "columbina/")]
+    edge = "https://fast.example.test/"
+    cases = [(role, None) for role in ("", "columbina/")]
     if portable.exists():
         with ZipFile(dist / "REM-Lab.zip") as archive:
             assert archive.read("REM-Lab.html") == portable.read_bytes()
-        cases += [(role, True) for role in ("", "columbina/")]
+        cases += [(role, source) for source in (portable.as_uri(), edge) for role in ("", "columbina/")]
     for role, launcher in cases:
         root = dist / role
         landing = (root / "index.html").read_text(encoding="utf-8")
@@ -33,13 +34,15 @@ def check(browser, dist):
         config = json.loads(re.search(r'const entry=(\{"site":.+\});', landing)[1])
         packed = (root / config["local"]).read_bytes()
         faults, local, cdn = [], [], []
-        page = browser.new_page(service_workers="block")
+        page = browser.new_page(service_workers="block", viewport={"width": 1440, "height": 930})
         page.on("pageerror", lambda error: faults.append(str(error)))
 
         def serve(route):
             url = route.request.url
             if url.startswith("file:") and url.split("?")[0] == portable.as_uri():
                 return route.continue_()
+            if url.split("?")[0] == edge:
+                return route.fulfill(path=portable, content_type="text/html; charset=utf-8")
             if url in {"https://" + domain + config["path"]
                        for domain in ["cdn.jsdmirror.com", "cdn.jsdelivr.net"]}:
                 cdn.append(url)
@@ -56,22 +59,54 @@ def check(browser, dist):
             faults.append("Unexpected startup request: " + url[:120])
             route.abort()
 
+        # A parsed document or the static portrait is not an interactive frame.
+        page.add_init_script("""for (const type of [WebGLRenderingContext,WebGL2RenderingContext]){
+          const draw=type.prototype.drawElements;
+          type.prototype.drawElements=function(...args){
+            const result=draw.apply(this,args);
+            if(!window.stageDrawn && this.canvas.closest?.('#stage'))window.stageDrawn=true;
+            return result;
+          };
+        }""")
         page.route("**/*", serve)
-        url = portable.as_uri() + ("?role=columbina" if role else "") if launcher else SITE + role
+        url = launcher + ("?role=columbina" if role else "") if launcher else SITE + role
         page.goto(url, wait_until="domcontentloaded")
-        page.wait_for_function("""window.LiveAssets && !document.querySelector('main[data-loading]') &&
+        page.wait_for_function("""window.stageDrawn && window.LiveAssets && !document.querySelector('main[data-loading]') &&
             document.querySelector('#cam-toggle:enabled') && (window.Sand || window.Columbina)""", timeout=60_000)
+        canvas = page.locator("#stage canvas").first
+        # Verify head movement directly on the visible character.
+        page.bring_to_front()
+        canvas.hover()
+        rect = canvas.bounding_box()
+        x, y = rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] * .32
+        page.mouse.move(x, y)
+        if role:
+            page.evaluate("Columbina.pin(true)")
+        else:
+            page.evaluate("window.restFace=Sand.faceSurface()")
+        page.mouse.down()
+        page.mouse.move(x + rect["width"] * .18, y + 8, steps=3)
+        if role:
+            page.mouse.up()
+            page.wait_for_function("Math.abs(Columbina.state().params.yaw)>3", timeout=15_000)
+        else:
+            page.wait_for_function("""()=>{
+                const now=Sand.faceSurface(), keys=Object.keys(restFace);
+                return keys.filter(k=>Math.abs(now[k][0]-restFace[k][0])>6).length>keys.length/2;
+            }""", timeout=15_000)
+            page.mouse.up()
         assert cdn and len(local) == int(bool(role)), (cdn, local)
         assert not page.evaluate("!!document.querySelector('.preview video')?.srcObject")
         if launcher:
-            other = portable.as_uri() + ("" if role else "?role=columbina")
+            other = launcher + ("" if role else "?role=columbina")
             assert page.evaluate("document.querySelector('#roster a').href") == other
             assert page.evaluate("document.baseURI") == SITE + role
             assert page.evaluate("document.querySelector('.live-links a').href") == url + "#workflow"
             assert page.evaluate("window.isSecureContext && !!navigator.mediaDevices")
         assert not faults, faults
         page.close()
-        print(f"Verified {role or 'root'} {'launcher' if launcher else 'entry'}, {len(local)} origin fallback(s)")
+        label = "HTTPS launcher" if launcher == edge else "launcher" if launcher else "entry"
+        print(f"Verified {role or 'root'} {label}, {len(local)} origin fallback(s)")
 
     check_worker(browser, dist)
 
@@ -119,5 +154,6 @@ def check_worker(browser, dist):
 
 
 if __name__ == "__main__":
-    with sync_playwright() as pw, pw.chromium.launch() as browser:
+    with sync_playwright() as pw, pw.chromium.launch(
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]) as browser:
         check(browser, Path(sys.argv[1]))

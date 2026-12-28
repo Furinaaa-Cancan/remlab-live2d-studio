@@ -4,7 +4,7 @@ let playerDownload=(()=>{
 const entry=__ENTRY__;
 const hosts=['https://cdn.jsdmirror.com','https://cdn.jsdelivr.net'];
 const published=location.href.startsWith(entry.site);
-const portable=entry.page&&location.protocol==='file:';
+const portable=entry.page&&(location.protocol==='https:'||location.protocol==='file:');
 async function read(url,signal){
   const ctrl=new AbortController();
   const timeout=signal?12000:45000;
