@@ -259,7 +259,7 @@ async function buildFace(code,art){
 
     # The camera controller reports to the switch, which may be off.
     swap("  if(out){last=out;s.track(tracker.calibrated?out:neutral)}",
-         "  if(out){last=out;s.track(tracker.calibrated?out:neutral)}\n  FaceTrial.observe(result,t);")
+         "  if(out){last=out;s.track(tracker.calibrated?out:neutral)}\n  FaceTrial.observe(result,t,window.Handcap?.last());")
     swap("  engine.start(video,onResult);\n  restartBody();\n  window.Handcap?.start(video);",
          "  engine.start(video,onResult);\n  restartBody();\n  window.Handcap?.start(video);\n  FaceTrial.start({engine,video});")
     swap("  fitting.disconnect();\n  window.Handcap?.stop();", "  fitting.disconnect();\n  FaceTrial.stop();\n  window.Handcap?.stop();")
@@ -315,7 +315,7 @@ function frameFor(dt,p){""")
     swap("stage.draw(frameFor(dt,sample(dt)));", "drawFrame(dt);")
     swap("window.Columbina={\n", "window.Columbina={\n faceKit:{build:buildFace,use:useFace},\n")
     swap("globalThis.ColumbinaCam?.onFace?.(result,t,s.result)\n   });",
-         "globalThis.ColumbinaCam?.onFace?.(result,t,s.result);FaceTrial.observe(result,t)\n   });\n"
+         "globalThis.ColumbinaCam?.onFace?.(result,t,s.result);FaceTrial.observe(result,t,{hands:s.hands,t:s.handAt})\n   });\n"
          "   FaceTrial.start({engine:tasks.face,video});")
     swap("  current=null;latest=null;error=why;", "  current=null;latest=null;error=why;FaceTrial.stop();")
     return _switch() + runtime

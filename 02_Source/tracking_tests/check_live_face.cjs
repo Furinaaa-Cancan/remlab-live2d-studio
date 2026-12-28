@@ -77,22 +77,114 @@ test('live brow offsets follow the mirrored texture on both axes',()=>{
 const {calm}=require('./live_face_frames.json');
 const {stimulus,observation}=require('./expression_probe.js');
 const rest=stimulus(calm,'still',0);
-async function calibrated(){
+async function faceRun(fps=30){
   const {createFaceSolver}=await load(),solver=createFaceSolver(pack.tables);
-  const video={videoWidth:640,videoHeight:480},dt=1/30;
+  const video={videoWidth:640,videoHeight:480},dt=1/fps;
   let tick=0;
-  function feed(sample,count){
+  function feed(sample,count,handFrame){
     const seen=observation(sample);
+    if(sample.extra)seen.extra=sample.extra;
     return Array.from({length:count},()=>{
-      solver.observe(seen,video,1000+tick++*1000/30);
+      const now=1000+tick++*1000/fps;
+      solver.observe(seen,video,now,handFrame&&{t:now,...handFrame});
       return solver.frame(dt,{yaw:0,pitch:0}).face;
     });
   }
   solver.restart();
-  const neutral=feed(rest,90).at(-1);
+  return {feed,solver};
+}
+async function calibrated(seed=rest){
+  const {feed,solver}=await faceRun();
+  const neutral=feed(seed,90).at(-1);
   assert.ok(solver.ready);
   return {feed,neutral};
 }
+
+function gaze({left=1,right=1,open=1,up=0,peer=up,down=0,dy=0}={}){
+  const {points,scores}=stimulus(calm,'still',0),px=calm.extra.px.slice();
+  px[2]*=left;px[3]*=right;px[4]*=open;px[5]*=open;
+  scores.eyeLookUpLeft+=up;scores.eyeLookUpRight+=peer;
+  scores.eyeLookDownLeft+=down;scores.eyeLookDownRight+=down;
+  for(const i of [468,473])points[3*i+1]+=dy/480;
+  return {points,scores,matrix:calm.matrix,extra:{px}};
+}
+function handAtEye(a,b,palm=false,offset=0){
+  const xy=k=>(calm.points[3*a+k]+calm.points[3*b+k])/2;
+  const point=y=>({x:xy(0),y:xy(1)+(y+offset)/480,z:0});
+  const raw=Array.from({length:21},()=>point(palm?-40:80));
+  raw[0]=point(palm?40:160);
+  if(!palm){raw[7]=point(40);raw[8]=point(-40)}
+  return {raw,palmPx:80};
+}
+const rollEyes=gaze({left:.1,right:.1,up:.55,dy:-11});
+function centred(frames){
+  for(const f of frames)for(const s of 'LR')assert.ok(Math.abs(f.fx['ey'+s])<.1,s+' drift '+f.fx['ey'+s]);
+}
+
+test('iris loss, wider lids and noisy up scores cannot lift a resting gaze',async()=>{
+  const {feed}=await calibrated(gaze());
+  for(const change of [{left:0},{right:0},{left:0,right:0},{left:.5,right:.5},{open:1.9},
+    {up:.7,peer:0,dy:-8},{up:0,peer:.7,dy:-8},{up:.35},{dy:-8}]){
+    centred(feed(gaze(change),20));
+  }
+  centred([...feed(rollEyes,1),...feed(gaze(),8)]);
+});
+
+test('a single false up frame is ignored even at low capture rates',async()=>{
+  for(const fps of [10,15,60]){
+    const {feed,solver}=await faceRun(fps);
+    feed(gaze(),fps*3);
+    assert.ok(solver.ready);
+    centred([...feed(rollEyes,1),...feed(gaze(),8)]);
+    assert.ok(feed(gaze({up:.35,dy:-6}),12).at(-1).fx.eyL<-8);
+  }
+});
+
+test('looking down for seconds does not move the vertical baseline during automatic recentring',async()=>{
+  const {feed}=await calibrated(gaze());
+  feed(gaze(),6*30);
+  const low=feed(gaze({down:.45,dy:7}),10*30);
+  assert.ok(low.at(-1).fx.eyL>8);
+  const back=feed(gaze(),60);
+  assert.ok(back.every(f=>f.fx.eyL>-.1&&f.fx.eyR>-.1));
+  centred(back.slice(-10));
+});
+
+test('a finger or palm over either eye blocks even a false bilateral roll, including brief hand loss',async()=>{
+  const {feed}=await calibrated(gaze());
+  for(const hand of [handAtEye(362,263),handAtEye(33,133,true)]){
+    centred(feed(rollEyes,1)); // Face callback arrives before the hand.
+    centred(feed(rollEyes,20,{hands:[hand]}));
+    centred(feed(rollEyes,3));
+    centred(feed(gaze(),10));
+  }
+});
+
+test('uncovered upward gaze still works and a roll requires sustained bilateral iris loss',async()=>{
+  const {feed}=await calibrated(gaze());
+  const away=handAtEye(362,263,false,105);
+  const look=feed(gaze({up:.35,dy:-6}),12,{hands:[away]});
+  assert.ok(look[3].fx.eyL<-5&&look.at(-1).fx.eyR<-8);
+  for(const change of [{left:0},{right:0},{left:0,right:0,open:.6}]){
+    const normal=feed(gaze({...change,up:.55,dy:-11}),18);
+    assert.ok(normal.every(f=>f.fx.eyL>-22&&f.fx.eyR>-22));
+  }
+  const hand=handAtEye(362,263);
+  const roll=feed(rollEyes,20,{hands:[hand],t:0});
+  assert.ok(roll[2].fx.eyL>-22&&roll.at(-1).fx.eyL<-26&&roll.at(-1).fx.eyR<-26);
+  centred(feed(rollEyes,24,{hands:[hand]}).slice(-4));
+  assert.ok(feed(rollEyes,24,{hands:[{...hand,held:true}]}).at(-1).fx.eyR<-26);
+});
+
+test('calibration waits for uncovered eyes and ordinary upward gaze works without pixel readings',async()=>{
+  const {solver,feed}=await faceRun();
+  feed(rollEyes,90,{hands:[handAtEye(33,133)]});
+  assert.ok(!solver.ready);
+  centred(feed(rest,90).slice(-10));
+  assert.ok(solver.ready);
+  const up=gaze({up:.35,dy:-6});
+  assert.ok(feed({...up,extra:null},12).at(-1).fx.eyR<-8);
+});
 
 for(const [side,other] of [['Left','Right'],['Right','Left']]){
   test('a light '+side.toLowerCase()+' raise does not lift the resting brow',async()=>{

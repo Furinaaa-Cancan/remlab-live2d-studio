@@ -146,7 +146,7 @@ function makeLiveFace(M){
       const l=COST[j]||.6;g=j===FREE?dead(g,l):g-l;const v=clip(g/(GRAM[a][a]+c+RIDGE),j===FREE?-1.2:0,1.25);move=Math.max(move,Math.abs(v-x[a]));x[a]=v}if(move<2e-4)break}
     last=x;info.shift=x.slice(NM);return x.slice(0,NM);
   }
-  let calDone=0,N=null,B0=null,A0=[0,0,0],PX0={eye:[.2,.2],open:.35,iris:.5,chin:.4},warm=[],calibrating=false,calSeconds=1.5,seen=-1e9,hand={L:0,R:0},w=new Float64Array(J),info={},gaze=[[0,0],[0,0]];
+  let calDone=0,N=null,B0=null,A0=[0,0,0],PX0=null,warm=[],calibrating=false,calSeconds=1.5,seen=-1e9,hand={L:0,R:0},w=new Float64Array(J),info={},gaze=[[0,0],[0,0]];
   const neutral=new Float64Array(J),L0=lips(neutral),R0=M.ref,bend0=(L0.top+L0.low)/2-L0.corner,wide0=L0.width-R0.width;
   let sense=.4;                                                // 灵敏度 0–1：低＝只认做得明显的，高＝轻轻一动也认
   const WAIT={vein:[.45,.5],steam:[.3,.5],tear:[.4,.46],blue:[.24,.5],sweat:[.6,.5],gtL:[.16,.5],gtR:[.16,.5]};   // 每种符号：要持续几秒，要多明显
@@ -160,7 +160,14 @@ function makeLiveFace(M){
   function finish(){
     const col=f=>median(warm.map(f)),n=warm[0].Q.length;N=new Float64Array(n);const a=new Array(warm.length);for(let i=0;i<n;i++){for(let j=0;j<a.length;j++)a[j]=warm[j].Q[i];N[i]=median(a)}
     B0={};for(const k in warm[0].bs)B0[k]=col(r=>r.bs[k]);A0=[0,1,2].map(k=>col(r=>r.angle[k]));
-    const op=warm.map(r=>r.px?r.px[4]+r.px[5]:0),m=median(op);PX0={eye:[0,1].map(k=>Math.max(.05,col(r=>r.px?r.px[4+k]:.2))),open:m||.3,iris:median(warm.filter((r,i)=>op[i]>.7*m).map(r=>(r.px[2]+r.px[3])/Math.max(.02,r.px[4]+r.px[5])))||.5,chin:col(r=>r.room[1])};
+    // 虹膜面积和眼缝面积都已按眼宽的平方归一化。分眼记零点，睁大眼不会稀释虹膜读数。
+    const pixels=warm.filter(r=>r.px);
+    const eye=[0,1].map(k=>Math.max(.05,median(pixels.map(r=>r.px[4+k]))||.2));
+    const iris=eye.map((open,k)=>median(pixels.filter(r=>r.px[4+k]>.7*open).map(r=>r.px[2+k])));
+    // 久看屏幕下方时，脸部自动回正不能把下视学成平视，否则抬回正中就会向上飘。
+    const vertical=['Left','Right'].map(s=>verticalLook(B0,s));
+    const height=[irisHeight(N,362,263,473),irisHeight(N,33,133,468)];
+    PX0={eye,iris,vertical,height,chin:col(r=>r.room[1])};
     calibrating=false;warm=[];for(const k in filters)if(k!=='spring')filters[k].clear();last.fill(0);
   }
   // 眼睛睁开多少：上下眼皮的距离比眼宽，和本人平时比。平常说话、抬眼看东西就会有一成多的起伏，所以要明显超过才算瞪眼
@@ -404,13 +411,43 @@ function makeLiveFace(M){
     fx.red*=info['亮vein']?1:lerp(.2,.7,sense);
     for(const k in fx)to(k,c(fx[k]),3.2,.75);
   }
-  function look(b,px){
-    const v=(k)=>(b[k]||0)-(B0[k]||0);if(Math.max(b.eyeBlinkLeft,b.eyeBlinkRight)<.55){
-      const l=v('eyeLookInLeft')-v('eyeLookOutLeft'),r=v('eyeLookOutRight')-v('eyeLookInRight'),m=dead(34*(l+r)/2,2),c=34*dead((l-r)/2,.22),u=dead(17*(v('eyeLookUpLeft')+v('eyeLookUpRight')-v('eyeLookDownLeft')-v('eyeLookDownRight')),2.5);
+  // 去掉头部转动后，量虹膜中心相对两眼角的上移量，单位为本眼宽度。
+  function irisHeight(q,a,b,i){
+    return (q[3*i+1]-(q[3*a+1]+q[3*b+1])/2)/Math.max(1,Math.abs(q[3*a]-q[3*b]));
+  }
+  function verticalLook(b,s){return (b['eyeLookUp'+s]||0)-(b['eyeLookDown'+s]||0)}
+  // 低帧率时至少对照上一帧，刚校准完或跟踪中断后的第一帧也不能单独触发。
+  function confirmedLook(key,value,seconds){
+    const lowest=hold(key,value,Math.max(seconds,dt+.001));
+    return filters.win.get(key).length>1?lowest:0;
+  }
+  function look(b,px,covered){
+    const v=k=>(b[k]||0)-(B0[k]||0);
+    let roll=0;
+    if(covered||Math.max(b.eyeBlinkLeft,b.eyeBlinkRight)<.55){
+      const l=v('eyeLookInLeft')-v('eyeLookOutLeft'),r=v('eyeLookOutRight')-v('eyeLookInRight');
+      const m=covered?0:dead(34*(l+r)/2,2),c=covered?0:34*dead((l-r)/2,.22);
+      const left=verticalLook(b,'Left')-PX0.vertical[0],right=verticalLook(b,'Right')-PX0.vertical[1];
+      let u=covered?0:dead(17*(left+right),2.5);
+      if(u>0){
+        // 单侧分数跳高、正视时的暗部丢失都不能把双眼往上拉。
+        const up=Math.min(left,right),rise=Math.min(irisHeight(Q_,362,263,473)-PX0.height[0],irisHeight(Q_,33,133,468)-PX0.height[1]);
+        const lift=Number.isFinite(rise)?step(0,.04,rise):0;
+        u=Math.max(0,34*up-2.5)*lift;
+        // 翻白眼还需要两眼都睁着、虹膜同时明显减少，并且确实在上看。
+        if(px&&up>.18&&lift>0){
+          roll=step(.18,.38,up)*lift;
+          for(let i=0;i<2;i++){
+            const visible=PX0.iris[i]>0?px[2+i]/PX0.iris[i]:1;
+            roll*=step(.75,.95,px[4+i]/PX0.eye[i])*(1-step(.42,.66,visible));
+          }
+        }
+      }
+      // 手刚抬到眼前时，面捕可能比手捕先到一帧。
+      u=Math.min(0,u)+confirmedLook('上看',Math.max(0,u),.05);
       info.raw=[m,u];const g=[euro('gx',m,1.6,.05),euro('gc',c,1.2,.03),euro('gy',u,1.6,.04)];gaze=[[g[0]+g[1],g[2]],[g[0]-g[1],g[2]]];
-    }
-    // 翻白眼：眼睛睁着，虹膜却只剩一点
-    let roll=0;if(px){const op=px[4]+px[5];roll=(1-step(.42,.66,(px[2]+px[3])/Math.max(.02,op)/PX0.iris))*step(.75,.95,op/PX0.open)}roll=ema('roll',hold('roll',roll,.16),.06);
+    }else confirmedLook('上看',0,.05);
+    roll=ema('roll',confirmedLook('roll',roll,.16),.06);
     return gaze.map(([x,y])=>[x*(1-.8*roll),y*(1-roll)+36*roll]);
   }
 
@@ -419,7 +456,9 @@ function makeLiveFace(M){
     dt=t-now;if(!(dt>0&&dt<.2))dt=clip(dt||.033,.008,.2);now=t;
     if(!r)E?.observe({face:null,audio:more.sound,t});
     if(!r){if(t-seen>.6&&N){w.fill(0);last.fill(0);const g=gaze;gaze=[[0,0],[0,0]];const q=read(w,0);mouth(w,0);rig(q);moods(q);chin();pose([0,0,0]);show(q);gaze=g}return state()}
-    seen=t;const {Q,angle}=canonical(r);
+    seen=t;
+    if(r.covered&&(calibrating||!N))return state();
+    const {Q,angle}=canonical(r);
     if(calibrating||!N){E?.observe({face:{act:null,bs:r.bs,mat:r.mat},emo:more.emo,audio:more.sound,t});if(!calibrating)calibrate(calSeconds);const b=r.bs,e={Q,bs:b,angle,px:r.px,room:room(r),t};if(K&&r.mouth)K.read(r.mouth,dt,{warming:true});e.calm=Math.max(b.eyeBlinkLeft,b.eyeBlinkRight)<.45&&b.jawOpen<.12&&b.mouthSmileLeft+b.mouthSmileRight<.7&&b.mouthPucker<.6;if(e.calm)e.calm=!warm.length||hyp(...angle.map((v,k)=>v-warm.at(-1).angle[k]))<4;
       whole?.feed(more.emb,e.calm,t);RR?.feed(more.emb,e.calm,t,more.embAt,more.glr);warm.push(e);const calm=warm.filter(v=>v.calm),long=t-warm[0].t;calDone=Math.min(1,calm.length*dt/calSeconds);if(warm.length<12||(calDone<1&&long<calSeconds+3))return state();if(calm.length>=10)warm=calm;whole?.finish();RR?.finish();finish()}
     Q_=Q;const D=displace(Q,N),a=angle.map((v,k)=>v-A0[k]);whole?.feed(more.emb,(info.top_??1)<.35,t);RR?.feed(more.emb,(info.top_??1)<.35,t,more.embAt,more.glr);info.real=RR?RR.read(walk(Q,N),n=>(r.bs[n]||0)-(B0[n]||0),Math.max(Math.abs(a[0]),1.2*Math.abs(a[1])),dt,t):null;const face_=info.face=whole?.read(t)||null,lipGap=(A,i,j)=>hyp(A[3*i]-A[3*j],A[3*i+1]-A[3*j+1]);
@@ -434,11 +473,13 @@ function makeLiveFace(M){
     info.unseen=more.emo?0:(info.unseen||0)+dt;   // 多少秒没有情绪模型的结果了
     if(E){E.observe({face:{act:J0,bs:r.bs,mat:r.mat},emo:more.emo,audio:more.sound,t});E.read(dt);const e=E.read(0),kd=KIND[e.top],back=kd?Math.max(info.ok[kd],step(.8,1,sense),clip(1.4*e.why.taught)):1,o=E.assist(q0);w=q0.slice();for(const k in o)if(o[k])w[id[k]]=clip(w[id[k]]+back*lerp(.35,1,sense)*o[k],-.3,1.25);if(info.stick>.05)stick(w,info.stick)}
     if(sharp){const push=w.map((v,j)=>v-q0[j]);w=refine(rough.map((v,j)=>v+push[j]),info.real)}
-    info.away=Math.max(Math.abs(a[0]),1.2*Math.abs(a[1]));const keep=gaze,g=look(r.bs,r.px),raw=gaze;gaze=g;const q=read(w,a[0]);q.judge=judged(w);mouth(w,a[0]);rig(q);moods(q);chin();gaze=raw;q.gaze=g;
+    // 手捕和面捕异步返回，短暂丢手时也不采信被挡住的眼睛。
+    const covered=bridge('遮眼',r.covered?1:0,.12)>0;
+    info.away=Math.max(Math.abs(a[0]),1.2*Math.abs(a[1]));const g=look(r.bs,r.px,covered),raw=gaze;gaze=g;const q=read(w,a[0]);q.judge=judged(w);mouth(w,a[0]);rig(q);moods(q);chin();gaze=raw;q.gaze=g;
     // 平静的时候慢慢跟上光线、坐姿带来的小变化，零点不会越用越偏
     let most=0;for(let j=0;j<names.length;j++)most=Math.max(most,Math.abs(w[j]));// 鼓着腮、抿着嘴、舌头伸着的时候不算平静，免得停久了被当成平常脸
     // 闭眼或单侧抬眉保持不动时，不能把这个表情学成新零点。
-    const heldPose=sharp&&(Math.abs(info.browSide)>.8||info.heldLid);
+    const heldPose=covered||sharp&&(Math.abs(info.browSide)>.8||info.heldLid);
     const plain=!heldPose&&!(info.puff&&Math.max(...info.puff.raw)>.18)&&!(face_&&Math.max(face_.R,face_.L,face_.press,face_.tongue)>.3);
     if(plain&&most<.22&&hyp(...a)<7){const k=1-Math.exp(-dt/25);for(let i=0;i<Q.length;i++)N[i]+=k*(Q[i]-N[i]);for(const n in B0)B0[n]+=k*(r.bs[n]-B0[n]);whole?.settle(k);RR?.settle(k)}
     // 换了坐姿、低头看别处，脸会一直停在和校准时不一样的样子。几秒都没怎么动、也没做很重的表情，就当成新的平常脸，慢慢认过去
