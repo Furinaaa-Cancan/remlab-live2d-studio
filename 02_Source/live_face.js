@@ -188,11 +188,11 @@ const FaceTrial=(()=>{
       paint();
     },
     calibrate(){if(solving)relearn()},
-    observe(result,t){
+    observe(result,t,handFrame){
       if(!solving)return;
       try{
         if(result.extra?.error&&!warned){warned=true;console.warn('嘴和眼白量不到，只用面部点',result.extra.error)}
-        parts.solver.observe(result,camera.video,t);
+        parts.solver.observe(result,camera.video,t,handFrame);
         if(state==='learning'&&kit&&parts.solver.ready){
           kit.feed(frame=parts.solver.frame(1/60,{yaw:0,pitch:0}));
           state='on';wear(true);paint();
